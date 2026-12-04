@@ -172,8 +172,7 @@ internal fun Settings.toEntity(): SettingsEntity = SettingsEntity(
     placeholderSegments = placeholderSegments,
     paceRoundId = paceRoundId,
     reminder = reminder?.withSecond(0)?.withNano(0)?.toString(),
-    theme = theme.name,
-    ankiDoneSubjects = ankiDoneSubjects.joinToString("\u001F")
+    theme = theme.name
 )
 
 /**
@@ -181,7 +180,7 @@ internal fun Settings.toEntity(): SettingsEntity = SettingsEntity(
  * when the segments are auto-built, so they are rebuilt whenever the config changes.
  */
 internal fun PlanConfig.toRows(segmentsToStore: List<Segment> = segments): ConfigRows = ConfigRows(
-    settings = settings.toEntity(),
+    settings = settings.toEntity().copy(ankiDoneSubjects = ankiDoneSubjects.joinToString("\u001F")),
     groups = groups.map { GroupEntity(it.id.name, it.total, it.baselinePace) },
     rounds = rounds.map { RoundEntity(it.id, it.name, it.start.toString(), it.end.toString()) },
     mocks = mockDates.map { it.toString() }.distinct().sorted().map { MockDateEntity(it) },
@@ -238,8 +237,7 @@ internal fun SettingsEntity.toModel(): Settings = Settings(
     placeholderSegments = placeholderSegments,
     paceRoundId = paceRoundId,
     reminder = reminder?.let { LocalTime.parse(it) },
-    theme = ThemeMode.valueOf(theme),
-    ankiDoneSubjects = ankiDoneSubjects.split("\u001F").filter { it.isNotBlank() }.toSet()
+    theme = ThemeMode.valueOf(theme)
 )
 
 internal fun ConfigRows.toConfig(): PlanConfig = PlanConfig(
