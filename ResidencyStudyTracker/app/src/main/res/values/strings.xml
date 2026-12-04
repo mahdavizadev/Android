@@ -4,6 +4,7 @@
 
     <string name="tab_today">Today</string>
     <string name="tab_progress">Progress</string>
+    <string name="tab_subjects">Subjects</string>
     <string name="tab_exams">Exams</string>
     <string name="tab_log">Log</string>
 
