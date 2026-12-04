@@ -28,7 +28,7 @@ import com.studytracker.residency.domain.PlanConfig
 import com.studytracker.residency.ui.appViewModel
 import com.studytracker.residency.ui.components.AppCard
 import com.studytracker.residency.ui.components.AppTopBar
-import com.studytracker.residency.ui.components.LoadingState
+import com.studytracker.residency.ui.common.LoadingState
 import com.studytracker.residency.ui.components.ResponsiveContent
 import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.components.AppCheckbox
@@ -37,6 +37,7 @@ import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -74,7 +75,7 @@ private class SubjectsViewModel(private val container: AppContainer) : ViewModel
 
     fun setAnkiDone(name: String, done: Boolean) {
         viewModelScope.launch {
-            val current = repo.config.stateIn(viewModelScope, SharingStarted.Eagerly, null).value ?: return@launch
+            val current = repo.config.first()
             val updated = current.ankiDoneSubjects.filterNot { it.equals(name, true) }.toMutableSet()
             if (done) updated.add(name)
             repo.updateConfig(current.copy(ankiDoneSubjects = updated))
