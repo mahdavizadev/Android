@@ -37,7 +37,8 @@ data class SettingsEntity(
     val placeholderSegments: Boolean,
     val paceRoundId: Int,
     val reminder: String?,
-    val theme: String
+    val theme: String,
+    val ankiDoneSubjects: String = ""
 )
 
 @Serializable
