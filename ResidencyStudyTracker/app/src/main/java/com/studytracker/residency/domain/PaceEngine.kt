@@ -187,10 +187,19 @@ object PaceEngine {
      * State of group [g] at the start of [day]: pages read in the group on earlier days of the
      * pace round, pages left (never negative), reading days left (today included).
      */
-    fun groupState(c: PlanConfig, log: List<DayLog>, g: GroupId, day: Int): GroupState {
+    fun groupState(
+        c: PlanConfig,
+        log: List<DayLog>,
+        g: GroupId,
+        day: Int,
+        includeCurrentDay: Boolean = false
+    ): GroupState {
         val total = max(0, groupCfg(c, g)?.total ?: 0)
         val start = roundDayRange(c)?.first ?: 1
-        val done = pagesInGroup(c, log, g, start, day)
+        // Daily targets call this with includeCurrentDay=false so the target remains frozen.
+        // Screen summaries pass true so a saved reading immediately reduces pages left.
+        val beforeDay = if (includeCurrentDay) day + 1 else day
+        val done = pagesInGroup(c, log, g, start, beforeDay)
         val pagesLeft = max(0, total - done)
         val daysLeft = readingDays(c, g).count { it >= day }
         val live = if (pagesLeft > 0 && daysLeft > 0) pagesLeft.toDouble() / daysLeft else 0.0
