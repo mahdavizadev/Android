@@ -332,6 +332,23 @@ class PaceEngineTest {
     }
 
     @Test
+    fun live_group_balance_includes_today_without_changing_frozen_daily_target() {
+        val c = cfg()
+        val log = listOf(day(c, 1, "Pulmonology" to 178))
+
+        val frozen = PaceEngine.groupState(c, log, GroupId.A, 1)
+        val live = PaceEngine.groupState(c, log, GroupId.A, 1, includeCurrentDay = true)
+
+        assertEquals(0, frozen.done)
+        assertEquals(1228, frozen.pagesLeft)
+        assertEquals(178, live.done)
+        assertEquals(1050, live.pagesLeft)
+
+        val target = PaceEngine.dayTarget(c, log, 1) as DayTarget.Reading
+        assertEquals(1228.0 / 6, target.pages, 1e-9)
+    }
+
+    @Test
     fun reading_ahead_in_B_lowers_B_pace_but_moves_no_days() {
         val c = cfg()
         val before = PaceEngine.groupState(c, emptyList(), GroupId.B, 7)
