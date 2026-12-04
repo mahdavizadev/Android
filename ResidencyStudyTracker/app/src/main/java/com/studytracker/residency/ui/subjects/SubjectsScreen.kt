@@ -13,130 +13,159 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.studytracker.residency.R
 import com.studytracker.residency.data.AppContainer
-import com.studytracker.residency.domain.GroupId
-import com.studytracker.residency.domain.PaceEngine
+import com.studytracker.residency.domain.DayLog
+import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.Round
 import com.studytracker.residency.ui.appViewModel
+import com.studytracker.residency.ui.common.LoadingState
 import com.studytracker.residency.ui.components.AppCard
 import com.studytracker.residency.ui.components.AppTopBar
-import com.studytracker.residency.ui.common.LoadingState
 import com.studytracker.residency.ui.components.ResponsiveContent
-import com.studytracker.residency.ui.components.SectionHeader
-import com.studytracker.residency.ui.components.AppCheckbox
 import com.studytracker.residency.ui.theme.AppDimens
 import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 
-private data class SubjectDebtRow(
-    val name: String,
-    val group: GroupId,
-    val read: Int,
-    val total: Int?,
-    val ankiDone: Boolean
+private data class RoundReport(
+    val round: Round,
+    val totalDays: Int,
+    val elapsedDays: Int,
+    val pagesRead: Int,
+    val averagePagesPerDay: Double,
+    val isCurrent: Boolean,
+    val isUpcoming: Boolean
 )
 
-private sealed interface SubjectsUi {
-    data object Loading : SubjectsUi
-    data class Ready(val rows: List<SubjectDebtRow>) : SubjectsUi
+private sealed interface RoundsUi {
+    data object Loading : RoundsUi
+    data class Ready(val reports: List<RoundReport>) : RoundsUi
 }
 
-private class SubjectsViewModel(private val container: AppContainer) : ViewModel() {
-    private val repo = container.repo
-    val ui = combine(repo.config, repo.log) { config, logs ->
-        val read = HashMap<String, Int>()
-        logs.flatMap { it.entries }.forEach { entry ->
-            val subject = PaceEngine.resolveSubject(config, entry.subject) ?: return@forEach
-            read[subject.name] = (read[subject.name] ?: 0) + entry.pages.coerceAtLeast(0)
-        }
-        SubjectsUi.Ready(config.subjects.map { subject ->
-            SubjectDebtRow(
-                name = subject.name,
-                group = subject.group,
-                read = read[subject.name] ?: 0,
-                total = subject.pages,
-                ankiDone = config.ankiDoneSubjects.any { it.equals(subject.name, true) }
-            )
-        }.sortedWith(compareBy<SubjectDebtRow> { it.group.ordinal }.thenBy { it.name }))
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SubjectsUi.Loading)
+private class RoundsViewModel(private val container: AppContainer) : ViewModel() {
+    val ui = combine(container.repo.config, container.repo.log) { config, logs ->
+        buildReports(config, logs, container.today())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RoundsUi.Loading)
 
-    fun setAnkiDone(name: String, done: Boolean) {
-        viewModelScope.launch {
-            val current = repo.config.first()
-            val updated = current.ankiDoneSubjects.filterNot { it.equals(name, true) }.toMutableSet()
-            if (done) updated.add(name)
-            repo.updateConfig(current.copy(ankiDoneSubjects = updated))
+    private fun buildReports(config: PlanConfig, logs: List<DayLog>, today: LocalDate): RoundsUi {
+        val reports = config.rounds.sortedBy { it.start }.map { round ->
+            val totalDays = (ChronoUnit.DAYS.between(round.start, round.end) + 1)
+                .coerceAtLeast(0).toInt()
+            val upcoming = today.isBefore(round.start)
+            val current = !upcoming && !today.isAfter(round.end)
+            val elapsedEnd = when {
+                upcoming -> null
+                today.isAfter(round.end) -> round.end
+                else -> today
+            }
+            val elapsedDays = if (elapsedEnd == null || totalDays == 0) 0 else
+                (ChronoUnit.DAYS.between(round.start, elapsedEnd) + 1).coerceIn(0, totalDays.toLong()).toInt()
+            val pagesRead = if (elapsedEnd == null) 0 else logs.asSequence()
+                .filter { !it.date.isBefore(round.start) && !it.date.isAfter(elapsedEnd) }
+                .sumOf { day -> day.entries.sumOf { it.pages.coerceAtLeast(0) } }
+            RoundReport(
+                round = round,
+                totalDays = totalDays,
+                elapsedDays = elapsedDays,
+                pagesRead = pagesRead,
+                averagePagesPerDay = if (elapsedDays > 0) pagesRead.toDouble() / elapsedDays else 0.0,
+                isCurrent = current,
+                isUpcoming = upcoming
+            )
         }
+        return RoundsUi.Ready(reports)
     }
 }
 
 @Composable
 fun SubjectsScreen(container: AppContainer, onOpenSettings: () -> Unit) {
-    val vm = appViewModel(container) { SubjectsViewModel(it) }
+    val vm = appViewModel(container) { RoundsViewModel(it) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val colors = LocalAppColors.current
     ResponsiveContent {
         AppTopBar(
-            title = "Subjects",
+            title = "Rounds",
             onOpenSettings = onOpenSettings,
-            subtitle = "Round 1 · page and Anki debt"
+            subtitle = "Duration · actual average reading speed"
         )
         when (val state = ui) {
-            SubjectsUi.Loading -> LoadingState(Modifier.weight(1f))
-            is SubjectsUi.Ready -> LazyColumn(
+            RoundsUi.Loading -> LoadingState(Modifier.weight(1f))
+            is RoundsUi.Ready -> LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(AppDimens.Space)
             ) {
-                item {
-                    AppCard {
-                        SectionHeader("Round 1 Anki")
-                        Text(
-                            "Tick a subject when its Anki review for Round 1 is fully satisfied. This is tracked separately from textbook pages.",
-                            style = AppText.caption,
-                            color = colors.muted
-                        )
+                if (state.reports.isEmpty()) {
+                    item {
+                        AppCard {
+                            Text("No rounds configured yet.", style = AppText.caption, color = colors.muted)
+                        }
                     }
                 }
-                GroupId.values().forEach { group ->
-                    val rows = state.rows.filter { it.group == group }
-                    if (rows.isNotEmpty()) {
-                        item(key = "group-$group") {
-                            Text("Group $group", style = MaterialTheme.typography.titleMedium, color = colors.group(group))
-                        }
-                        items(rows, key = { it.name }) { row ->
-                            AppCard {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.Space / 2)) {
-                                        Text(row.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                                        val debt = row.total?.let { total ->
-                                            "${(total - row.read).coerceAtLeast(0)} pages left · ${row.read}/$total read"
-                                        } ?: "${row.read} pages logged · total not set"
-                                        Text(debt, style = AppText.caption, color = colors.muted)
-                                    }
-                                    AppCheckbox(
-                                        checked = row.ankiDone,
-                                        onCheckedChange = { vm.setAnkiDone(row.name, it) },
-                                        contentDescription = "Round 1 Anki complete for ${row.name}"
-                                    )
-                                }
+                items(state.reports, key = { it.round.id }) { report ->
+                    AppCard {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    if (row.ankiDone) "Round 1 Anki satisfied" else "Round 1 Anki outstanding",
+                                    report.round.name,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    "${Jalali.format(report.round.start)} – ${Jalali.format(report.round.end)}",
                                     style = AppText.caption,
-                                    color = if (row.ankiDone) colors.ok else colors.muted
+                                    color = colors.muted
+                                )
+                            }
+                            Text(
+                                when {
+                                    report.isCurrent -> "IN PROGRESS"
+                                    report.isUpcoming -> "UPCOMING"
+                                    else -> "COMPLETED"
+                                },
+                                style = AppText.caption,
+                                color = when {
+                                    report.isCurrent -> colors.ok
+                                    report.isUpcoming -> colors.muted
+                                    else -> colors.text
+                                }
+                            )
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("DAYS", style = AppText.caption, color = colors.muted)
+                                Text(
+                                    if (report.isUpcoming) "${report.totalDays} total"
+                                    else "${report.elapsedDays} / ${report.totalDays}",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("AVG. PAGES / DAY", style = AppText.caption, color = colors.muted)
+                                Text(
+                                    if (report.isUpcoming) "—" else "${report.averagePagesPerDay.roundToInt()}",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("PAGES READ", style = AppText.caption, color = colors.muted)
+                                Text(
+                                    report.pagesRead.toString(),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
                         }
