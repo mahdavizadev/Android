@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     defaults:
       run:
         working-directory: ResidencyStudyTracker
@@ -31,10 +33,39 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build and test debug APK
+      - name: Prepare persistent signing key
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
+        working-directory: .
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/residency-release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/residency-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build and test signed release APK
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/residency-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon testDebugUnitTest testReleaseUnitTest assembleRelease
+
+      - name: Build and test debug APK (signing setup not completed yet)
+        if: ${{ env.HAS_SIGNING_KEY != 'true' }}
         run: gradle --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Upload APK
+      - name: Upload signed release APK
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ResidencyStudyTracker-v1.1-apk
+          path: ResidencyStudyTracker/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload debug APK (temporary, until signing setup)
+        if: ${{ env.HAS_SIGNING_KEY != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: ResidencyStudyTracker-v1.1-debug-apk
