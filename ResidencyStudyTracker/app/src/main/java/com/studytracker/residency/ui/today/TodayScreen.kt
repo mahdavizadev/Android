@@ -1,0 +1,283 @@
+package com.studytracker.residency.ui.today
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.studytracker.residency.R
+import com.studytracker.residency.data.AppContainer
+import com.studytracker.residency.domain.DayTarget
+import com.studytracker.residency.domain.GroupId
+import com.studytracker.residency.domain.GroupState
+import com.studytracker.residency.domain.Institute
+import com.studytracker.residency.domain.ThemeMode
+import com.studytracker.residency.ui.appViewModel
+import com.studytracker.residency.ui.common.GroupSummary
+import com.studytracker.residency.ui.common.LoadingState
+import com.studytracker.residency.ui.common.ScreenBanner
+import com.studytracker.residency.ui.components.AnimatedBigNumber
+import com.studytracker.residency.ui.components.AppCard
+import com.studytracker.residency.ui.components.AppTopBar
+import com.studytracker.residency.ui.components.EmptyState
+import com.studytracker.residency.ui.components.GroupBadge
+import com.studytracker.residency.ui.components.PreviewBox
+import com.studytracker.residency.ui.components.ResponsiveContent
+import com.studytracker.residency.ui.components.SectionHeader
+import com.studytracker.residency.ui.components.StatChip
+import com.studytracker.residency.ui.components.formatFigure
+import com.studytracker.residency.ui.log.QuickLogSheet
+import com.studytracker.residency.ui.theme.AppDimens
+import com.studytracker.residency.ui.theme.AppText
+import com.studytracker.residency.ui.theme.LocalAppColors
+import com.studytracker.residency.ui.theme.groupTintColor
+import java.time.LocalDate
+
+@Composable
+fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
+    val vm = appViewModel(container) { TodayViewModel(it) }
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var showSheet by rememberSaveable { mutableStateOf(false) }
+
+    TodayContent(ui = ui, onOpenSettings = onOpenSettings, onLogToday = { showSheet = true })
+
+    if (showSheet) {
+        val date = (ui as? TodayUi.Ready)?.today ?: container.today()
+        QuickLogSheet(container = container, initialDate = date, onDismiss = { showSheet = false })
+    }
+}
+
+@Composable
+internal fun TodayContent(ui: TodayUi, onOpenSettings: () -> Unit, onLogToday: () -> Unit) {
+    val colors = LocalAppColors.current
+    ResponsiveContent {
+        val ready = ui as? TodayUi.Ready
+        AppTopBar(
+            title = ready?.title ?: stringResource(R.string.tab_today),
+            onOpenSettings = onOpenSettings,
+            subtitle = ready?.subtitle
+        )
+        when (ui) {
+            TodayUi.Loading -> LoadingState(Modifier.weight(1f))
+            is TodayUi.Error -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                EmptyState(title = "Something went wrong", message = ui.message)
+            }
+            is TodayUi.Ready -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
+                ) {
+                    if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
+                    item(key = "hero") { Hero(ui) }
+                    ui.yesterday?.let { y ->
+                        item(key = "yesterday") {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Yesterday: ${y.pages} pages", style = MaterialTheme.typography.bodyMedium)
+                                val vs = y.vsTarget
+                                if (vs == null) {
+                                    Text("mock day", style = AppText.caption, color = colors.muted)
+                                } else {
+                                    Text(
+                                        "${formatFigure(vs, 0, signed = true)} vs target",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (vs >= 0) colors.ok else colors.bad
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item(key = "groups") {
+                        AppCard(verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)) {
+                            SectionHeader("Groups")
+                            ui.groups.forEachIndexed { i, g ->
+                                if (i > 0) HorizontalDivider(color = colors.outline)
+                                GroupSummary(g)
+                            }
+                        }
+                    }
+                }
+                ExtendedFloatingActionButton(
+                    onClick = onLogToday,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                    icon = { Icon(painterResource(R.drawable.ic_log), contentDescription = null) },
+                    text = { Text("Log today") }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hero(ui: TodayUi.Ready) {
+    val colors = LocalAppColors.current
+    when (val t = ui.target) {
+        is DayTarget.Reading -> AppCard(containerColor = groupTintColor(t.group)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GroupBadge(t.group)
+                Box(Modifier.weight(1f))
+                Text("Day ${ui.dayNumber}", style = AppText.caption, color = colors.muted)
+            }
+            AnimatedBigNumber(
+                value = t.pages,
+                modifier = Modifier.fillMaxWidth(),
+                caption = "pages to read today",
+                fontSize = 72.sp
+            )
+            Text(
+                "${formatFigure(t.perBlock, 1)} pages per ${ui.blockMinutes} min",
+                style = AppText.caption,
+                color = colors.muted
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.Space)) {
+                StatChip("Pages left", formatFigure(t.pagesLeft.toDouble()), Modifier.weight(1f))
+                StatChip("Reading days left", t.daysLeft.toString(), Modifier.weight(1f))
+            }
+            if (ui.todayPages > 0) {
+                Text("Logged today: ${ui.todayPages} pages", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        is DayTarget.MockDay -> AppCard {
+            Text("Mock exam day", style = MaterialTheme.typography.titleLarge)
+            Text("Mock ${t.n}: no reading target today.", style = MaterialTheme.typography.bodyMedium)
+            val e = ui.mockExam
+            if (e != null) {
+                val inst = if (e.institute == Institute.KAMRAN) "Kamran" else "Medmoshaver"
+                Text(
+                    "$inst \u00B7 ${e.questions} questions",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    e.subjects,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content)
+                )
+            } else {
+                Text("No exam is listed for this date.", style = AppText.caption, color = colors.muted)
+            }
+            Text("Half sheet review / half exam + analysis", style = AppText.caption, color = colors.muted)
+        }
+        is DayTarget.Buffer -> AppCard(containerColor = groupTintColor(t.group)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GroupBadge(t.group)
+                Box(Modifier.weight(1f))
+                Text("Day ${ui.dayNumber}", style = AppText.caption, color = colors.muted)
+            }
+            AnimatedBigNumber(
+                value = t.daysLeft.toDouble(),
+                modifier = Modifier.fillMaxWidth(),
+                caption = "Buffer: ${t.daysLeft} days",
+                color = colors.ok,
+                fontSize = 72.sp
+            )
+            Text(
+                "Group ${t.group.name} is finished early. Use the time for review.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        is DayTarget.Overrun -> AppCard(containerColor = colors.bad.copy(alpha = 0.12f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GroupBadge(t.group)
+                Box(Modifier.weight(1f))
+                Text(
+                    "OVERRUN",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.bad
+                )
+            }
+            AnimatedBigNumber(
+                value = t.pagesMissing.toDouble(),
+                modifier = Modifier.fillMaxWidth(),
+                caption = "pages missing",
+                color = colors.bad,
+                fontSize = 72.sp
+            )
+            Text(
+                "Group ${t.group.name} has no reading days left.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        DayTarget.Outside -> AppCard {
+            Text("No reading target today", style = MaterialTheme.typography.titleLarge)
+            Text(
+                ui.outsideNote ?: "Today is outside the pace round.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted
+            )
+        }
+    }
+}
+
+private fun sampleReady(target: DayTarget): TodayUi.Ready = TodayUi.Ready(
+    today = LocalDate.of(2026, 12, 4),
+    dayNumber = 5,
+    title = "13 Azar 1405",
+    subtitle = "Day 5 of 53 \u00B7 49 days to round end \u00B7 157 days to exam",
+    banner = com.studytracker.residency.ui.common.BannerInfo(
+        "Placeholder segments, replace when the real order is known",
+        listOf("Placeholder segments, replace when the real order is known"),
+        com.studytracker.residency.ui.components.StatusKind.Warning
+    ),
+    target = target,
+    outsideNote = null,
+    groups = listOf(
+        GroupState(GroupId.A, 1228, 712, 516, 2, 258.0, 0, 0),
+        GroupState(GroupId.B, 5450, 0, 5450, 36, 151.4, 0, 0),
+        GroupState(GroupId.C, 1371, 0, 1371, 11, 124.6, 0, 0)
+    ),
+    mockExam = null,
+    yesterday = Yesterday(178, 12.0, false),
+    todayPages = 40,
+    blockMinutes = 30
+)
+
+@Preview(showBackground = true, heightDp = 900)
+@Composable
+private fun TodayPreviewLight() {
+    PreviewBox(ThemeMode.LIGHT) {
+        Box(Modifier.height(860.dp)) {
+            TodayContent(sampleReady(DayTarget.Reading(GroupId.A, 258.0, 21.5, 516, 2)), {}, {})
+        }
+    }
+}
+
+@Preview(showBackground = true, heightDp = 900)
+@Composable
+private fun TodayPreviewDark() {
+    PreviewBox(ThemeMode.DARK) {
+        Box(Modifier.height(860.dp)) {
+            TodayContent(sampleReady(DayTarget.Overrun(GroupId.A, 120)), {}, {})
+        }
+    }
+}

@@ -1,0 +1,379 @@
+package com.studytracker.residency.domain
+
+import kotlin.math.floor
+import kotlin.math.max
+
+sealed interface DayTarget {
+    data class Reading(
+        val group: GroupId,
+        val pages: Double,
+        val perBlock: Double,
+        val pagesLeft: Int,
+        val daysLeft: Int
+    ) : DayTarget
+
+    data class MockDay(val n: Int) : DayTarget
+    data class Buffer(val group: GroupId, val daysLeft: Int) : DayTarget
+    data class Overrun(val group: GroupId, val pagesMissing: Int) : DayTarget
+    object Outside : DayTarget
+}
+
+data class GroupState(
+    val group: GroupId,
+    val total: Int,
+    val done: Int,
+    val pagesLeft: Int,
+    val daysLeft: Int,
+    val livePace: Double,
+    val bufferDays: Int,
+    val overrunPages: Int
+)
+
+data class Integrity(
+    val ok: Boolean,
+    val messages: List<String>,
+    val readingDays: Int,
+    val expectedReadingDays: Int
+)
+
+/**
+ * The live pace engine. Pure functions of (config, log). Nothing derived is ever stored.
+ * Day numbers are counted from settings.anchor (day 1). The engine works on the round whose
+ * id equals settings.paceRoundId.
+ */
+object PaceEngine {
+
+    // ---------- helpers (public extras, used by other layers) ----------
+
+    /** The round the engine runs on, or null when paceRoundId matches no round. */
+    fun paceRound(c: PlanConfig): Round? = c.rounds.firstOrNull { it.id == c.settings.paceRoundId }
+
+    /** Day numbers of the pace round (inclusive), or null when missing or empty. */
+    fun roundDayRange(c: PlanConfig): IntRange? {
+        val r = paceRound(c) ?: return null
+        val first = c.dayOf(r.start)
+        val last = c.dayOf(r.end)
+        return if (last < first) null else first..last
+    }
+
+    /**
+     * Finds the subject for a name, case-insensitively, also through aliases
+     * (aliases map alias -> subject name). Null when unknown.
+     */
+    fun resolveSubject(c: PlanConfig, name: String): Subject? {
+        val key = name.trim()
+        if (key.isEmpty()) return null
+        val canonical = c.aliases.entries
+            .firstOrNull { it.key.trim().equals(key, ignoreCase = true) }
+            ?.value?.trim() ?: key
+        return c.subjects.firstOrNull { it.name.trim().equals(canonical, ignoreCase = true) }
+    }
+
+    /** Group of a subject name; unknown subjects belong to group B. */
+    fun groupOfSubject(c: PlanConfig, name: String): GroupId =
+        resolveSubject(c, name)?.group ?: GroupId.B
+
+    private fun groupCfg(c: PlanConfig, g: GroupId): GroupCfg? = c.groups.firstOrNull { it.id == g }
+
+    /** Segments in use: the configured ones, or the auto-built ones when none are stored. */
+    private fun effectiveSegments(c: PlanConfig): List<Segment> =
+        c.segments.ifEmpty { buildSegments(c) }
+
+    /** Mock day numbers inside the pace round, sorted and distinct. */
+    private fun mockDays(c: PlanConfig): List<Int> {
+        val range = roundDayRange(c) ?: return emptyList()
+        return c.mockDates.map { c.dayOf(it) }.filter { it in range }.distinct().sorted()
+    }
+
+    private fun blocksPerDay(c: PlanConfig): Double {
+        val h = c.settings.hoursPerDay
+        val b = c.settings.blockMinutes
+        return if (h > 0.0 && b > 0) h * 60.0 / b else 0.0
+    }
+
+    private fun pagesInGroup(
+        c: PlanConfig, log: List<DayLog>, g: GroupId, startDay: Int, beforeDay: Int
+    ): Int {
+        var sum = 0
+        for (dl in log) {
+            val day = c.dayOf(dl.date)
+            if (day < startDay || day >= beforeDay) continue
+            for (e in dl.entries) {
+                if (groupOfSubject(c, e.subject) == g) sum += max(0, e.pages)
+            }
+        }
+        return sum
+    }
+
+    private fun cumulative(a: DoubleArray): List<Double> {
+        var s = 0.0
+        val out = ArrayList<Double>(a.size)
+        for (v in a) {
+            s += v
+            out.add(s)
+        }
+        return out
+    }
+
+    private fun compress(days: List<Int>): String {
+        if (days.isEmpty()) return ""
+        val sorted = days.sorted()
+        val parts = mutableListOf<String>()
+        var s = sorted[0]
+        var p = s
+        for (i in 1 until sorted.size) {
+            val d = sorted[i]
+            if (d == p + 1) {
+                p = d
+            } else {
+                parts += if (s == p) "$s" else "$s-$p"
+                s = d
+                p = d
+            }
+        }
+        parts += if (s == p) "$s" else "$s-$p"
+        return parts.joinToString(", ")
+    }
+
+    // ---------- contract ----------
+
+    /** Group whose segment contains [day] (inside the pace round), else null. */
+    fun groupOf(c: PlanConfig, day: Int): GroupId? {
+        val range = roundDayRange(c) ?: return null
+        if (day !in range) return null
+        return effectiveSegments(c).firstOrNull { day >= it.fromDay && day <= it.toDay }?.group
+    }
+
+    fun isMock(c: PlanConfig, day: Int): Boolean = day in mockDays(c)
+
+    /** Non-mock days of the pace round that lie in segments of group [g], sorted. */
+    fun readingDays(c: PlanConfig, g: GroupId): List<Int> {
+        val range = roundDayRange(c) ?: return emptyList()
+        val mocks = mockDays(c).toSet()
+        return effectiveSegments(c)
+            .filter { it.group == g }
+            .flatMap { (it.fromDay..it.toDay).toList() }
+            .filter { it in range && it !in mocks }
+            .distinct()
+            .sorted()
+    }
+
+    /**
+     * Target for [day], frozen at the start of the day (uses only logs of earlier days).
+     * Note: with consistent segments the day's own group always has daysLeft >= 1, so
+     * [DayTarget.Overrun] only appears for inconsistent manual segments. Overruns of OTHER
+     * groups are reported by [groupState] (overrunPages).
+     */
+    fun dayTarget(c: PlanConfig, log: List<DayLog>, day: Int): DayTarget {
+        val range = roundDayRange(c) ?: return DayTarget.Outside
+        if (day !in range) return DayTarget.Outside
+        val idx = mockDays(c).indexOf(day)
+        if (idx >= 0) return DayTarget.MockDay(idx + 1)
+        val g = groupOf(c, day) ?: return DayTarget.Outside
+        val st = groupState(c, log, g, day)
+        return when {
+            st.pagesLeft <= 0 -> DayTarget.Buffer(g, st.daysLeft)
+            st.daysLeft <= 0 -> DayTarget.Overrun(g, st.pagesLeft)
+            else -> {
+                val pages = st.pagesLeft.toDouble() / st.daysLeft
+                val blocks = blocksPerDay(c)
+                val perBlock = if (blocks > 0.0) pages / blocks else 0.0
+                DayTarget.Reading(g, pages, perBlock, st.pagesLeft, st.daysLeft)
+            }
+        }
+    }
+
+    /**
+     * State of group [g] at the start of [day]: pages read in the group on earlier days of the
+     * pace round, pages left (never negative), reading days left (today included).
+     */
+    fun groupState(c: PlanConfig, log: List<DayLog>, g: GroupId, day: Int): GroupState {
+        val total = max(0, groupCfg(c, g)?.total ?: 0)
+        val start = roundDayRange(c)?.first ?: 1
+        val done = pagesInGroup(c, log, g, start, day)
+        val pagesLeft = max(0, total - done)
+        val daysLeft = readingDays(c, g).count { it >= day }
+        val live = if (pagesLeft > 0 && daysLeft > 0) pagesLeft.toDouble() / daysLeft else 0.0
+        val buffer = if (pagesLeft == 0) daysLeft else 0
+        val overrun = if (pagesLeft > 0 && daysLeft == 0) pagesLeft else 0
+        return GroupState(g, total, done, pagesLeft, daysLeft, live, buffer, overrun)
+    }
+
+    /** Pages logged on [day] across all groups (whatever is logged is counted). */
+    fun pagesOnDay(log: List<DayLog>, c: PlanConfig, day: Int): Int {
+        var sum = 0
+        for (dl in log) {
+            if (c.dayOf(dl.date) != day) continue
+            for (e in dl.entries) sum += max(0, e.pages)
+        }
+        return sum
+    }
+
+    /** Pages read that day minus that day's target; null on mock days and outside the round. */
+    fun vsTarget(c: PlanConfig, log: List<DayLog>, day: Int): Double? {
+        val pages = pagesOnDay(log, c, day).toDouble()
+        return when (val t = dayTarget(c, log, day)) {
+            is DayTarget.Reading -> pages - t.pages
+            is DayTarget.Buffer -> pages
+            is DayTarget.Overrun -> pages
+            is DayTarget.MockDay -> null
+            is DayTarget.Outside -> null
+        }
+    }
+
+    /** Cumulative baseline pages at the end of each day; index 0 = day 1. */
+    fun baselineCumulative(c: PlanConfig): List<Double> {
+        val range = roundDayRange(c) ?: return emptyList()
+        val n = range.last
+        if (n < 1) return emptyList()
+        val perDay = DoubleArray(n)
+        for (g in GroupId.values()) {
+            val total = max(0, groupCfg(c, g)?.total ?: 0)
+            val days = readingDays(c, g)
+            if (days.isEmpty() || total <= 0) continue
+            val each = total.toDouble() / days.size
+            for (d in days) if (d in 1..n) perDay[d - 1] += each
+        }
+        return cumulative(perDay)
+    }
+
+    /** Cumulative pages actually logged at the end of each day; index 0 = day 1. */
+    fun studiedCumulative(c: PlanConfig, log: List<DayLog>): List<Double> {
+        val range = roundDayRange(c) ?: return emptyList()
+        val n = range.last
+        if (n < 1) return emptyList()
+        val perDay = DoubleArray(n)
+        for (dl in log) {
+            val day = c.dayOf(dl.date)
+            if (day in 1..n) {
+                for (e in dl.entries) perDay[day - 1] += max(0, e.pages).toDouble()
+            }
+        }
+        return cumulative(perDay)
+    }
+
+    /** Studied minus baseline cumulative through [throughDay] (clamped to the round). */
+    fun aheadBehind(c: PlanConfig, log: List<DayLog>, throughDay: Int): Double {
+        val base = baselineCumulative(c)
+        if (base.isEmpty() || throughDay < 1) return 0.0
+        val studied = studiedCumulative(c, log)
+        val i = minOf(throughDay, base.size) - 1
+        return studied[i] - base[i]
+    }
+
+    /**
+     * Auto segments: weight w = total / baselinePace per group, calendar days of the pace round
+     * (mock days included) shared by weight, floored, leftovers to the largest remainders, laid
+     * out contiguously in settings.groupOrder.
+     */
+    fun buildSegments(c: PlanConfig): List<Segment> {
+        val range = roundDayRange(c) ?: return emptyList()
+        val roundDays = range.last - range.first + 1
+        val order = (c.settings.groupOrder + GroupId.values().toList())
+            .distinct()
+            .filter { g -> c.groups.any { it.id == g } }
+        if (order.isEmpty()) return emptyList()
+        val weights = order.map { g ->
+            val cfg = groupCfg(c, g)
+            if (cfg != null && cfg.baselinePace > 0 && cfg.total > 0) {
+                cfg.total.toDouble() / cfg.baselinePace
+            } else 0.0
+        }
+        val sum = weights.sum()
+        if (sum <= 0.0) return emptyList()
+        val exact = weights.map { roundDays * it / sum }
+        val days = exact.map { floor(it).toInt() }.toMutableList()
+        var leftover = roundDays - days.sum()
+        val byRemainder = order.indices.sortedWith(
+            compareByDescending<Int> { exact[it] - floor(exact[it]) }.thenBy { it }
+        )
+        var k = 0
+        while (leftover > 0) {
+            days[byRemainder[k % byRemainder.size]]++
+            leftover--
+            k++
+        }
+        val out = ArrayList<Segment>()
+        var next = range.first
+        for (i in order.indices) {
+            if (days[i] <= 0) continue
+            out.add(Segment(order[i], next, next + days[i] - 1))
+            next += days[i]
+        }
+        return out
+    }
+
+    fun integrity(c: PlanConfig): Integrity {
+        val messages = mutableListOf<String>()
+        val round = paceRound(c)
+        if (round == null) {
+            messages += "Pace round ${c.settings.paceRoundId} does not exist."
+            return Integrity(false, messages, 0, 0)
+        }
+        val range = roundDayRange(c)
+        if (range == null) {
+            messages += "Round \"${round.name}\" ends before it starts."
+            return Integrity(false, messages, 0, 0)
+        }
+        if (round.start != c.settings.anchor) {
+            messages += "Pace round \"${round.name}\" must start on the Day 1 date " +
+                "(${Jalali.format(c.settings.anchor)}), but it starts on ${Jalali.format(round.start)}."
+        }
+
+        val segs = effectiveSegments(c)
+        for (s in segs) {
+            if (s.fromDay > s.toDay) {
+                messages += "Segment ${s.group} ${s.fromDay}-${s.toDay} ends before it starts."
+            }
+            if (s.fromDay < range.first || s.toDay > range.last) {
+                messages += "Segment ${s.group} ${s.fromDay}-${s.toDay} extends outside " +
+                    "${round.name} (days ${range.first}-${range.last})."
+            }
+        }
+        for (i in 1 until segs.size) {
+            if (segs[i].fromDay < segs[i - 1].fromDay) {
+                messages += "Segments are not sorted by day (${segs[i - 1].group} " +
+                    "${segs[i - 1].fromDay}-${segs[i - 1].toDay} comes before ${segs[i].group} " +
+                    "${segs[i].fromDay}-${segs[i].toDay})."
+                break
+            }
+        }
+        val uncovered = mutableListOf<Int>()
+        val multi = mutableListOf<Int>()
+        for (day in range) {
+            val n = segs.count { day >= it.fromDay && day <= it.toDay }
+            if (n == 0) uncovered += day else if (n > 1) multi += day
+        }
+        if (uncovered.isNotEmpty()) {
+            messages += "Not covered by any segment: day ${compress(uncovered)}."
+        }
+        if (multi.isNotEmpty()) {
+            messages += "Covered by more than one segment: day ${compress(multi)}."
+        }
+
+        if (c.mockDates.size != c.mockDates.distinct().size) {
+            messages += "Duplicate mock dates were found; each date counts once."
+        }
+        val outsideMocks = c.mockDates.distinct().filter { c.dayOf(it) !in range }.sorted()
+        if (outsideMocks.isNotEmpty()) {
+            messages += "Mock dates outside ${round.name}: " +
+                outsideMocks.joinToString(", ") { Jalali.format(it) } + "."
+        }
+
+        val roundDays = range.last - range.first + 1
+        val mocksIn = mockDays(c).size
+        val expected = roundDays - mocksIn
+        val actual = GroupId.values().sumOf { readingDays(c, it).size }
+        if (actual != expected) {
+            messages += "Reading days from segments ($actual) differ from the expected $expected " +
+                "($roundDays round days - $mocksIn mock days)."
+        }
+        for (g in GroupId.values()) {
+            val total = groupCfg(c, g)?.total ?: 0
+            if (total > 0 && readingDays(c, g).isEmpty()) {
+                messages += "Group $g has $total pages but no reading days."
+            }
+        }
+        return Integrity(messages.isEmpty(), messages, actual, expected)
+    }
+}

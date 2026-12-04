@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Residency Study Tracker</string>
+
+    <string name="tab_today">Today</string>
+    <string name="tab_progress">Progress</string>
+    <string name="tab_exams">Exams</string>
+    <string name="tab_log">Log</string>
+
+    <string name="cd_settings">Settings</string>
+    <string name="cd_back">Back</string>
+
+    <string name="label_details">Details</string>
+    <string name="label_hide">Hide</string>
+</resources>

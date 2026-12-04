@@ -1,0 +1,154 @@
+package com.studytracker.residency.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PlanDao {
+
+    // ---- revisions -------------------------------------------------------
+    @Query("SELECT * FROM plan_revision WHERE id = :id")
+    fun observeRevision(id: Int): Flow<RevisionEntity?>
+
+    @Query("SELECT * FROM plan_revision WHERE id = :id")
+    suspend fun getRevision(id: Int): RevisionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRevision(e: RevisionEntity)
+
+    // ---- config reads ----------------------------------------------------
+    @Query("SELECT * FROM plan_settings WHERE id = 1")
+    suspend fun getSettings(): SettingsEntity?
+
+    @Query("SELECT * FROM plan_groups ORDER BY id")
+    suspend fun getGroups(): List<GroupEntity>
+
+    @Query("SELECT * FROM plan_rounds ORDER BY id")
+    suspend fun getRounds(): List<RoundEntity>
+
+    @Query("SELECT * FROM plan_mocks ORDER BY date")
+    suspend fun getMocks(): List<MockDateEntity>
+
+    @Query("SELECT * FROM plan_segments ORDER BY position")
+    suspend fun getSegments(): List<SegmentEntity>
+
+    @Query("SELECT * FROM plan_subjects ORDER BY position")
+    suspend fun getSubjects(): List<SubjectEntity>
+
+    @Query("SELECT * FROM plan_aliases ORDER BY alias")
+    suspend fun getAliases(): List<AliasEntity>
+
+    @Query("SELECT * FROM plan_exams ORDER BY id")
+    suspend fun getExams(): List<ExamEntity>
+
+    // ---- config writes ---------------------------------------------------
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSettings(e: SettingsEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putGroups(list: List<GroupEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRounds(list: List<RoundEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putMocks(list: List<MockDateEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSegments(list: List<SegmentEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putSubjects(list: List<SubjectEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putAliases(list: List<AliasEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putExams(list: List<ExamEntity>)
+
+    @Query("DELETE FROM plan_groups")
+    suspend fun clearGroups()
+
+    @Query("DELETE FROM plan_rounds")
+    suspend fun clearRounds()
+
+    @Query("DELETE FROM plan_mocks")
+    suspend fun clearMocks()
+
+    @Query("DELETE FROM plan_segments")
+    suspend fun clearSegments()
+
+    @Query("DELETE FROM plan_subjects")
+    suspend fun clearSubjects()
+
+    @Query("DELETE FROM plan_aliases")
+    suspend fun clearAliases()
+
+    @Query("DELETE FROM plan_exams")
+    suspend fun clearExams()
+
+    @Query("UPDATE plan_exams SET done = :done WHERE id = :id")
+    suspend fun setExamDone(id: Int, done: Boolean)
+
+    @Query("UPDATE plan_exams SET score = :score WHERE id = :id")
+    suspend fun setExamScore(id: Int, score: String?)
+
+    // ---- log -------------------------------------------------------------
+    @Query("SELECT * FROM log_days ORDER BY date")
+    suspend fun getLogDays(): List<LogDayEntity>
+
+    @Query("SELECT * FROM log_entries ORDER BY date, position")
+    suspend fun getLogEntries(): List<LogEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putLogDays(list: List<LogDayEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putLogEntries(list: List<LogEntryEntity>)
+
+    @Query("DELETE FROM log_days")
+    suspend fun clearLogDays()
+
+    @Query("DELETE FROM log_entries")
+    suspend fun clearLogEntries()
+
+    @Query("DELETE FROM log_days WHERE date = :date")
+    suspend fun deleteLogDay(date: String)
+
+    @Query("DELETE FROM log_entries WHERE date = :date")
+    suspend fun deleteLogEntries(date: String)
+}
+
+@Database(
+    entities = [
+        SettingsEntity::class,
+        GroupEntity::class,
+        RoundEntity::class,
+        MockDateEntity::class,
+        SegmentEntity::class,
+        SubjectEntity::class,
+        AliasEntity::class,
+        ExamEntity::class,
+        LogDayEntity::class,
+        LogEntryEntity::class,
+        RevisionEntity::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+abstract class PlanDatabase : RoomDatabase() {
+    abstract fun dao(): PlanDao
+
+    companion object {
+        fun create(context: Context): PlanDatabase =
+            Room.databaseBuilder(context.applicationContext, PlanDatabase::class.java, "residency_plan.db")
+                .build()
+    }
+}

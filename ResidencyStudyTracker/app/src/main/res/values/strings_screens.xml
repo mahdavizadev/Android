@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_name">Daily reminder</string>
+    <string name="notif_channel_desc">A daily notification with today\'s reading target</string>
+    <string name="notif_title">Today\'s reading target</string>
+    <string name="notif_reading">Group %1$s: %2$s pages today (%3$s pages per %4$d min). %5$d pages left in this group.</string>
+    <string name="notif_mock">Mock day (mock %1$d): no reading target. Half sheet review, half exam and analysis.</string>
+    <string name="notif_buffer">Group %1$s is finished early. Buffer: %2$d days.</string>
+    <string name="notif_overrun">Group %1$s is overrun: %2$d pages are missing.</string>
+    <string name="notif_generic">Time to log your study today.</string>
+</resources>
