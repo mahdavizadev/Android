@@ -12,10 +12,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -140,9 +145,10 @@ internal fun GroupsSection(c: PlanConfig, editor: SegmentEditor?, vm: SettingsVi
 @Composable
 internal fun SubjectsSection(c: PlanConfig, vm: SettingsViewModel) {
     val colors = LocalAppColors.current
-    SettingsCard("Subjects (page counts)") {
+    var newSubject by remember { mutableStateOf("") }
+    SettingsCard("Subjects") {
         Text(
-            "Names and groups are fixed. Leave a field empty when the page count is unknown.",
+            "Change a subject's group at any time. Leave its page count empty when unknown.",
             style = AppText.caption, color = colors.muted
         )
         c.settings.groupOrder.forEach { g ->
@@ -172,9 +178,41 @@ internal fun SubjectsSection(c: PlanConfig, vm: SettingsViewModel) {
                                 }
                             }
                         }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppDimens.Space)
+                        ) {
+                            Text("Assigned group", style = AppText.caption, color = colors.muted)
+                            GroupId.entries.forEach { target ->
+                                FilterChip(
+                                    selected = s.group == target,
+                                    onClick = { vm.setSubjectGroup(s.name, target) },
+                                    label = { Text(target.name) },
+                                    modifier = Modifier.heightIn(min = AppDimens.MinTouch)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+        HorizontalDivider(color = colors.outline)
+        Text("Add a subject", style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = newSubject,
+            onValueChange = { newSubject = it },
+            label = { Text("Subject name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = {
+                vm.addSubject(newSubject)
+                newSubject = ""
+            },
+            enabled = newSubject.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
+        ) { Text("Add subject") }
     }
 }
