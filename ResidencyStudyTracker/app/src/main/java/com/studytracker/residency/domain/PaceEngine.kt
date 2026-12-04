@@ -170,7 +170,10 @@ object PaceEngine {
         val idx = mockDays(c).indexOf(day)
         if (idx >= 0) return DayTarget.MockDay(idx + 1)
         val g = groupOf(c, day) ?: return DayTarget.Outside
-        val st = groupState(c, log, g, day)
+        // Keep the reading target frozen using only earlier days, but show the
+        // remaining-page counter live after today's log is saved.
+        val st = groupState(c, log, g, day, includeCurrentDay = false)
+        val livePagesLeft = groupState(c, log, g, day, includeCurrentDay = true).pagesLeft
         return when {
             st.pagesLeft <= 0 -> DayTarget.Buffer(g, st.daysLeft)
             st.daysLeft <= 0 -> DayTarget.Overrun(g, st.pagesLeft)
@@ -178,7 +181,7 @@ object PaceEngine {
                 val pages = st.pagesLeft.toDouble() / st.daysLeft
                 val blocks = blocksPerDay(c)
                 val perBlock = if (blocks > 0.0) pages / blocks else 0.0
-                DayTarget.Reading(g, pages, perBlock, st.pagesLeft, st.daysLeft)
+                DayTarget.Reading(g, pages, perBlock, livePagesLeft, st.daysLeft)
             }
         }
     }
