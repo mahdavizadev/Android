@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     defaults:
       run:
         working-directory: ResidencyStudyTracker
@@ -32,7 +34,7 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Prepare persistent signing key
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
         working-directory: .
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -51,7 +53,7 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest testReleaseUnitTest assembleRelease
 
       - name: Build and test debug APK (signing setup not completed yet)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
+        if: ${{ env.HAS_SIGNING_KEY != 'true' }}
         run: gradle --no-daemon testDebugUnitTest assembleDebug
 
       - name: Select APK
