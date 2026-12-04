@@ -247,9 +247,19 @@ class PaceEngineTest {
         val c = cfg()
         val log = listOf(day(c, 3, "Pulmonology" to 500))
         val t = PaceEngine.dayTarget(c, log, 3) as DayTarget.Reading
-        // pages logged on day 3 itself do not change day 3's target
+        // Today's pages do not change the frozen target, but they reduce the live balance.
         assertEquals(1228.0 / 4, t.pages, 1e-9)
-        assertEquals(1228, t.pagesLeft)
+        assertEquals(728, t.pagesLeft)
+    }
+
+    @Test
+    fun today_pages_reduce_hero_balance_without_changing_daily_target() {
+        val c = cfg()
+        val log = sampleLog(c) + day(c, 5, "Rheumatology" to 243)
+        val t = PaceEngine.dayTarget(c, log, 5) as DayTarget.Reading
+        assertEquals(258.0, t.pages, 1e-9)
+        assertEquals(273, t.pagesLeft)
+        assertEquals(2, t.daysLeft)
     }
 
     @Test
