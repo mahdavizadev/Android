@@ -172,7 +172,8 @@ internal fun Settings.toEntity(): SettingsEntity = SettingsEntity(
     placeholderSegments = placeholderSegments,
     paceRoundId = paceRoundId,
     reminder = reminder?.withSecond(0)?.withNano(0)?.toString(),
-    theme = theme.name
+    theme = theme.name,
+    ankiDoneSubjects = ankiDoneSubjects.joinToString("\u001F")
 )
 
 /**
@@ -237,7 +238,8 @@ internal fun SettingsEntity.toModel(): Settings = Settings(
     placeholderSegments = placeholderSegments,
     paceRoundId = paceRoundId,
     reminder = reminder?.let { LocalTime.parse(it) },
-    theme = ThemeMode.valueOf(theme)
+    theme = ThemeMode.valueOf(theme),
+    ankiDoneSubjects = ankiDoneSubjects.split("\u001F").filter { it.isNotBlank() }.toSet()
 )
 
 internal fun ConfigRows.toConfig(): PlanConfig = PlanConfig(
@@ -266,7 +268,8 @@ internal fun ConfigRows.toConfig(): PlanConfig = PlanConfig(
             score = it.score
         )
     },
-    aliases = aliases.associate { it.alias to it.subject }
+    aliases = aliases.associate { it.alias to it.subject },
+    ankiDoneSubjects = settings.ankiDoneSubjects.split("\u001F").filter { it.isNotBlank() }.toSet()
 )
 
 internal fun logFromRows(days: List<LogDayEntity>, entries: List<LogEntryEntity>): List<DayLog> {
