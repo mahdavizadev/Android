@@ -44,7 +44,7 @@ jobs:
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/residency-release.jks" >> "$GITHUB_OUTPUT"
 
       - name: Build and test signed release APK
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/residency-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
