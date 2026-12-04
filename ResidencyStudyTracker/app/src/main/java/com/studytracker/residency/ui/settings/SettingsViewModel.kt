@@ -212,6 +212,27 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         editConfig { c -> c.copy(subjects = c.subjects.map { if (it.name == name) it.copy(pages = pages) else it }) }
     }
 
+    fun setSubjectGroup(name: String, group: GroupId) = editConfig { c ->
+        c.copy(subjects = c.subjects.map { if (it.name == name) it.copy(group = group) else it })
+    }
+
+    fun addSubject(rawName: String) {
+        val name = rawName.trim()
+        if (name.isEmpty()) {
+            _message.value = "Enter a subject name"
+            return
+        }
+        act {
+            val c = cfg()
+            if (c.subjects.any { it.name.equals(name, ignoreCase = true) }) {
+                _message.value = "That subject already exists"
+                return@act
+            }
+            repo.updateConfig(c.copy(subjects = c.subjects + com.studytracker.residency.domain.Subject(name, GroupId.B, null)))
+            _message.value = "Subject added to Group B. You can change its group below."
+        }
+    }
+
     // Reminder
     fun setReminder(t: LocalTime?) = act {
         repo.updateSettings(cfg().settings.copy(reminder = t))
