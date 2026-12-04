@@ -52,7 +52,8 @@ data class PlanConfig(
     val segments: List<Segment>,
     val subjects: List<Subject>,
     val exams: List<Exam>,
-    val aliases: Map<String, String>
+    val aliases: Map<String, String>,
+    val ankiDoneSubjects: Set<String> = emptySet()
 ) {
     /** Day number of [date]; the anchor date is day 1. */
     fun dayOf(date: LocalDate): Int =
