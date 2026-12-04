@@ -8,6 +8,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -140,15 +142,22 @@ interface PlanDao {
         LogEntryEntity::class,
         RevisionEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class PlanDatabase : RoomDatabase() {
     abstract fun dao(): PlanDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE plan_settings ADD COLUMN ankiDoneSubjects TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(context: Context): PlanDatabase =
             Room.databaseBuilder(context.applicationContext, PlanDatabase::class.java, "residency_plan.db")
+                .addMigrations(MIGRATION_1_2)
                 .build()
     }
 }
