@@ -74,7 +74,10 @@ object ScreenLogic {
 
     fun orderedGroupStates(c: PlanConfig, log: List<DayLog>, today: LocalDate): List<GroupState> {
         val day = stateDay(c, today)
-        return c.settings.groupOrder.map { PaceEngine.groupState(c, log, it, day) }
+        val includeToday = day == c.dayOf(today)
+        return c.settings.groupOrder.map {
+            PaceEngine.groupState(c, log, it, day, includeCurrentDay = includeToday)
+        }
     }
 
     fun banner(c: PlanConfig, log: List<DayLog>, today: LocalDate): BannerInfo? {
