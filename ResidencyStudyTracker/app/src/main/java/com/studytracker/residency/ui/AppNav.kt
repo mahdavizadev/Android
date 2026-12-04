@@ -44,6 +44,7 @@ import com.studytracker.residency.ui.imports.ImportScreen
 import com.studytracker.residency.ui.log.LogScreen
 import com.studytracker.residency.ui.progress.ProgressScreen
 import com.studytracker.residency.ui.settings.SettingsScreen
+import com.studytracker.residency.ui.subjects.SubjectsScreen
 import com.studytracker.residency.ui.theme.LocalAppColors
 import com.studytracker.residency.ui.theme.appTween
 import com.studytracker.residency.ui.today.TodayScreen
@@ -54,10 +55,11 @@ object Routes {
     const val PROGRESS = "progress"
     const val EXAMS = "exams"
     const val LOG = "log"
+    const val SUBJECTS = "subjects"
     const val SETTINGS = "settings"
     const val IMPORT = "import"
 
-    val tabs: List<String> = listOf(TODAY, PROGRESS, EXAMS, LOG)
+    val tabs: List<String> = listOf(TODAY, PROGRESS, SUBJECTS, EXAMS, LOG)
 }
 
 private data class TabItem(
@@ -69,6 +71,7 @@ private data class TabItem(
 private val TabItems = listOf(
     TabItem(Routes.TODAY, R.string.tab_today, R.drawable.ic_today),
     TabItem(Routes.PROGRESS, R.string.tab_progress, R.drawable.ic_progress),
+    TabItem(Routes.SUBJECTS, R.string.tab_subjects, R.drawable.ic_subjects),
     TabItem(Routes.EXAMS, R.string.tab_exams, R.drawable.ic_exams),
     TabItem(Routes.LOG, R.string.tab_log, R.drawable.ic_log)
 )
@@ -125,6 +128,9 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
             }
             composable(Routes.PROGRESS) {
                 ProgressScreen(container = container, onOpenSettings = openSettings)
+            }
+            composable(Routes.SUBJECTS) {
+                SubjectsScreen(container = container, onOpenSettings = openSettings)
             }
             composable(Routes.EXAMS) {
                 ExamsScreen(container = container, onOpenSettings = openSettings)
