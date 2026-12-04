@@ -14,13 +14,26 @@ android {
         applicationId = "com.studytracker.residency"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+
+    val hasReleaseSigning = System.getenv("ANDROID_KEYSTORE_PATH") != null
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("stableRelease") {
+                storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("stableRelease")
         }
     }
 
