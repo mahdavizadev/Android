@@ -133,9 +133,28 @@ object PaceEngine {
     }
 
     /**
+     * Number of distinct days on which pages from [group] were actually studied
+     * during this round. A day counts once even if multiple subjects/books were logged.
+     */
+    private fun daysSpentInGroup(
+        c: PlanConfig, log: List<DayLog>, group: GroupId, startDay: Int, beforeDay: Int
+    ): Int = log.asSequence()
+        .filter { dl ->
+            val day = c.dayOf(dl.date)
+            day >= startDay && day < beforeDay &&
+                dl.entries.any { groupOfSubject(c, it.subject) == group && it.pages > 0 }
+        }
+        .map { c.dayOf(it.date) }
+        .distinct()
+        .count()
+
+    /**
      * Converts earlier groups' unfinished pages into the number of days they
-     * consume in the current group's schedule, using each earlier group's own
-     * baseline pace (total pages / its originally scheduled reading days).
+     * consume in the current group's schedule, using the earlier group's actual
+     * average pace: pages studied / distinct days spent studying that group.
+     *
+     * If no pages have been studied in an earlier group yet, its actual pace is
+     * undefined, so use its original planned pace as a safe fallback.
      */
     private fun carryoverDays(
         c: PlanConfig, log: List<DayLog>, currentGroup: GroupId, day: Int
@@ -154,8 +173,15 @@ object PaceEngine {
             if (total <= 0 || scheduledDays <= 0) return@sumOf 0.0
             val done = pagesInGroup(c, log, previous, roundStart, day)
             val remaining = max(0, total - done)
-            val ownPace = total.toDouble() / scheduledDays
-            remaining / ownPace
+            if (remaining <= 0) return@sumOf 0.0
+
+            val spentDays = daysSpentInGroup(c, log, previous, roundStart, day)
+            val actualPace = if (spentDays > 0 && done > 0) {
+                done.toDouble() / spentDays
+            } else {
+                total.toDouble() / scheduledDays
+            }
+            if (actualPace > 0.0) remaining / actualPace else 0.0
         }
     }
 
