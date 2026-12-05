@@ -288,7 +288,13 @@ class PaceEngineTest {
         val c = cfg().copy(
             groups = cfg().groups.map {
                 if (it.id == GroupId.A) it.copy(total = 284) else it
-            }
+            },
+            // Keep the original calendar allocation fixed while changing A's page total.
+            segments = listOf(
+                Segment(GroupId.A, 1, 6),
+                Segment(GroupId.B, 7, 42),
+                Segment(GroupId.C, 43, 53)
+            )
         )
         // 250 A pages were studied over 3 distinct days. Two subjects on day 1
         // still count as one study day when calculating A's actual average pace.
