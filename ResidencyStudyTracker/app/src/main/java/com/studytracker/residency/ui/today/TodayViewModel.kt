@@ -35,6 +35,7 @@ sealed interface TodayUi {
         val subtitle: String,
         val banner: BannerInfo?,
         val target: DayTarget,
+        val tomorrowTarget: DayTarget,
         val outsideNote: String?,
         val groups: List<GroupState>,
         val mockExam: Exam?,
@@ -69,6 +70,10 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             val range = PaceEngine.roundDayRange(c)
             val inside = range != null && n in range
             val target: DayTarget = if (inside) PaceEngine.dayTarget(c, log, n) else DayTarget.Outside
+            // Tomorrow is recalculated from the complete current log, including today's entries.
+            val tomorrowTarget: DayTarget = if (range != null && n + 1 in range) {
+                PaceEngine.dayTarget(c, log, n + 1)
+            } else DayTarget.Outside
             val round = PaceEngine.paceRound(c)
             val outsideNote = when {
                 round == null -> "No pace round is configured."
@@ -88,6 +93,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 subtitle = header.subtitle,
                 banner = ScreenLogic.banner(c, log, today),
                 target = target,
+                tomorrowTarget = tomorrowTarget,
                 outsideNote = outsideNote,
                 groups = ScreenLogic.orderedGroupStates(c, log, today),
                 mockExam = if (target is DayTarget.MockDay) c.exams.firstOrNull { it.date == today } else null,
