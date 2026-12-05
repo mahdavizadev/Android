@@ -6,6 +6,7 @@ hours_per_day: 6
 block_minutes: 30
 group_order: A,B,C
 placeholder_segments: yes
+pace_mode: groups
 [ROUNDS]
 1 | Round 1 | 1405-09-09 | 1405-11-01 | pace
 2 | Round 2 | 1405-11-02 | 1405-12-09
@@ -22,11 +23,28 @@ Cardiology | A | 470
 Rheumatology | A | 243
 Endocrine | A | 284
 Nephrology | B | 281
-Pathology | C | -
+Hematology | B | -
+Gyneco 1 | B | -
+Gyneco 2 | B | -
+Pediatrics 1 | B | -
+Pediatrics 2 | B | -
+Pediatrics 3 | B | -
+Radiology | B | -
+Pharmacology | B | -
+Ophthalmology | B | -
+Epidemiology | B | -
+ENT | B | -
+Dermatology | B | -
+Surgery 1 | B | -
+Surgery 2 | B | -
+Surgery 3 | B | -
+GI | B | -
+Infectious Diseases | B | -
 Psychiatry | C | -
-Ortho | C | -
-Neuro | C | -
+Pathology | C | -
+Orthopedics | C | -
 Urology | C | -
+Neurology | C | -
 [MOCKS]
 1405-09-22, 1405-09-26, 1405-10-02, 1405-10-13, 1405-10-19, 1405-10-25
 [EXAMS]
@@ -48,6 +66,9 @@ Urology | C | -
 16 | 4 | 1406-01-28 | Medmoshaver | Mixed (second) | 200 | window 27 Farvardin - 3 Ordibehesht
 17 | 5 | 1406-02-04 | Kamran | Comprehensive 2 | 200 | quick review
 18 | 5 | 1406-02-07 | Medmoshaver | Mixed (third) | 200 | window 3-10 Ordibehesht
+[ALIASES]
+Ortho | Orthopedics
+Neuro | Neurology
 [LOG]
 Day 1: Pulmonology 178 | anki: 500 | note: estimated even spread
 Day 2: Pulmonology 64, Cardiology 114 | sheet: Pulmo rapid sheet | anki: 500 | note: estimated even spread
