@@ -72,12 +72,31 @@ object DefaultPlan {
                 Subject("Cardiology", GroupId.A, 470),
                 Subject("Rheumatology", GroupId.A, 243),
                 Subject("Endocrine", GroupId.A, 284),
+
                 Subject("Nephrology", GroupId.B, 281),
-                Subject("Pathology", GroupId.C, null),
+                Subject("Hematology", GroupId.B, null),
+                Subject("Gyneco 1", GroupId.B, null),
+                Subject("Gyneco 2", GroupId.B, null),
+                Subject("Pediatrics 1", GroupId.B, null),
+                Subject("Pediatrics 2", GroupId.B, null),
+                Subject("Pediatrics 3", GroupId.B, null),
+                Subject("Radiology", GroupId.B, null),
+                Subject("Pharmacology", GroupId.B, null),
+                Subject("Ophthalmology", GroupId.B, null),
+                Subject("Epidemiology", GroupId.B, null),
+                Subject("ENT", GroupId.B, null),
+                Subject("Dermatology", GroupId.B, null),
+                Subject("Surgery 1", GroupId.B, null),
+                Subject("Surgery 2", GroupId.B, null),
+                Subject("Surgery 3", GroupId.B, null),
+                Subject("GI", GroupId.B, null),
+                Subject("Infectious Diseases", GroupId.B, null),
+
                 Subject("Psychiatry", GroupId.C, null),
-                Subject("Ortho", GroupId.C, null),
-                Subject("Neuro", GroupId.C, null),
-                Subject("Urology", GroupId.C, null)
+                Subject("Pathology", GroupId.C, null),
+                Subject("Orthopedics", GroupId.C, null),
+                Subject("Urology", GroupId.C, null),
+                Subject("Neurology", GroupId.C, null)
             ),
             exams = listOf(
                 exam(1, 1, 1405, 9, 22, k, "Internal 2 (GI, hematology, endocrine, nephrology)", 100, "after GI"),
@@ -99,7 +118,7 @@ object DefaultPlan {
                 exam(17, 5, 1406, 2, 4, k, "Comprehensive 2", 200, "quick review"),
                 exam(18, 5, 1406, 2, 7, mm, "Mixed (third)", 200, "window 3-10 Ordibehesht")
             ),
-            aliases = emptyMap()
+            aliases = mapOf("Ortho" to "Orthopedics", "Neuro" to "Neurology")
         )
     }
 }
