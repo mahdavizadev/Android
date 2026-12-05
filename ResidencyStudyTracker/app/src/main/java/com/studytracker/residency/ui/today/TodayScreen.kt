@@ -304,6 +304,7 @@ private fun sampleReady(target: DayTarget): TodayUi.Ready = TodayUi.Ready(
         com.studytracker.residency.ui.components.StatusKind.Warning
     ),
     target = target,
+    tomorrowTarget = target,
     outsideNote = null,
     groups = listOf(
         GroupState(GroupId.A, 1228, 712, 516, 2, 258.0, 0, 0),
