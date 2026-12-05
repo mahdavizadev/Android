@@ -78,6 +78,30 @@ object PaceEngine {
 
     private fun groupCfg(c: PlanConfig, g: GroupId): GroupCfg? = c.groups.firstOrNull { it.id == g }
 
+    /**
+     * Subject page counts become authoritative once every subject assigned to a group
+     * has a known count. Until then retain the configured fallback total rather than
+     * treating a partial sum as the group's complete workload.
+     */
+    fun effectiveGroupTotal(c: PlanConfig, g: GroupId): Int {
+        val subjects = c.subjects.filter { it.group == g }
+        return if (subjects.isNotEmpty() && subjects.all { it.pages != null }) {
+            subjects.sumOf { it.pages ?: 0 }
+        } else {
+            effectiveGroupTotal(c, g)
+        }
+    }
+
+    private fun totalPages(c: PlanConfig): Int =
+        GroupId.entries.sumOf { effectiveGroupTotal(c, it) }
+
+    private fun pagesInRound(c: PlanConfig, log: List<DayLog>, beforeDay: Int): Int {
+        val range = roundDayRange(c) ?: return 0
+        return log.asSequence()
+            .filter { c.dayOf(it.date) in range.first until beforeDay }
+            .sumOf { dl -> dl.entries.sumOf { max(0, it.pages) } }
+    }
+
     /** Segments in use: the configured ones, or the auto-built ones when none are stored. */
     private fun effectiveSegments(c: PlanConfig): List<Segment> =
         c.segments.ifEmpty { buildSegments(c) }
@@ -126,7 +150,7 @@ object PaceEngine {
             .distinct()
         val roundStart = roundDayRange(c)?.first ?: return 0
         return earlierGroups.sumOf { previous ->
-            val total = max(0, groupCfg(c, previous)?.total ?: 0)
+            val total = effectiveGroupTotal(c, previous)
             val done = pagesInGroup(c, log, previous, roundStart, day)
             max(0, total - done)
         }
@@ -250,6 +274,20 @@ object PaceEngine {
         val idx = mockDays(c).indexOf(day)
         if (idx >= 0) return DayTarget.MockDay(idx + 1)
         val g = groupOf(c, day) ?: return DayTarget.Outside
+        if (c.settings.paceMode == PaceMode.UNIFIED) {
+            val total = totalPages(c)
+            val doneBefore = pagesInRound(c, log, day)
+            val doneLive = pagesInRound(c, log, day + 1)
+            val days = GroupId.entries.flatMap { readingDays(c, it) }.distinct().sorted()
+            val daysLeft = days.count { it >= day }
+            val leftBefore = max(0, total - doneBefore)
+            val leftLive = max(0, total - doneLive)
+            if (leftBefore <= 0) return DayTarget.Buffer(g, daysLeft)
+            if (daysLeft <= 0) return DayTarget.Overrun(g, leftBefore)
+            val target = leftBefore.toDouble() / daysLeft
+            val blocks = blocksPerDay(c)
+            return DayTarget.Reading(g, target, if (blocks > 0.0) target / blocks else 0.0, leftLive, daysLeft, 0)
+        }
         // Keep the reading target frozen using only earlier days, but show the
         // remaining-page counter live after today's log is saved.
         val st = groupState(c, log, g, day, includeCurrentDay = false)
@@ -277,7 +315,7 @@ object PaceEngine {
         day: Int,
         includeCurrentDay: Boolean = false
     ): GroupState {
-        val total = max(0, groupCfg(c, g)?.total ?: 0)
+        val total = effectiveGroupTotal(c, g)
         val start = roundDayRange(c)?.first ?: 1
         // Daily targets call this with includeCurrentDay=false so the target remains frozen.
         // Screen summaries pass true so a saved reading immediately reduces pages left.
@@ -472,7 +510,7 @@ object PaceEngine {
                 "($roundDays round days - $mocksIn mock days)."
         }
         for (g in GroupId.values()) {
-            val total = groupCfg(c, g)?.total ?: 0
+            val total = effectiveGroupTotal(c, g)
             if (total > 0 && readingDays(c, g).isEmpty()) {
                 messages += "Group $g has $total pages but no reading days."
             }
