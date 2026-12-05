@@ -9,6 +9,7 @@ import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.PaceMode
 import com.studytracker.residency.domain.Round
 import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.Subject
@@ -178,6 +179,11 @@ object PlanText {
                     if (ids.size == 3 && ids.distinct().size == 3 && v.split(',').size == 3) {
                         s = s.copy(groupOrder = ids)
                     } else errors += Msg(l.no, "group_order must list A, B and C once each")
+                }
+                "pace_mode" -> {
+                    val mode = PaceMode.entries.firstOrNull { it.name.equals(v, ignoreCase = true) }
+                    if (mode == null) errors += Msg(l.no, "pace_mode must be unified or groups")
+                    else s = s.copy(paceMode = mode)
                 }
                 "placeholder_segments" -> when (v.lowercase(Locale.ROOT)) {
                     "yes", "true", "1" -> s = s.copy(placeholderSegments = true)
@@ -454,6 +460,7 @@ object PlanText {
         diff("Group order", a.settings.groupOrder, b.settings.groupOrder) { l -> l.joinToString(",") { it.name } }
         diff("Placeholder segments", a.settings.placeholderSegments, b.settings.placeholderSegments) { if (it) "yes" else "no" }
         diff("Pace round", a.settings.paceRoundId, b.settings.paceRoundId) { it.toString() }
+        diff("Pace mode", a.settings.paceMode, b.settings.paceMode) { it.name.lowercase(Locale.ROOT) }
         diff("Reminder", a.settings.reminder, b.settings.reminder) { it?.toString() ?: "off" }
         diff("Theme", a.settings.theme, b.settings.theme) { it.name.lowercase(Locale.ROOT) }
         for (g in GroupId.entries) {
@@ -488,6 +495,7 @@ object PlanText {
         sb.append("block_minutes: ").append(s.blockMinutes).append('\n')
         sb.append("group_order: ").append(s.groupOrder.joinToString(",") { it.name }).append('\n')
         sb.append("placeholder_segments: ").append(if (s.placeholderSegments) "yes" else "no").append('\n')
+        sb.append("pace_mode: ").append(s.paceMode.name.lowercase(Locale.ROOT)).append('\n')
         sb.append("reminder: ").append(s.reminder?.let { String.format(Locale.ROOT, "%02d:%02d", it.hour, it.minute) } ?: "-").append('\n')
         sb.append("theme: ").append(s.theme.name.lowercase(Locale.ROOT)).append('\n')
 
