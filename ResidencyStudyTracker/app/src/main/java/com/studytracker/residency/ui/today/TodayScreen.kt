@@ -160,9 +160,13 @@ private fun Recommendations(ui: TodayUi.Ready) {
         RecommendationLine(
             label = "Tomorrow",
             target = ui.tomorrowTarget,
-            note = if (ui.tomorrowTarget is DayTarget.Reading) {
-                "Updates immediately using today's saved logs"
-            } else null
+            note = (ui.tomorrowTarget as? DayTarget.Reading)?.let { target ->
+                if (target.carryoverPages > 0) {
+                    "Includes ${target.carryoverPages} pages carried forward from earlier group(s)."
+                } else {
+                    "Recalculated using today's saved logs."
+                }
+            }
         )
     }
 }
