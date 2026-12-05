@@ -275,8 +275,8 @@ class PaceEngineTest {
         val c = cfg()
         val none = emptyList<DayLog>()
         assertEquals(205.0, PaceEngine.groupState(c, none, GroupId.A, 1).livePace, 0.5)
-        assertEquals(176.0, PaceEngine.groupState(c, none, GroupId.B, 7).livePace, 0.5)
-        assertEquals(137.0, PaceEngine.groupState(c, none, GroupId.C, 43).livePace, 0.5)
+        assertEquals((5450.0 + 1228.0) / 31.0, PaceEngine.groupState(c, none, GroupId.B, 7).livePace, 0.5)
+        assertEquals((5450.0 + 1228.0 + 1371.0) / 10.0, PaceEngine.groupState(c, none, GroupId.C, 43).livePace, 0.5)
     }
 
     @Test
@@ -395,9 +395,10 @@ class PaceEngineTest {
         val log = listOf(day(c, 1, "Nephrology" to 300))
         val after = PaceEngine.groupState(c, log, GroupId.B, 7)
         assertTrue(after.livePace < before.livePace)
-        assertEquals(5150, after.pagesLeft)
+        assertEquals(6378, after.pagesLeft)
+        assertEquals(1228, after.carryoverPages)
         assertEquals(31, after.daysLeft)
-        assertEquals(5150.0 / 31, after.livePace, 1e-9)
+        assertEquals(6378.0 / 31, after.livePace, 1e-9)
         // A's day 1 target is unchanged and the days did not move
         val t = PaceEngine.dayTarget(c, log, 1) as DayTarget.Reading
         assertEquals(1228.0 / 6, t.pages, 1e-9)
