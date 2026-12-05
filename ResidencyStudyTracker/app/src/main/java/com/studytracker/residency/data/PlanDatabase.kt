@@ -158,6 +158,28 @@ abstract class PlanDatabase : RoomDatabase() {
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE plan_settings ADD COLUMN paceMode TEXT NOT NULL DEFAULT 'GROUPS'")
+
+                // Expand existing users' subject list without touching their entered page counts.
+                db.execSQL("UPDATE plan_subjects SET name = 'Orthopedics' WHERE name = 'Ortho' AND NOT EXISTS (SELECT 1 FROM plan_subjects WHERE name = 'Orthopedics')")
+                db.execSQL("UPDATE log_entries SET subject = 'Orthopedics' WHERE subject = 'Ortho'")
+                db.execSQL("UPDATE plan_subjects SET name = 'Neurology' WHERE name = 'Neuro' AND NOT EXISTS (SELECT 1 FROM plan_subjects WHERE name = 'Neurology')")
+                db.execSQL("UPDATE log_entries SET subject = 'Neurology' WHERE subject = 'Neuro'")
+
+                val additions = listOf(
+                    "Hematology" to "B", "Gyneco 1" to "B", "Gyneco 2" to "B",
+                    "Pediatrics 1" to "B", "Pediatrics 2" to "B", "Pediatrics 3" to "B",
+                    "Radiology" to "B", "Pharmacology" to "B", "Ophthalmology" to "B",
+                    "Epidemiology" to "B", "ENT" to "B", "Dermatology" to "B",
+                    "Surgery 1" to "B", "Surgery 2" to "B", "Surgery 3" to "B",
+                    "GI" to "B", "Infectious Diseases" to "B"
+                )
+                var position = 100
+                for ((name, group) in additions) {
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO plan_subjects (name, position, groupId, pages) VALUES (?, ?, ?, NULL)",
+                        arrayOf(name, position++, group)
+                    )
+                }
             }
         }
 
