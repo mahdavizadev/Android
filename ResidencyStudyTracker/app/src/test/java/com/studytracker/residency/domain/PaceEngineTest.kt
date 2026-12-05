@@ -40,6 +40,7 @@ class PaceEngineTest {
             Subject("Rheumatology", GroupId.A, 243),
             Subject("Endocrine", GroupId.A, null),
             Subject("Nephrology", GroupId.B, 281),
+            Subject("Hematology", GroupId.B, null),
             Subject("Pathology", GroupId.C, null),
             Subject("Psychiatry", GroupId.C, null),
             Subject("Ortho", GroupId.C, null),
