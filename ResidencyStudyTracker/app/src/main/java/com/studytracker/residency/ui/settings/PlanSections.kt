@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.PaceMode
 import com.studytracker.residency.domain.ThemeMode
 import com.studytracker.residency.ui.components.formatFigure
 import com.studytracker.residency.ui.theme.AppDimens
@@ -44,6 +45,20 @@ internal fun PlanSection(c: PlanConfig, vm: SettingsViewModel, onOpenImport: () 
         }
         val blocks = c.settings.hoursPerDay * 60.0 / c.settings.blockMinutes.coerceAtLeast(1)
         Text("${formatFigure(blocks, 1)} blocks per day", style = AppText.caption, color = colors.muted)
+        HorizontalDivider(color = colors.outline)
+        Text("Pace calculation", style = MaterialTheme.typography.titleSmall)
+        SelectRow(
+            selected = c.settings.paceMode == PaceMode.UNIFIED,
+            label = "One pace for all subjects",
+            description = "Combines all subject pages into one daily target in every round.",
+            onClick = { vm.setPaceMode(PaceMode.UNIFIED) }
+        )
+        SelectRow(
+            selected = c.settings.paceMode == PaceMode.GROUPS,
+            label = "Separate A / B / C pace",
+            description = "Calculates each group separately, with unfinished pages carried forward.",
+            onClick = { vm.setPaceMode(PaceMode.GROUPS) }
+        )
     }
 }
 
