@@ -10,6 +10,8 @@ enum class Institute { KAMRAN, MEDMOSHAVER }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class PaceMode { UNIFIED, GROUPS }
+
 data class JDate(val y: Int, val m: Int, val d: Int)
 
 data class Settings(
@@ -20,6 +22,7 @@ data class Settings(
     val groupOrder: List<GroupId> = listOf(GroupId.A, GroupId.B, GroupId.C),
     val placeholderSegments: Boolean = true,
     val paceRoundId: Int = 1,
+    val paceMode: PaceMode = PaceMode.GROUPS,
     val reminder: LocalTime? = null,
     val theme: ThemeMode = ThemeMode.SYSTEM
 )
