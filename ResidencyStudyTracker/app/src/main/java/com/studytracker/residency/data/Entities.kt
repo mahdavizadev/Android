@@ -11,6 +11,7 @@ import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.Institute
 import com.studytracker.residency.domain.Mock
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.PaceMode
 import com.studytracker.residency.domain.Round
 import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.Settings
@@ -38,7 +39,8 @@ data class SettingsEntity(
     val paceRoundId: Int,
     val reminder: String?,
     val theme: String,
-    val ankiDoneSubjects: String = ""
+    val ankiDoneSubjects: String = "",
+    val paceMode: String = "GROUPS"
 )
 
 @Serializable
@@ -172,7 +174,8 @@ internal fun Settings.toEntity(): SettingsEntity = SettingsEntity(
     placeholderSegments = placeholderSegments,
     paceRoundId = paceRoundId,
     reminder = reminder?.withSecond(0)?.withNano(0)?.toString(),
-    theme = theme.name
+    theme = theme.name,
+    paceMode = paceMode.name
 )
 
 /**
@@ -237,7 +240,8 @@ internal fun SettingsEntity.toModel(): Settings = Settings(
     placeholderSegments = placeholderSegments,
     paceRoundId = paceRoundId,
     reminder = reminder?.let { LocalTime.parse(it) },
-    theme = ThemeMode.valueOf(theme)
+    theme = ThemeMode.valueOf(theme),
+    paceMode = runCatching { PaceMode.valueOf(paceMode) }.getOrDefault(PaceMode.GROUPS)
 )
 
 internal fun ConfigRows.toConfig(): PlanConfig = PlanConfig(
