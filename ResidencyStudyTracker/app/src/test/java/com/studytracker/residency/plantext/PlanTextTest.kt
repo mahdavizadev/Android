@@ -38,6 +38,7 @@ Cardiology | A | 470
 Rheumatology | A | 243
 Endocrine | A | 284
 Nephrology | B | 281
+Hematology | B | -
 Pathology | C | -
 Psychiatry | C | -
 Ortho | C | -
