@@ -8,6 +8,7 @@ import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.Integrity
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.PaceMode
 import com.studytracker.residency.domain.Round
 import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.Settings
@@ -94,6 +95,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setTheme(mode: ThemeMode) = editSettings { it.copy(theme = mode) }
 
     fun setPaceRound(id: Int) = editSettings { it.copy(paceRoundId = id) }
+    fun setPaceMode(mode: PaceMode) = editSettings { it.copy(paceMode = mode) }
 
     // Rounds
     fun addRound() = act {
