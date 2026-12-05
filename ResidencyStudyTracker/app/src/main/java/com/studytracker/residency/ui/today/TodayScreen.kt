@@ -162,7 +162,7 @@ private fun Recommendations(ui: TodayUi.Ready) {
             target = ui.tomorrowTarget,
             note = (ui.tomorrowTarget as? DayTarget.Reading)?.let { target ->
                 if (target.carryoverPages > 0) {
-                    "Includes ${target.carryoverPages} pages carried forward from earlier group(s)."
+                    "${target.carryoverPages} unfinished pages from earlier group(s) remain. Their estimated reading time is deducted from this group's available days, and this daily target is adjusted accordingly."
                 } else {
                     "Recalculated using today's saved logs."
                 }
