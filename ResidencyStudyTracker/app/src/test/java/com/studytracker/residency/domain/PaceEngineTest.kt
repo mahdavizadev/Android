@@ -280,6 +280,36 @@ class PaceEngineTest {
     }
 
     @Test
+    fun unfinished_A_pages_are_added_to_B_pace_without_moving_group_days() {
+        val c = cfg().copy(
+            groups = cfg().groups.map {
+                if (it.id == GroupId.A) it.copy(total = 284) else it
+            }
+        )
+        // A's final scheduled day is day 6. Only 250 of its 284 pages were completed.
+        val log = listOf(day(c, 6, "Pulmonology" to 250))
+
+        val a = PaceEngine.groupState(c, log, GroupId.A, 7)
+        assertEquals(34, a.overrunPages)
+
+        val b = PaceEngine.groupState(c, log, GroupId.B, 7)
+        assertEquals(34, b.carryoverPages)
+        assertEquals(5484, b.pagesLeft)
+        assertEquals(31, b.daysLeft)
+        assertEquals(5484.0 / 31, b.livePace, 1e-9)
+
+        val tomorrow = PaceEngine.dayTarget(c, log, 7) as DayTarget.Reading
+        assertEquals(GroupId.B, tomorrow.group)
+        assertEquals(34, tomorrow.carryoverPages)
+        assertEquals(5484.0 / 31, tomorrow.pages, 1e-9)
+
+        // The fixed segment boundaries remain unchanged.
+        assertEquals(GroupId.A, PaceEngine.groupOf(c, 6))
+        assertEquals(GroupId.B, PaceEngine.groupOf(c, 7))
+        assertEquals(31, PaceEngine.readingDays(c, GroupId.B).size)
+    }
+
+    @Test
     fun mock_days_have_no_target() {
         val c = cfg()
         assertEquals(DayTarget.MockDay(1), PaceEngine.dayTarget(c, emptyList(), 14))
