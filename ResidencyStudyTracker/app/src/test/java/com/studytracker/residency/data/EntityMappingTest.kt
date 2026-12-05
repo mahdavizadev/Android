@@ -32,7 +32,7 @@ class EntityMappingTest {
         assertEquals(5, base.rounds.size)
         assertEquals(6, base.mockDates.size)
         assertEquals(18, base.exams.size)
-        assertEquals(10, base.subjects.size)
+        assertEquals(27, base.subjects.size)
         assertEquals(8049, base.groups.sumOf { it.total })
         assertEquals(LocalDate.of(2026, 11, 30), base.settings.anchor)
         assertEquals(LocalDate.of(2027, 4, 29), base.settings.exam)
