@@ -275,8 +275,12 @@ class PaceEngineTest {
         val c = cfg()
         val none = emptyList<DayLog>()
         assertEquals(205.0, PaceEngine.groupState(c, none, GroupId.A, 1).livePace, 0.5)
-        assertEquals((5450.0 + 1228.0) / 31.0, PaceEngine.groupState(c, none, GroupId.B, 7).livePace, 0.5)
-        assertEquals((5450.0 + 1228.0 + 1371.0) / 10.0, PaceEngine.groupState(c, none, GroupId.C, 43).livePace, 0.5)
+        val b = PaceEngine.groupState(c, none, GroupId.B, 7)
+        assertEquals(218.0, b.livePace, 1e-9) // A reserves all 6 equivalent days in B's schedule.
+        assertEquals(25.0, b.effectiveDaysLeft, 1e-9)
+        val cState = PaceEngine.groupState(c, none, GroupId.C, 43)
+        assertEquals(0.0, cState.livePace, 0.0)
+        assertEquals(0.0, cState.effectiveDaysLeft, 0.0)
     }
 
     @Test
@@ -296,12 +300,13 @@ class PaceEngineTest {
         assertEquals(34, b.carryoverPages)
         assertEquals(5484, b.pagesLeft)
         assertEquals(31, b.daysLeft)
-        assertEquals(5484.0 / 31, b.livePace, 1e-9)
+        val expectedBPace = 5450.0 / (31.0 - 34.0 / (284.0 / 6.0))
+        assertEquals(expectedBPace, b.livePace, 1e-9)
 
         val tomorrow = PaceEngine.dayTarget(c, log, 7) as DayTarget.Reading
         assertEquals(GroupId.B, tomorrow.group)
         assertEquals(34, tomorrow.carryoverPages)
-        assertEquals(5484.0 / 31, tomorrow.pages, 1e-9)
+        assertEquals(expectedBPace, tomorrow.pages, 1e-9)
 
         // The fixed segment boundaries remain unchanged.
         assertEquals(GroupId.A, PaceEngine.groupOf(c, 6))
@@ -398,7 +403,8 @@ class PaceEngineTest {
         assertEquals(6378, after.pagesLeft)
         assertEquals(1228, after.carryoverPages)
         assertEquals(31, after.daysLeft)
-        assertEquals(6378.0 / 31, after.livePace, 1e-9)
+        assertEquals(206.0, after.livePace, 1e-9)
+        assertEquals(25.0, after.effectiveDaysLeft, 1e-9)
         // A's day 1 target is unchanged and the days did not move
         val t = PaceEngine.dayTarget(c, log, 1) as DayTarget.Reading
         assertEquals(1228.0 / 6, t.pages, 1e-9)
