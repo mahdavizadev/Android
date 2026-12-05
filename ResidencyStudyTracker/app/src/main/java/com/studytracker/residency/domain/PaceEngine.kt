@@ -456,11 +456,6 @@ object PaceEngine {
             messages += "Round \"${round.name}\" ends before it starts."
             return Integrity(false, messages, 0, 0)
         }
-        if (round.start != c.settings.anchor) {
-            messages += "Pace round \"${round.name}\" must start on the Day 1 date " +
-                "(${Jalali.format(c.settings.anchor)}), but it starts on ${Jalali.format(round.start)}."
-        }
-
         val segs = effectiveSegments(c)
         for (s in segs) {
             if (s.fromDay > s.toDay) {
