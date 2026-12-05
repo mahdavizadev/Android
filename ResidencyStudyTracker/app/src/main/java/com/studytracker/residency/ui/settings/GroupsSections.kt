@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.plantext.PlanTextUtil
 import com.studytracker.residency.ui.components.GroupDot
 import com.studytracker.residency.ui.components.StatusBanner
@@ -62,9 +63,24 @@ internal fun GroupsSection(c: PlanConfig, editor: SegmentEditor?, vm: SettingsVi
                         .semantics { contentDescription = "Move group ${g.name} later" }
                 ) { Text("Later") }
             }
+            val groupSubjects = c.subjects.filter { it.group == g }
+            val countsComplete = groupSubjects.isNotEmpty() && groupSubjects.all { it.pages != null }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.Space)) {
-                IntField("Total pages", cfg.total, vm::postMessage, Modifier.weight(1f)) { vm.setGroupTotal(g, it) }
+                if (countsComplete) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Confirmed total", style = AppText.caption, color = colors.muted)
+                        Text("${PaceEngine.effectiveGroupTotal(c, g)} pages", style = MaterialTheme.typography.titleMedium)
+                    }
+                } else {
+                    IntField("Fallback total", cfg.total, vm::postMessage, Modifier.weight(1f)) { vm.setGroupTotal(g, it) }
+                }
                 IntField("Baseline per day", cfg.baselinePace, vm::postMessage, Modifier.weight(1f)) { vm.setBaseline(g, it) }
+            }
+            if (!countsComplete) {
+                Text(
+                    "${groupSubjects.count { it.pages != null }} of ${groupSubjects.size} subject page counts entered. The fallback total is used until all are entered.",
+                    style = AppText.caption, color = colors.muted
+                )
             }
         }
         HorizontalDivider(color = colors.outline)
