@@ -28,7 +28,8 @@ data class GroupState(
     val livePace: Double,
     val bufferDays: Int,
     val overrunPages: Int,
-    val carryoverPages: Int = 0
+    val carryoverPages: Int = 0,
+    val effectiveDaysLeft: Double = 0.0
 )
 
 data class Integrity(
@@ -131,6 +132,33 @@ object PaceEngine {
         }
     }
 
+    /**
+     * Converts earlier groups' unfinished pages into the number of days they
+     * consume in the current group's schedule, using each earlier group's own
+     * baseline pace (total pages / its originally scheduled reading days).
+     */
+    private fun carryoverDays(
+        c: PlanConfig, log: List<DayLog>, currentGroup: GroupId, day: Int
+    ): Double {
+        val activeSegment = effectiveSegments(c)
+            .firstOrNull { day >= it.fromDay && day <= it.toDay && it.group == currentGroup }
+            ?: return 0.0
+        val earlierGroups = effectiveSegments(c)
+            .filter { it.toDay < activeSegment.fromDay }
+            .map { it.group }
+            .distinct()
+        val roundStart = roundDayRange(c)?.first ?: return 0.0
+        return earlierGroups.sumOf { previous ->
+            val total = max(0, groupCfg(c, previous)?.total ?: 0)
+            val scheduledDays = readingDays(c, previous).size
+            if (total <= 0 || scheduledDays <= 0) return@sumOf 0.0
+            val done = pagesInGroup(c, log, previous, roundStart, day)
+            val remaining = max(0, total - done)
+            val ownPace = total.toDouble() / scheduledDays
+            remaining / ownPace
+        }
+    }
+
     private fun cumulative(a: DoubleArray): List<Double> {
         var s = 0.0
         val out = ArrayList<Double>(a.size)
@@ -202,9 +230,9 @@ object PaceEngine {
         val livePagesLeft = groupState(c, log, g, day, includeCurrentDay = true).pagesLeft
         return when {
             st.pagesLeft <= 0 -> DayTarget.Buffer(g, st.daysLeft)
-            st.daysLeft <= 0 -> DayTarget.Overrun(g, st.pagesLeft)
+            st.daysLeft <= 0 || st.effectiveDaysLeft <= 0.0 -> DayTarget.Overrun(g, st.pagesLeft)
             else -> {
-                val pages = st.pagesLeft.toDouble() / st.daysLeft
+                val pages = st.livePace
                 val blocks = blocksPerDay(c)
                 val perBlock = if (blocks > 0.0) pages / blocks else 0.0
                 DayTarget.Reading(g, pages, perBlock, livePagesLeft, st.daysLeft, st.carryoverPages)
@@ -230,12 +258,22 @@ object PaceEngine {
         val beforeDay = if (includeCurrentDay) day + 1 else day
         val done = pagesInGroup(c, log, g, start, beforeDay)
         val carryover = carryoverPages(c, log, g, day)
-        val pagesLeft = max(0, total - done) + carryover
+        val ownPagesLeft = max(0, total - done)
+        val pagesLeft = ownPagesLeft + carryover
         val daysLeft = readingDays(c, g).count { it >= day }
-        val live = if (pagesLeft > 0 && daysLeft > 0) pagesLeft.toDouble() / daysLeft else 0.0
+        val reservedCarryoverDays = carryoverDays(c, log, g, day)
+        val effectiveDaysLeft = (daysLeft - reservedCarryoverDays).coerceAtLeast(0.0)
+        // Carryover pages are tracked separately; they reserve equivalent days
+        // at the earlier group's own pace instead of inflating this group's numerator.
+        val live = if (ownPagesLeft > 0 && effectiveDaysLeft > 0.0) {
+            ownPagesLeft.toDouble() / effectiveDaysLeft
+        } else 0.0
         val buffer = if (pagesLeft == 0) daysLeft else 0
-        val overrun = if (pagesLeft > 0 && daysLeft == 0) pagesLeft else 0
-        return GroupState(g, total, done, pagesLeft, daysLeft, live, buffer, overrun, carryover)
+        val overrun = if (pagesLeft > 0 && (daysLeft == 0 || effectiveDaysLeft <= 0.0)) pagesLeft else 0
+        return GroupState(
+            g, total, done, pagesLeft, daysLeft, live, buffer, overrun,
+            carryover, effectiveDaysLeft
+        )
     }
 
     /** Pages logged on [day] across all groups (whatever is logged is counted). */
