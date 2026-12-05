@@ -2,6 +2,7 @@ package com.studytracker.residency.ui.today
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -95,6 +96,7 @@ internal fun TodayContent(ui: TodayUi, onOpenSettings: () -> Unit, onLogToday: (
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui) }
+                    item(key = "recommendations") { Recommendations(ui) }
                     ui.yesterday?.let { y ->
                         item(key = "yesterday") {
                             Row(
@@ -136,6 +138,58 @@ internal fun TodayContent(ui: TodayUi, onOpenSettings: () -> Unit, onLogToday: (
                     text = { Text("Log today") }
                 )
             }
+        }
+    }
+}
+
+
+@Composable
+private fun Recommendations(ui: TodayUi.Ready) {
+    val colors = LocalAppColors.current
+    AppCard(verticalArrangement = Arrangement.spacedBy(AppDimens.Space)) {
+        SectionHeader("Recommended pages")
+        RecommendationLine(
+            label = "Today",
+            target = ui.target,
+            note = (ui.target as? DayTarget.Reading)?.let {
+                val remaining = (it.pages - ui.todayPages).coerceAtLeast(0.0)
+                "${formatFigure(remaining, 0)} pages still to reach today's target"
+            }
+        )
+        HorizontalDivider(color = colors.outline)
+        RecommendationLine(
+            label = "Tomorrow",
+            target = ui.tomorrowTarget,
+            note = if (ui.tomorrowTarget is DayTarget.Reading) {
+                "Updates immediately using today's saved logs"
+            } else null
+        )
+    }
+}
+
+@Composable
+private fun RecommendationLine(label: String, target: DayTarget, note: String?) {
+    val colors = LocalAppColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        when (target) {
+            is DayTarget.Reading -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GroupBadge(target.group)
+                    Text(
+                        "${formatFigure(target.pages, 0)} pages",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+            is DayTarget.MockDay -> Text("Mock exam · no reading target", style = MaterialTheme.typography.bodyMedium)
+            is DayTarget.Buffer -> Text("0 pages · Group ${target.group.name} is complete", style = MaterialTheme.typography.bodyMedium)
+            is DayTarget.Overrun -> Text("${target.pagesMissing} pages overdue in Group ${target.group.name}", style = MaterialTheme.typography.bodyMedium, color = colors.bad)
+            DayTarget.Outside -> Text("No recommendation outside this round", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+        }
+        if (note != null) {
+            Text(note, style = AppText.caption, color = colors.muted)
         }
     }
 }
