@@ -284,14 +284,19 @@ class PaceEngineTest {
     }
 
     @Test
-    fun unfinished_A_pages_are_added_to_B_pace_without_moving_group_days() {
+    fun unfinished_A_pages_use_actual_average_study_pace_without_moving_group_days() {
         val c = cfg().copy(
             groups = cfg().groups.map {
                 if (it.id == GroupId.A) it.copy(total = 284) else it
             }
         )
-        // A's final scheduled day is day 6. Only 250 of its 284 pages were completed.
-        val log = listOf(day(c, 6, "Pulmonology" to 250))
+        // 250 A pages were studied over 3 distinct days. Two subjects on day 1
+        // still count as one study day when calculating A's actual average pace.
+        val log = listOf(
+            day(c, 1, "Pulmonology" to 60, "Cardiology" to 40),
+            day(c, 3, "Cardiology" to 100),
+            day(c, 6, "Rheumatology" to 50)
+        )
 
         val a = PaceEngine.groupState(c, log, GroupId.A, 7)
         assertEquals(34, a.overrunPages)
@@ -300,7 +305,9 @@ class PaceEngineTest {
         assertEquals(34, b.carryoverPages)
         assertEquals(5484, b.pagesLeft)
         assertEquals(31, b.daysLeft)
-        val expectedBPace = 5450.0 / (31.0 - 34.0 / (284.0 / 6.0))
+        val actualAPace = 250.0 / 3.0
+        val carryoverDays = 34.0 / actualAPace
+        val expectedBPace = 5450.0 / (31.0 - carryoverDays)
         assertEquals(expectedBPace, b.livePace, 1e-9)
 
         val tomorrow = PaceEngine.dayTarget(c, log, 7) as DayTarget.Reading
