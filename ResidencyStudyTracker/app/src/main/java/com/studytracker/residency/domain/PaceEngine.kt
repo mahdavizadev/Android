@@ -88,7 +88,7 @@ object PaceEngine {
         return if (subjects.isNotEmpty() && subjects.all { it.pages != null }) {
             subjects.sumOf { it.pages ?: 0 }
         } else {
-            effectiveGroupTotal(c, g)
+            max(0, groupCfg(c, g)?.total ?: 0)
         }
     }
 
@@ -192,7 +192,7 @@ object PaceEngine {
             .distinct()
         val roundStart = roundDayRange(c)?.first ?: return 0.0
         return earlierGroups.sumOf { previous ->
-            val total = max(0, groupCfg(c, previous)?.total ?: 0)
+            val total = effectiveGroupTotal(c, previous)
             val scheduledDays = readingDays(c, previous).size
             if (total <= 0 || scheduledDays <= 0) return@sumOf 0.0
             val done = pagesInGroup(c, log, previous, roundStart, day)
@@ -369,7 +369,7 @@ object PaceEngine {
         if (n < 1) return emptyList()
         val perDay = DoubleArray(n)
         for (g in GroupId.values()) {
-            val total = max(0, groupCfg(c, g)?.total ?: 0)
+            val total = effectiveGroupTotal(c, g)
             val days = readingDays(c, g)
             if (days.isEmpty() || total <= 0) continue
             val each = total.toDouble() / days.size
@@ -416,8 +416,8 @@ object PaceEngine {
         if (order.isEmpty()) return emptyList()
         val weights = order.map { g ->
             val cfg = groupCfg(c, g)
-            if (cfg != null && cfg.baselinePace > 0 && cfg.total > 0) {
-                cfg.total.toDouble() / cfg.baselinePace
+            if (cfg != null && cfg.baselinePace > 0 && effectiveGroupTotal(c, g) > 0) {
+                effectiveGroupTotal(c, g).toDouble() / cfg.baselinePace
             } else 0.0
         }
         val sum = weights.sum()
