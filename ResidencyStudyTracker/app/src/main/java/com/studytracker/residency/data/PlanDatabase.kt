@@ -142,7 +142,7 @@ interface PlanDao {
         LogEntryEntity::class,
         RevisionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class PlanDatabase : RoomDatabase() {
@@ -155,9 +155,15 @@ abstract class PlanDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE plan_settings ADD COLUMN paceMode TEXT NOT NULL DEFAULT 'GROUPS'")
+            }
+        }
+
         fun create(context: Context): PlanDatabase =
             Room.databaseBuilder(context.applicationContext, PlanDatabase::class.java, "residency_plan.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
