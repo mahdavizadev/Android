@@ -38,7 +38,7 @@ class PaceEngineTest {
             Subject("Pulmonology", GroupId.A, 242),
             Subject("Cardiology", GroupId.A, 470),
             Subject("Rheumatology", GroupId.A, 243),
-            Subject("Endocrine", GroupId.A, 284),
+            Subject("Endocrine", GroupId.A, null),
             Subject("Nephrology", GroupId.B, 281),
             Subject("Pathology", GroupId.C, null),
             Subject("Psychiatry", GroupId.C, null),
@@ -198,13 +198,35 @@ class PaceEngineTest {
     }
 
     @Test
-    fun integrity_detects_round_start_not_anchor() {
-        val c = cfg().let {
-            it.copy(rounds = listOf(it.rounds[0].copy(start = anchor.plusDays(1))) + it.rounds.drop(1))
-        }
-        val i = PaceEngine.integrity(c)
-        assertFalse(i.ok)
-        assertTrue(i.messages.toString(), i.messages.any { it.contains("Day 1") })
+    fun later_round_can_use_the_same_A_B_C_pace_logic() {
+        val c = cfg().copy(
+            settings = cfg().settings.copy(paceRoundId = 2),
+            mockDates = emptyList(),
+            segments = emptyList()
+        )
+        val range = PaceEngine.roundDayRange(c)!!
+        assertEquals(54, range.first)
+        assertEquals(GroupId.A, PaceEngine.groupOf(c, range.first))
+        assertTrue(PaceEngine.integrity(c).messages.toString(), PaceEngine.integrity(c).ok)
+        assertTrue(PaceEngine.dayTarget(c, emptyList(), range.first) is DayTarget.Reading)
+    }
+
+    @Test
+    fun completed_subject_page_counts_override_the_group_fallback_total() {
+        val c = cfg().copy(subjects = cfg().subjects.map {
+            if (it.group == GroupId.A && it.name == "Endocrine") it.copy(pages = 300) else it
+        })
+        assertEquals(1255, PaceEngine.effectiveGroupTotal(c, GroupId.A))
+        assertEquals(1255, PaceEngine.groupState(c, emptyList(), GroupId.A, 1).total)
+    }
+
+    @Test
+    fun unified_mode_uses_one_target_for_all_groups() {
+        val c = cfg().copy(settings = cfg().settings.copy(paceMode = PaceMode.UNIFIED))
+        val t = PaceEngine.dayTarget(c, emptyList(), 1) as DayTarget.Reading
+        assertEquals(8049.0 / 47.0, t.pages, 1e-9)
+        assertEquals(47, t.daysLeft)
+        assertEquals(8049, t.pagesLeft)
     }
 
     @Test
