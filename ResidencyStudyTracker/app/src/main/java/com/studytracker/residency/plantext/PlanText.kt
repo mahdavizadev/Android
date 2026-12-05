@@ -429,14 +429,6 @@ object PlanText {
         val log = logMap.values.sortedBy { it.date }
 
         if (s.exam.isBefore(s.anchor)) warnings += Msg(null, "The exam date is before Day 1")
-        PaceEngine.paceRound(cfg)?.let {
-            if (it.start != s.anchor) {
-                warnings += Msg(
-                    null,
-                    "Pace round '${it.name}' starts ${Jalali.format(it.start)} but Day 1 is ${Jalali.format(s.anchor)}"
-                )
-            }
-        }
         val integ = PaceEngine.integrity(cfg)
         if (!integ.ok) integ.messages.forEach { warnings += Msg(null, it) }
 
