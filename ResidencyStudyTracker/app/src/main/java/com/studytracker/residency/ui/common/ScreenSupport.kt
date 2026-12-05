@@ -145,6 +145,13 @@ fun GroupSummary(state: GroupState, modifier: Modifier = Modifier) {
             "${formatFigure(state.done.toDouble())} / ${formatFigure(state.total.toDouble())} pages",
             style = MaterialTheme.typography.bodyMedium
         )
+        if (state.carryoverPages > 0) {
+            Text(
+                "${state.carryoverPages} pages carried over from earlier groups",
+                style = AppText.caption.copy(fontWeight = FontWeight.Bold),
+                color = colors.bad
+            )
+        }
         ThinProgressBar(
             progress = progress,
             color = colors.group(state.group),
