@@ -30,6 +30,26 @@ class PlanSetupTest {
     }
 
     @Test
+    fun customRoundDurationsOverrideTheSuggestedRatio() {
+        val start = LocalDate.of(2026, 1, 1)
+        val exam = start.plusDays(100)
+        val rounds = PlanSetup.buildRounds(start, exam, 3, 7, listOf(20, 30, 43))
+        val durations = rounds.take(3).map { ChronoUnit.DAYS.between(it.start, it.end).toInt() + 1 }
+        assertEquals(listOf(20, 30, 43), durations)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun customRoundDurationsMustCoverAllReadingDays() {
+        PlanSetup.buildRounds(
+            LocalDate.of(2026, 1, 1),
+            LocalDate.of(2026, 4, 11),
+            3,
+            7,
+            listOf(20, 30, 40)
+        )
+    }
+
+    @Test
     fun zeroRapidReviewDaysDoesNotCreateAnEmptyReviewRound() {
         val start = LocalDate.of(2026, 1, 1)
         val exam = start.plusDays(100)
