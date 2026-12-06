@@ -73,7 +73,7 @@ object PlanSetup {
         val ordered = existing.sortedBy { it.id }
         val review = ordered.lastOrNull { isReview(it) }
         val reading = ordered.filterNot { isReview(it) }
-        require(reading.isNotEmpty()) { "Add at least one reading round first." }
+        require(reading.size in 1..6) { "The proportional scheduler supports 1 to 6 reading rounds." }
 
         val completed = reading.filter { it.end.isBefore(today) }
         val current = reading.firstOrNull { !it.start.isAfter(today) && !it.end.isBefore(today) }
