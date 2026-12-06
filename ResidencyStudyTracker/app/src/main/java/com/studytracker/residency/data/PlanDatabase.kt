@@ -189,7 +189,13 @@ abstract class PlanDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_4_5 = object : Migration(4, 5) {\n            override fun migrate(db: SupportSQLiteDatabase) {\n                db.execSQL(\"UPDATE plan_settings SET themePalette = 'CLAUDE' WHERE themePalette = 'ROUNDS'\")\n            }\n        }\n\n        fun create(context: Context): PlanDatabase =
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE plan_settings SET themePalette = 'CLAUDE' WHERE themePalette = 'ROUNDS'")
+            }
+        }
+
+        fun create(context: Context): PlanDatabase =
             Room.databaseBuilder(context.applicationContext, PlanDatabase::class.java, "residency_plan.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
