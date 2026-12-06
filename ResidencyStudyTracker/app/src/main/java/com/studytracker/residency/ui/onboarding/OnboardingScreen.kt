@@ -179,7 +179,7 @@ fun OnboardingScreen(container: AppContainer, onComplete: () -> Unit) {
                         onValueChange = { customRoundDaysText = it.filter { ch -> ch.isDigit() || ch == ',' || ch.isWhitespace() } },
                         label = { Text("Custom round durations (optional)") },
                         supportingText = { Text("Comma-separated days, one value per reading round. Leave blank to use the ratio; custom values must add up to all reading days.") },
-                        placeholder = { Text("e.g. 35, 25, 18, 12") },
+                        placeholder = { Text("e.g. 65, 47, 31, 30") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
