@@ -43,7 +43,7 @@ data class SettingsEntity(
     val theme: String,
     val ankiDoneSubjects: String = "",
     val paceMode: String = "GROUPS",
-    @ColumnInfo(defaultValue = "'ROUNDS'") val themePalette: String = "ROUNDS"
+    @ColumnInfo(defaultValue = "'ROUNDS'") val themePalette: String = "CLAUDE"
 )
 
 @Serializable
@@ -246,7 +246,7 @@ internal fun SettingsEntity.toModel(): Settings = Settings(
     reminder = reminder?.let { LocalTime.parse(it) },
     theme = runCatching { ThemeMode.valueOf(theme) }.getOrDefault(ThemeMode.SYSTEM),
     paceMode = runCatching { PaceMode.valueOf(paceMode) }.getOrDefault(PaceMode.GROUPS),
-    themePalette = runCatching { ThemePalette.valueOf(themePalette) }.getOrDefault(ThemePalette.ROUNDS)
+    themePalette = runCatching { ThemePalette.valueOf(themePalette) }.getOrDefault(ThemePalette.CLAUDE)
 )
 
 internal fun ConfigRows.toConfig(): PlanConfig = PlanConfig(
