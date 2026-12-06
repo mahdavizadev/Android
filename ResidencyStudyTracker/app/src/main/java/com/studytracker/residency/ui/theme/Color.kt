@@ -11,6 +11,7 @@ import com.studytracker.residency.domain.GroupId
 @Immutable
 data class AppColors(
     val isDark: Boolean,
+    val brand: Color,
     val background: Color,
     val surface: Color,
     /** Slightly darker/lighter than [surface]: tracks, chips, selected indicator. */
@@ -37,34 +38,36 @@ data class AppColors(
 
 val LightAppColors = AppColors(
     isDark = false,
-    background = Color(0xFFF6F6F3),
+    brand = Color(0xFF087F78),
+    background = Color(0xFFF6F8F8),
     surface = Color(0xFFFFFFFF),
-    surfaceAlt = Color(0xFFEEEEE8),
-    text = Color(0xFF1C1C1A),
-    muted = Color(0xFF6B6B66),
-    outline = Color(0xFFE2E2DC),
-    groupA = Color(0xFF2A6FDB),
-    groupB = Color(0xFFD98A0B),
-    groupC = Color(0xFF8A4FD0),
-    ok = Color(0xFF2E7D32),
-    bad = Color(0xFFC62828),
-    highlight = Color(0xFFFFF6D6)
+    surfaceAlt = Color(0xFFEAF1F1),
+    text = Color(0xFF172B36),
+    muted = Color(0xFF647680),
+    outline = Color(0xFFDCE6E7),
+    groupA = Color(0xFF2878C8),
+    groupB = Color(0xFFD18A28),
+    groupC = Color(0xFF8962BD),
+    ok = Color(0xFF23866D),
+    bad = Color(0xFFC65353),
+    highlight = Color(0xFFDDF4F0)
 )
 
 val DarkAppColors = AppColors(
     isDark = true,
-    background = Color(0xFF141413),
-    surface = Color(0xFF201F1D),
-    surfaceAlt = Color(0xFF2A2927),
-    text = Color(0xFFECECE6),
-    muted = Color(0xFF9A9A92),
-    outline = Color(0xFF34332F),
-    groupA = Color(0xFF6EA2F5),
-    groupB = Color(0xFFF0B04A),
-    groupC = Color(0xFFB890F0),
-    ok = Color(0xFF6FCF74),
-    bad = Color(0xFFEF6B6B),
-    highlight = Color(0xFF3A3418)
+    brand = Color(0xFF63D6C6),
+    background = Color(0xFF0D1720),
+    surface = Color(0xFF14232D),
+    surfaceAlt = Color(0xFF1C303B),
+    text = Color(0xFFE8F0F2),
+    muted = Color(0xFF9BAEB5),
+    outline = Color(0xFF2C414B),
+    groupA = Color(0xFF79B5F1),
+    groupB = Color(0xFFF0B45C),
+    groupC = Color(0xFFC0A0EF),
+    ok = Color(0xFF65CFA8),
+    bad = Color(0xFFEF8585),
+    highlight = Color(0xFF183C3A)
 )
 
 val LocalAppColors = staticCompositionLocalOf { LightAppColors }
