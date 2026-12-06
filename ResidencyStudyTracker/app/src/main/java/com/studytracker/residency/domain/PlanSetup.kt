@@ -79,8 +79,9 @@ object PlanSetup {
         val current = reading.firstOrNull { !it.start.isAfter(today) && !it.end.isBefore(today) }
         val completedIds = completed.map { it.id }.toSet()
         val remaining = reading.filterNot { it.id in completedIds }
+        val scheduleStart = if (today.isBefore(reading.first().start)) reading.first().start else today
         val reviewStart = exam.minusDays(rapidReviewDays.toLong())
-        val available = ChronoUnit.DAYS.between(today, reviewStart).toInt()
+        val available = ChronoUnit.DAYS.between(scheduleStart, reviewStart).toInt()
         if (remaining.isNotEmpty()) {
             require(available >= remaining.size) {
                 "There are not enough future days for the remaining rounds and rapid review."
@@ -106,7 +107,7 @@ object PlanSetup {
 
         val rebuilt = mutableListOf<Round>()
         rebuilt += completed
-        var next = today
+        var next = scheduleStart
         remaining.forEachIndexed { index, old ->
             val start = if (index == 0 && current?.id == old.id) old.start else next
             val end = next.plusDays(lengths[index].toLong() - 1L)
