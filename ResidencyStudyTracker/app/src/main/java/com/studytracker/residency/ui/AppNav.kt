@@ -141,7 +141,7 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
             return
         }
         is StartupState.Unreadable -> {
-            StartupRecoveryScreen(state.message, checkStartup) { startup = StartupState.Ready }
+            StartupRecoveryScreen(container, state.message, checkStartup) { startup = StartupState.Ready }
             return
         }
         StartupState.Ready -> Unit
@@ -317,6 +317,7 @@ private fun AppBottomBar(navController: NavHostController, currentRoute: String?
 
 @Composable
 private fun StartupRecoveryScreen(
+    container: AppContainer,
     message: String,
     onRetry: () -> Unit,
     onRecovered: () -> Unit
@@ -357,9 +358,23 @@ private fun StartupRecoveryScreen(
         Text(message, modifier = Modifier.padding(top = 8.dp))
         status?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
         Button(
-            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+            onClick = {
+                scope.launch {
+                    status = "Restoring the latest on-device snapshot…"
+                    try {
+                        withContext(Dispatchers.IO) { container.restoreLatestAutomaticBackup() }
+                        onRecovered()
+                    } catch (e: Exception) {
+                        status = "Automatic restore failed: ${e.message ?: "no usable snapshot"}"
+                    }
+                }
+            },
             modifier = Modifier.fillMaxWidth().padding(top = 20.dp)
-        ) { Text("Restore from backup") }
+        ) { Text("Restore latest on-device snapshot") }
+        OutlinedButton(
+            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        ) { Text("Choose an external backup") }
         OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text("Try again")
         }
