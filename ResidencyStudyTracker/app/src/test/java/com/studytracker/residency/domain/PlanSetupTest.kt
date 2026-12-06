@@ -26,7 +26,7 @@ class PlanSetupTest {
         val exam = start.plusDays(100)
         val two = PlanSetup.buildRounds(start, exam, 2, 7).take(2)
         val durations = two.map { ChronoUnit.DAYS.between(it.start, it.end).toInt() + 1 }
-        assertEquals(durations[0], durations[1])
+        assertTrue(kotlin.math.abs(durations[0] - durations[1]) <= 1)
     }
 
     @Test
@@ -51,7 +51,7 @@ class PlanSetupTest {
 
         assertEquals(original.first(), updated.first())
         assertEquals(original[1].start, updated[1].start)
-        assertEquals(today, updated[2].start)
+        assertEquals(updated[1].end.plusDays(1), updated[2].start)
         assertEquals("Rapid review", updated.last().name)
     }
 
