@@ -27,6 +27,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +51,7 @@ import com.studytracker.residency.ui.subjects.SubjectsScreen
 import com.studytracker.residency.ui.theme.LocalAppColors
 import com.studytracker.residency.ui.theme.appTween
 import com.studytracker.residency.ui.today.TodayScreen
+import com.studytracker.residency.ui.onboarding.OnboardingScreen
 
 /** Navigation route names. The four tabs are in [tabs]; Settings and Import are pushed on top. */
 object Routes {
