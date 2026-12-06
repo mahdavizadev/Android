@@ -24,6 +24,7 @@ import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.PlanConfig
 import com.studytracker.residency.domain.PaceMode
 import com.studytracker.residency.domain.ThemeMode
+import com.studytracker.residency.domain.ThemePalette
 import com.studytracker.residency.ui.components.formatFigure
 import com.studytracker.residency.ui.theme.AppDimens
 import com.studytracker.residency.ui.theme.AppText
@@ -65,11 +66,32 @@ internal fun PlanSection(c: PlanConfig, vm: SettingsViewModel, onOpenImport: () 
 @Composable
 internal fun AppearanceSection(c: PlanConfig, vm: SettingsViewModel) {
     SettingsCard("Appearance") {
+        Text("Color palette", style = MaterialTheme.typography.titleSmall)
+        ThemePalette.entries.forEach { palette ->
+            SelectRow(
+                selected = c.settings.themePalette == palette,
+                label = when (palette) {
+                    ThemePalette.ROUNDS -> "Rounds · Teal"
+                    ThemePalette.CLAUDE -> "Claude · Warm terracotta"
+                    ThemePalette.OCEAN -> "Ocean · Blue"
+                    ThemePalette.LAVENDER -> "Lavender · Violet"
+                },
+                description = when (palette) {
+                    ThemePalette.ROUNDS -> "The original navy and teal identity"
+                    ThemePalette.CLAUDE -> "Warm ivory, graphite and soft terracotta"
+                    ThemePalette.OCEAN -> "Cool blue tones with crisp contrast"
+                    ThemePalette.LAVENDER -> "Soft violet with a calm neutral base"
+                },
+                onClick = { vm.setThemePalette(palette) }
+            )
+        }
+        HorizontalDivider(color = colors.outline)
+        Text("Theme mode", style = MaterialTheme.typography.titleSmall)
         ThemeMode.entries.forEach { mode ->
             SelectRow(
                 selected = c.settings.theme == mode,
                 label = when (mode) {
-                    ThemeMode.SYSTEM -> "System"
+                    ThemeMode.SYSTEM -> "Follow system"
                     ThemeMode.LIGHT -> "Light"
                     ThemeMode.DARK -> "Dark"
                 },
