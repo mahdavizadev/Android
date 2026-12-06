@@ -97,7 +97,6 @@ internal fun TodayContent(ui: TodayUi, onOpenSettings: () -> Unit, onLogToday: (
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui) }
                     item(key = "recommendations") { Recommendations(ui) }
-                    item(key = "anki-progress") { AnkiProgressCard() }
                     ui.yesterday?.let { y ->
                         item(key = "yesterday") {
                             Row(
