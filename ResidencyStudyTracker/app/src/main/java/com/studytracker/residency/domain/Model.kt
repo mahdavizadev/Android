@@ -23,7 +23,7 @@ data class Settings(
     val paceMode: PaceMode = PaceMode.GROUPS,
     val reminder: LocalTime? = null,
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    val themePalette: ThemePalette = ThemePalette.ROUNDS
+    val themePalette: ThemePalette = ThemePalette.CLAUDE
 )
 
 data class GroupCfg(val id: GroupId, val total: Int, val baselinePace: Int)
