@@ -132,6 +132,15 @@ internal fun RoundsSection(c: PlanConfig, vm: SettingsViewModel) {
                 ) { Text("Remove ${r.name}", color = colors.bad) }
             }
         }
+        Text(
+            "If your pace or exam date changes, recalculate the remaining schedule. Finished rounds keep their dates and your study logs are not changed.",
+            style = AppText.caption,
+            color = colors.muted
+        )
+        OutlinedButton(
+            onClick = vm::recalculateFutureSchedule,
+            modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
+        ) { Text("Recalculate future schedule") }
         OutlinedButton(
             onClick = vm::addRound,
             modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
