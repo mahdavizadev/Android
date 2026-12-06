@@ -16,7 +16,7 @@ class PlanSetupTest {
         assertEquals(7, rounds.size)
         assertEquals(7, ChronoUnit.DAYS.between(rounds.last().start, rounds.last().end).toInt() + 1)
         assertEquals(start, rounds.first().start)
-        assertEquals(exam.minusDays(8), rounds[5].end.plusDays(1))
+        assertEquals(exam.minusDays(7), rounds[5].end.plusDays(1))
         assertTrue(rounds.zipWithNext().all { (a, b) -> a.end.plusDays(1) == b.start })
     }
 
