@@ -43,7 +43,7 @@ private fun AppColors.toColorScheme(): ColorScheme {
 @Composable
 fun ResidencyTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    palette: ThemePalette = ThemePalette.ROUNDS,
+    palette: ThemePalette = ThemePalette.CLAUDE,
     content: @Composable () -> Unit
 ) {
     val dark = when (themeMode) {
