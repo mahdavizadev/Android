@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,6 +94,22 @@ internal fun ProgressContent(ui: ProgressUi, onOpenSettings: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
             ) {
                 if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
+                if (ui.roundSummaries.isNotEmpty()) {
+                    item(key = "round-report") {
+                        AppCard {
+                            SectionHeader("Round report")
+                            Text(
+                                "Each round has a separate record of pages and books completed.",
+                                style = AppText.caption,
+                                color = colors.muted
+                            )
+                            ui.roundSummaries.forEachIndexed { index, summary ->
+                                if (index > 0) HorizontalDivider(color = colors.outline)
+                                RoundSummaryRow(summary)
+                            }
+                        }
+                    }
+                }
                 item(key = "chart") {
                     AppCard {
                         SectionHeader("Pages studied vs plan")
@@ -132,6 +149,69 @@ internal fun ProgressContent(ui: ProgressUi, onOpenSettings: () -> Unit) {
                 }
                 if (ui.subjectGroups.isNotEmpty()) {
                     item(key = "subjects") { SubjectSection(ui.subjectGroups) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundSummaryRow(summary: RoundSummary) {
+    val colors = LocalAppColors.current
+    var expanded by rememberSaveable(summary.id) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(summary.name, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "${summary.durationDays} days · ${summary.pagesRead} pages · ${summary.studyDays} study days",
+                    style = AppText.caption,
+                    color = colors.muted
+                )
+                Text(
+                    summary.averagePagesPerDay?.let { "${formatFigure(it, 1)} pages / study day" }
+                        ?: "No pages logged yet",
+                    style = AppText.caption,
+                    color = colors.brand
+                )
+            }
+            Icon(
+                painterResource(if (expanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
+                contentDescription = if (expanded) "Collapse ${summary.name}" else "Show ${summary.name} book progress",
+                tint = colors.muted
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(appTween()) + fadeIn(appTween()),
+            exit = shrinkVertically(appTween()) + fadeOut(appTween())
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                summary.subjects.forEach { subject ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                subject.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                if (subject.pages != null) "${subject.read} / ${subject.pages}" else "${subject.read} read",
+                                style = AppText.caption,
+                                color = colors.muted
+                            )
+                        }
+                        if (subject.pages != null && subject.pages > 0) {
+                            ThinProgressBar(
+                                progress = (subject.read.toFloat() / subject.pages).coerceIn(0f, 1f),
+                                color = colors.brand,
+                                contentDescription = "${subject.name} in ${summary.name}: ${subject.read} of ${subject.pages} pages"
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -245,6 +325,10 @@ private fun sampleReady(): ProgressUi.Ready {
         subjectGroups = listOf(
             SubjectGroup(GroupId.A, listOf(SubjectRow("Pulmonology", 242, 242), SubjectRow("Cardiology", 120, 470))),
             SubjectGroup(GroupId.C, listOf(SubjectRow("Pathology", 0, null)))
+        ),
+        roundSummaries = listOf(
+            RoundSummary(1, "Round 1", 53, 420, 3, 140.0, listOf(SubjectRow("Pulmonology", 242, 242), SubjectRow("Cardiology", 178, 470))),
+            RoundSummary(2, "Round 2", 40, 0, 0, null, listOf(SubjectRow("Pulmonology", 0, 242), SubjectRow("Cardiology", 0, 470)))
         )
     )
 }
