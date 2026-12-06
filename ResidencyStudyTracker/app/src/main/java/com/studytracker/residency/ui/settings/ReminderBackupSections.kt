@@ -142,7 +142,7 @@ internal fun BackupSection(vm: SettingsViewModel, suggestedFileName: String) {
 
     SettingsCard("Backup") {
         Text(
-            "A backup is a JSON file with the plan, settings and your whole log. Nothing leaves the device unless you save it somewhere.",
+            "A backup is a JSON file with the plan, settings and your whole log. Nothing leaves the device unless you save it somewhere. Rounds also keeps the seven most recent daily snapshots in private app storage.",
             style = AppText.caption, color = colors.muted
         )
         OutlinedButton(
