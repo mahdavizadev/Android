@@ -122,52 +122,6 @@ fun LoadingState(modifier: Modifier = Modifier) {
 fun GroupSummary(state: GroupState, modifier: Modifier = Modifier) {
     val colors = LocalAppColors.current
     val progress = if (state.total > 0) (state.done.toFloat() / state.total).coerceIn(0f, 1f) else 0f
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            GroupDot(state.group)
-            Spacer(Modifier.width(AppDimens.Space))
-            Text("Group ${state.group.name}", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.weight(1f))
-            when {
-                state.overrunPages > 0 -> Text(
-                    "Overrun: ${state.overrunPages} pages",
-                    style = AppText.caption.copy(fontWeight = FontWeight.Bold),
-                    color = colors.bad
-                )
-                state.bufferDays > 0 -> Text(
-                    "Buffer: ${state.bufferDays} days",
-                    style = AppText.caption.copy(fontWeight = FontWeight.Bold),
-                    color = colors.ok
-                )
-            }
-        }
-        Text(
-            "${formatFigure(state.done.toDouble())} / ${formatFigure(state.total.toDouble())} pages",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        if (state.carryoverPages > 0) {
-            Text(
-                "${state.carryoverPages} pages carried over from earlier groups",
-                style = AppText.caption.copy(fontWeight = FontWeight.Bold),
-                color = colors.bad
-            )
-        }
-        ThinProgressBar(
-            progress = progress,
-            color = colors.group(state.group),
-            contentDescription = "Group ${state.group.name} progress: ${state.done} of ${state.total} pages"
-        )
-        Text(
-            "${state.daysLeft} days left \u00B7 ${state.pagesLeft} pages left \u00B7 live pace ${formatFigure(state.livePace)}/day",
-            style = AppText.caption,
-            color = colors.muted,
-            modifier = Modifier.padding(top = 2.dp)
-        )
-    }
-}@Composable
-fun GroupSummary(state: GroupState, modifier: Modifier = Modifier) {
-    val colors = LocalAppColors.current
-    val progress = if (state.total > 0) (state.done.toFloat() / state.total).coerceIn(0f, 1f) else 0f
     Row(
         modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
