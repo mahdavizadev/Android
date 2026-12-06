@@ -389,6 +389,14 @@ private fun Hero(ui: TodayUi.Ready, onLogBook: (BookReadingRange) -> Unit) {
                 "The remaining workload exceeds the group's available reading time. Review the schedule or use a catch-up plan.",
                 style = MaterialTheme.typography.bodyMedium
             )
+            val remainingDays = ui.groups.firstOrNull { it.group == t.group }?.daysLeft ?: 0
+            if (remainingDays > 0) {
+                Text(
+                    "Catch-up pace: ${formatFigure(t.pagesMissing.toDouble() / remainingDays, 0)} pages/day across $remainingDays remaining reading days.",
+                    style = AppText.caption.copy(fontWeight = FontWeight.Bold),
+                    color = colors.bad
+                )
+            }
         }
         DayTarget.Outside -> AppCard {
             Text("No reading target today", style = MaterialTheme.typography.titleLarge)
