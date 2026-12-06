@@ -26,7 +26,7 @@ import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.ui.components.GroupDot
 import com.studytracker.residency.ui.components.StatusBanner
 import com.studytracker.residency.ui.components.StatusKind
-import com.studytracker.residency.ui.components.ThinProgressBar
+import com.studytracker.residency.ui.components.ProgressRing
 import com.studytracker.residency.ui.components.formatFigure
 import com.studytracker.residency.ui.theme.AppDimens
 import com.studytracker.residency.ui.theme.AppText
@@ -163,5 +163,68 @@ fun GroupSummary(state: GroupState, modifier: Modifier = Modifier) {
             color = colors.muted,
             modifier = Modifier.padding(top = 2.dp)
         )
+    }
+}@Composable
+fun GroupSummary(state: GroupState, modifier: Modifier = Modifier) {
+    val colors = LocalAppColors.current
+    val progress = if (state.total > 0) (state.done.toFloat() / state.total).coerceIn(0f, 1f) else 0f
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GroupDot(state.group)
+                Spacer(Modifier.width(AppDimens.Space))
+                Text("Group ${state.group.name}", style = MaterialTheme.typography.titleSmall)
+            }
+            when {
+                state.overrunPages > 0 -> Text(
+                    "Overrun: ${state.overrunPages} pages",
+                    style = AppText.caption.copy(fontWeight = FontWeight.Bold),
+                    color = colors.bad
+                )
+                state.bufferDays > 0 -> Text(
+                    "Buffer: ${state.bufferDays} days",
+                    style = AppText.caption.copy(fontWeight = FontWeight.Bold),
+                    color = colors.ok
+                )
+            }
+            Text(
+                "${formatFigure(state.done.toDouble())} / ${formatFigure(state.total.toDouble())} pages",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (state.carryoverPages > 0) {
+                Text(
+                    "${state.carryoverPages} pages carried over from earlier groups",
+                    style = AppText.caption.copy(fontWeight = FontWeight.Bold),
+                    color = colors.bad
+                )
+            }
+            Text(
+                "${state.daysLeft} days left · ${state.pagesLeft} pages left",
+                style = AppText.caption,
+                color = colors.muted
+            )
+            Text(
+                "Live pace ${formatFigure(state.livePace)}/day",
+                style = AppText.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.muted
+            )
+        }
+        ProgressRing(
+            progress = progress,
+            diameter = 68.dp,
+            strokeWidth = 6.dp,
+            color = colors.group(state.group),
+            contentDescription = "Group ${state.group.name} progress: ${state.done} of ${state.total} pages"
+        ) {
+            Text(
+                "${(progress * 100).toInt()}%",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.text
+            )
+        }
     }
 }
