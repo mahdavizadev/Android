@@ -168,6 +168,23 @@ private fun Recommendations(ui: TodayUi.Ready) {
                 }
             }
         )
+        if (ui.tomorrowBooks.isNotEmpty()) {
+            HorizontalDivider(color = colors.outline)
+            SectionHeader("Tomorrow's book order")
+            ui.tomorrowBooks.forEach { book ->
+                Text(
+                    "Group ${book.group.name} · ${book.subject}: pages ${book.fromPage}–${book.toPage}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        if (ui.tomorrowMissingBook != null) {
+            Text(
+                "Page count needed: enter the total pages for ${ui.tomorrowMissingBook} in Settings → Subjects. The remaining plan cannot be calculated until this is set.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.bad
+            )
+        }
     }
 }
 
