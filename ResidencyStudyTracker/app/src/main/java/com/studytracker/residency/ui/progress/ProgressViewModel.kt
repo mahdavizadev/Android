@@ -27,6 +27,16 @@ data class SubjectRow(val name: String, val read: Int, val pages: Int?)
 
 data class SubjectGroup(val group: GroupId, val rows: List<SubjectRow>)
 
+data class RoundSummary(
+    val id: Int,
+    val name: String,
+    val durationDays: Int,
+    val pagesRead: Int,
+    val studyDays: Int,
+    val averagePagesPerDay: Double?,
+    val subjects: List<SubjectRow>
+)
+
 sealed interface ProgressUi {
     data object Loading : ProgressUi
     data class Error(val message: String) : ProgressUi
@@ -42,7 +52,8 @@ sealed interface ProgressUi {
         val ahead: Double,
         val started: Boolean,
         val groups: List<GroupProgress>,
-        val subjectGroups: List<SubjectGroup>
+        val subjectGroups: List<SubjectGroup>,
+        val roundSummaries: List<RoundSummary>
     ) : ProgressUi
 }
 
@@ -85,8 +96,37 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
                 GroupProgress(st, last7)
             }
 
+            // Every round gets its own date-bounded ledger. A book completed in one
+            // round therefore remains untouched in the next round's report.
+            val roundSummaries = c.rounds.sortedBy { it.id }.map { round ->
+                val roundLogs = log.filter { !it.date.isBefore(round.start) && !it.date.isAfter(round.end) }
+                val readBySubject = HashMap<String, Int>()
+                for (day in roundLogs) for (entry in day.entries) {
+                    val subject = PaceEngine.resolveSubject(c, entry.subject) ?: continue
+                    readBySubject[subject.name] = (readBySubject[subject.name] ?: 0) + entry.pages
+                }
+                val rows = c.subjects.map { subject ->
+                    SubjectRow(subject.name, readBySubject[subject.name] ?: 0, subject.pages)
+                }
+                val pages = roundLogs.sumOf { day -> day.entries.sumOf { it.pages.coerceAtLeast(0) } }
+                val studyDays = roundLogs.count { day -> day.entries.any { it.pages > 0 } }
+                RoundSummary(
+                    id = round.id,
+                    name = round.name,
+                    durationDays = java.time.temporal.ChronoUnit.DAYS.between(round.start, round.end).toInt() + 1,
+                    pagesRead = pages,
+                    studyDays = studyDays,
+                    averagePagesPerDay = if (studyDays > 0) pages.toDouble() / studyDays else null,
+                    subjects = rows
+                )
+            }
+
+            val paceRound = PaceEngine.paceRound(c)
+            val paceLogs = paceRound?.let { round ->
+                log.filter { !it.date.isBefore(round.start) && !it.date.isAfter(round.end) }
+            } ?: emptyList()
             val read = HashMap<String, Int>()
-            for (d in log) for (e in d.entries) {
+            for (d in paceLogs) for (e in d.entries) {
                 val s = PaceEngine.resolveSubject(c, e.subject) ?: continue
                 read[s.name] = (read[s.name] ?: 0) + e.pages
             }
@@ -109,7 +149,8 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
                 ahead = ahead,
                 started = through >= 1,
                 groups = groups,
-                subjectGroups = subjectGroups
+                subjectGroups = subjectGroups,
+                roundSummaries = roundSummaries
             )
         } catch (e: Exception) {
             ProgressUi.Error(e.message ?: "The plan could not be evaluated")
