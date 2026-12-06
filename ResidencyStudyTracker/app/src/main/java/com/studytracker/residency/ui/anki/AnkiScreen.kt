@@ -53,7 +53,7 @@ private const val KEY_SEPARATE = "separate_subdecks"
 private val CARDS_URI = Uri.parse("content://com.ichi2.anki.flashcards/cards")
 private val DECKS_URI = Uri.parse("content://com.ichi2.anki.flashcards/decks")
 
-private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int)
+private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int, val totalCards: Int)
 private data class AnkiData(val decks: List<DeckProgress>)
 
 // Keep the last local snapshot in memory so reopening this tab never starts blank.
@@ -77,14 +77,16 @@ private fun readAnkiData(context: Context): AnkiData {
         } ?: throw IllegalStateException("AnkiDroid did not return deck data.")
 
     val counts = mutableMapOf<Long, Pair<Int, Int>>()
+    val totals = mutableMapOf<Long, Int>()
     context.contentResolver.query(CARDS_URI, arrayOf("deck_id", "reps", "queue"), null, null, null)
         ?.use { c ->
             val deck = c.getColumnIndexOrThrow("deck_id")
             val reps = c.getColumnIndexOrThrow("reps")
             val queue = c.getColumnIndexOrThrow("queue")
             while (c.moveToNext()) {
-                if (c.getInt(queue) == -1) continue
                 val id = c.getLong(deck)
+                totals[id] = (totals[id] ?: 0) + 1
+                if (c.getInt(queue) == -1) continue
                 val old = counts[id] ?: (0 to 0)
                 counts[id] = if (c.getLong(reps) == 0L) (old.first + 1) to old.second
                     else old.first to (old.second + 1)
@@ -93,7 +95,7 @@ private fun readAnkiData(context: Context): AnkiData {
 
     return AnkiData(names.map { (id, name) ->
         val count = counts[id] ?: (0 to 0)
-        DeckProgress(id, name, count.first, count.second)
+        DeckProgress(id, name, count.first, count.second, totals[id] ?: 0)
     }.sortedBy { it.name.lowercase() })
 }
 
@@ -188,39 +190,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
             item {
                 AppCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Collection")
-                    when (val current = state) {
-                        ScreenState.NotConnected -> Text("Connect to AnkiDroid to read your collection locally. No AnkiWeb or internet connection is used.")
-                        ScreenState.Denied -> Text("AnkiDroid database permission was not granted.")
-                        is ScreenState.Failed -> Text(current.message)
-                        is ScreenState.Ready -> {
-                            val chosen = selectedDecks(current.data, selectedIds)
-                            if (selectedIds.isEmpty()) {
-                                Text("No decks selected yet. Choose one or more decks to begin.")
-                            } else if (chosen.isEmpty()) {
-                                Text("The selected decks are no longer available. Choose your decks again.")
-                            } else if (separateSubdecks) {
-                                chosen.forEach { deck ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(deck.name, style = MaterialTheme.typography.titleSmall)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            StatChip("New", deck.newCards.toString(), Modifier.weight(1f))
-                                            StatChip("Studied & kept", deck.studied.toString(), Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            } else {
-                                val newTotal = chosen.sumOf { it.newCards }
-                                val studiedTotal = chosen.sumOf { it.studied }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    StatChip("New", newTotal.toString(), Modifier.weight(1f))
-                                    StatChip("Studied & kept", studiedTotal.toString(), Modifier.weight(1f))
-                                }
-                                Text("${selectedIds.size} selected deck(s)", style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text("Suspended cards are excluded. Counts update when you return to this tab or refresh.", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(
                             onClick = {
                                 if (context.checkSelfPermission(ANKI_PERMISSION) == PackageManager.PERMISSION_GRANTED) refresh()
@@ -235,6 +205,52 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                             OutlinedButton(onClick = { availableDecks = (state as ScreenState.Ready).data.decks; showDeckDialog = true }) {
                                 Text("Choose decks")
                             }
+                        }
+                    }
+                    when (val current = state) {
+                        ScreenState.NotConnected -> Text("Connect to AnkiDroid to read your collection locally. No AnkiWeb or internet connection is used.")
+                        ScreenState.Denied -> Text("AnkiDroid database permission was not granted.")
+                        is ScreenState.Failed -> Text(current.message)
+                        is ScreenState.Ready -> {
+                            val chosen = selectedDecks(current.data, selectedIds)
+                            if (selectedIds.isEmpty()) {
+                                Text("No decks selected yet. Choose one or more decks to begin.")
+                            } else if (chosen.isEmpty()) {
+                                Text("The selected decks are no longer available. Choose your decks again.")
+                            } else {
+                                val newTotal = chosen.sumOf { it.newCards }
+                                val studiedTotal = chosen.sumOf { it.studied }
+                                val allTotal = chosen.sumOf { it.totalCards }
+                                val keptPercent = if (allTotal > 0) studiedTotal * 100.0 / allTotal else 0.0
+                                StatChip(
+                                    "Kept / all cards",
+                                    "${"%.1f".format(java.util.Locale.ROOT, keptPercent)}%",
+                                    Modifier.fillMaxWidth()
+                                )
+                                if (separateSubdecks) {
+                                    chosen.forEach { deck ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(deck.name, style = MaterialTheme.typography.titleSmall)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                StatChip("New", deck.newCards.toString(), Modifier.weight(1f))
+                                                val pct = if (deck.totalCards > 0) deck.studied * 100.0 / deck.totalCards else 0.0
+                                                StatChip(
+                                                    "Kept / all (${deck.studied}/${deck.totalCards})",
+                                                    "${"%.1f".format(java.util.Locale.ROOT, pct)}%",
+                                                    Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        StatChip("New", newTotal.toString(), Modifier.weight(1f))
+                                        StatChip("Studied & kept", studiedTotal.toString(), Modifier.weight(1f))
+                                    }
+                                    Text("${selectedIds.size} selected deck(s)", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            Text("Suspended cards are excluded. Counts update when you return to this tab or refresh.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
