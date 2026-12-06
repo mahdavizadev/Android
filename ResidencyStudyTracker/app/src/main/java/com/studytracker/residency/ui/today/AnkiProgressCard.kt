@@ -107,7 +107,7 @@ private fun readAnkiDeckCounts(context: Context): List<AnkiDeckCounts> {
             val counts = mutableCounts[deckId] ?: (0 to 0)
             AnkiDeckCounts(
                 deckId = deckId,
-                deckName = name.substringAfterLast("::"),
+                deckName = name,
                 newCards = counts.first,
                 studiedAndKept = counts.second
             )
