@@ -2,7 +2,9 @@ package com.studytracker.residency.data
 
 import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.Entry
+import com.studytracker.residency.domain.Exam
 import com.studytracker.residency.domain.GroupId
+import com.studytracker.residency.domain.Institute
 import com.studytracker.residency.domain.Mock
 import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.ThemeMode
@@ -15,16 +17,20 @@ import java.time.LocalTime
 
 class BackupCodecTest {
 
-    private val base = DefaultPlan.config()
+    private val base = DefaultPlan.config().copy(
+        exams = listOf(
+            Exam(1, 1, LocalDate.of(2026, 2, 1), Institute.KAMRAN, "Core Medicine", 50, "test fixture")
+        )
+    )
 
     private val log = listOf(
-        DayLog(LocalDate.of(2026, 11, 30), listOf(Entry("Pulmonology", 178)), null, 500, null, "estimated even spread"),
+        DayLog(LocalDate.of(2026, 1, 1), listOf(Entry("Core Medicine", 178)), null, 50, null, "sample"),
         DayLog(
-            LocalDate.of(2026, 12, 1),
-            listOf(Entry("Pulmonology", 64), Entry("Cardiology", 114)),
-            "Pulmo rapid sheet", 500, null, ""
+            LocalDate.of(2026, 1, 2),
+            listOf(Entry("Core Medicine", 64), Entry("Surgery", 114)),
+            "Core Medicine rapid sheet", 50, null, ""
         ),
-        DayLog(LocalDate.of(2026, 12, 13), emptyList(), "GI", 40, Mock(1, "62%"), "")
+        DayLog(LocalDate.of(2026, 1, 13), emptyList(), "Surgery", 40, Mock(1, "62%"), "")
     )
 
     private fun validFile(): BackupFile = BackupCodec.toFile(base, log)
@@ -54,7 +60,7 @@ class BackupCodecTest {
                 groupOrder = listOf(GroupId.C, GroupId.B, GroupId.A)
             ),
             segments = listOf(Segment(GroupId.C, 1, 11), Segment(GroupId.B, 12, 47), Segment(GroupId.A, 48, 53)),
-            aliases = mapOf("pulmo" to "Pulmonology"),
+            aliases = mapOf("core" to "Core Medicine"),
             exams = listOf(base.exams[0].copy(done = true, score = "71%")) + base.exams.drop(1)
         )
         val decoded = BackupCodec.decode(BackupCodec.encode(c, log))
