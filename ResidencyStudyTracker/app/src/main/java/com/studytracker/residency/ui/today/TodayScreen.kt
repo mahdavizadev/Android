@@ -226,7 +226,7 @@ private fun Hero(ui: TodayUi.Ready) {
                 Box(Modifier.weight(1f))
                 Text("Day ${ui.dayNumber}", style = AppText.caption, color = colors.muted)
                 ProgressRing(
-                    progress = if (t.pages > 0) (ui.todayPages.toFloat() / t.pages).coerceIn(0f, 1f) else 0f,
+                    progress = if (t.pages > 0) (ui.todayPages.toDouble() / t.pages).toFloat().coerceIn(0f, 1f) else 0f,
                     diameter = 48.dp,
                     strokeWidth = 5.dp,
                     color = colors.brand,
@@ -234,7 +234,7 @@ private fun Hero(ui: TodayUi.Ready) {
                     contentDescription = "Today's reading progress: ${ui.todayPages} of ${t.pages} pages"
                 ) {
                     Text(
-                        "${if (t.pages > 0) (ui.todayPages * 100 / t.pages).coerceIn(0, 100) else 0}%",
+                        "${if (t.pages > 0) ((ui.todayPages.toDouble() / t.pages) * 100).toInt().coerceIn(0, 100) else 0}%",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.text
                     )
