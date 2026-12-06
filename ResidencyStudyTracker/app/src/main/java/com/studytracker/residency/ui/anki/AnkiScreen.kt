@@ -400,6 +400,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                         .putStringSet(KEY_SELECTED, draftIds.map { it.toString() }.toSet())
                         .putBoolean(KEY_SEPARATE, draftSeparate)
                         .apply()
+                    (state as? ScreenState.Ready)?.let { snapshotNote = saveDailySnapshot(prefs, it.data, draftIds) }
                     showDeckDialog = false
                 }) { Text("Save selection") }
             },
