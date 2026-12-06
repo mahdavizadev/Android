@@ -99,15 +99,20 @@ private fun readAnkiDeckCounts(context: Context): List<AnkiDeckCounts> {
         }
     }
 
-    return mutableCounts.mapNotNull { (deckId, counts) ->
-        val name = deckNames[deckId] ?: return@mapNotNull null
-        AnkiDeckCounts(
-            deckId = deckId,
-            deckName = name,
-            newCards = counts.first,
-            studiedAndKept = counts.second
-        )
-    }.sortedBy { it.deckName.lowercase() }
+    // Show each child deck separately, including decks whose cards are all suspended.
+    // The top-level parent deck is intentionally omitted: this panel is a subdeck breakdown.
+    return deckNames
+        .filter { (_, name) -> "::" in name }
+        .map { (deckId, name) ->
+            val counts = mutableCounts[deckId] ?: (0 to 0)
+            AnkiDeckCounts(
+                deckId = deckId,
+                deckName = name.substringAfterLast("::"),
+                newCards = counts.first,
+                studiedAndKept = counts.second
+            )
+        }
+        .sortedBy { it.deckName.lowercase() }
 }
 
 @Composable
