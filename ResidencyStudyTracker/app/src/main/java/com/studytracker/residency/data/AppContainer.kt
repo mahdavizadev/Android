@@ -5,6 +5,7 @@ import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.PlanConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Manual dependency container, created once in ResidencyApp.
@@ -18,6 +19,28 @@ class AppContainer(context: Context, val today: () -> java.time.LocalDate = { ja
     private val database: PlanDatabase = PlanDatabase.create(appContext)
     private val store = RoomPlanRepository(database)
     val repo: PlanRepository = store
+
+    suspend fun hasPlan(): Boolean = withContext(Dispatchers.IO) { store.hasPlan() }
+
+    suspend fun verifyExistingPlan() = withContext(Dispatchers.IO) { store.verifyReadable() }
+
+    /** Save one private daily recovery snapshot; keep the seven most recent files. */
+    suspend fun createDailyBackupIfNeeded() = withContext(Dispatchers.IO) {
+        if (!store.hasPlan()) return@withContext
+        val directory = File(appContext.filesDir, "automatic-backups")
+        if (!directory.exists() && !directory.mkdirs()) return@withContext
+        val target = File(directory, "rounds-${today()}.json")
+        if (!target.exists()) {
+            val temp = File(directory, target.name + ".tmp")
+            temp.writeText(store.exportBackupJson(), Charsets.UTF_8)
+            if (!temp.renameTo(target)) {
+                temp.delete()
+                throw IllegalStateException("Could not finalize the automatic backup.")
+            }
+        }
+        directory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
+            ?.sortedByDescending { it.name }?.drop(7)?.forEach { it.delete() }
+    }
 
     /** Restores a clean, generic empty plan; it contains no bundled personal study data. */
     suspend fun resetToDefaultPlan() = withContext(Dispatchers.IO) {
