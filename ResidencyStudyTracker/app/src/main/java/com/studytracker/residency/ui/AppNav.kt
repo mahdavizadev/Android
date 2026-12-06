@@ -40,6 +40,7 @@ import androidx.navigation.compose.rememberNavController
 import com.studytracker.residency.R
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.ui.exams.ExamsScreen
+import com.studytracker.residency.ui.anki.AnkiScreen
 import com.studytracker.residency.ui.imports.ImportScreen
 import com.studytracker.residency.ui.log.LogScreen
 import com.studytracker.residency.ui.progress.ProgressScreen
@@ -55,11 +56,12 @@ object Routes {
     const val PROGRESS = "progress"
     const val EXAMS = "exams"
     const val LOG = "log"
+    const val ANKI = "anki"
     const val SUBJECTS = "subjects"
     const val SETTINGS = "settings"
     const val IMPORT = "import"
 
-    val tabs: List<String> = listOf(TODAY, PROGRESS, SUBJECTS, EXAMS, LOG)
+    val tabs: List<String> = listOf(TODAY, PROGRESS, SUBJECTS, EXAMS, LOG, ANKI)
 }
 
 private data class TabItem(
@@ -73,7 +75,8 @@ private val TabItems = listOf(
     TabItem(Routes.PROGRESS, R.string.tab_progress, R.drawable.ic_progress),
     TabItem(Routes.SUBJECTS, R.string.tab_subjects, R.drawable.ic_subjects),
     TabItem(Routes.EXAMS, R.string.tab_exams, R.drawable.ic_exams),
-    TabItem(Routes.LOG, R.string.tab_log, R.drawable.ic_log)
+    TabItem(Routes.LOG, R.string.tab_log, R.drawable.ic_log),
+    TabItem(Routes.ANKI, R.string.tab_anki, R.drawable.ic_anki)
 )
 
 /**
@@ -137,6 +140,9 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
             }
             composable(Routes.LOG) {
                 LogScreen(container = container, onOpenSettings = openSettings)
+            }
+            composable(Routes.ANKI) {
+                AnkiScreen(onOpenSettings = openSettings)
             }
             composable(
                 route = Routes.SETTINGS,
