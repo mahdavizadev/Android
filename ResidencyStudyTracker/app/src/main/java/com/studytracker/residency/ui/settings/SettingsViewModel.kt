@@ -152,7 +152,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             exam = c.settings.exam,
             rapidReviewDays = reviewDays
         )
-        repo.updateConfig(c.copy(rounds = updated))
+        val paceRoundId = if (updated.any { it.id == c.settings.paceRoundId }) {
+            c.settings.paceRoundId
+        } else {
+            updated.first().id
+        }
+        repo.updateConfig(c.copy(
+            settings = c.settings.copy(paceRoundId = paceRoundId),
+            rounds = updated
+        ))
         _message.value = "Future schedule updated. Completed round dates and all study logs were preserved."
     }
 
