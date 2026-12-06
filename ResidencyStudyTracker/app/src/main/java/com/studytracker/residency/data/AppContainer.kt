@@ -42,6 +42,15 @@ class AppContainer(context: Context, val today: () -> java.time.LocalDate = { ja
             ?.sortedByDescending { it.name }?.drop(7)?.forEach { it.delete() }
     }
 
+    /** Restore the newest private daily snapshot, if one exists. */
+    suspend fun restoreLatestAutomaticBackup() = withContext(Dispatchers.IO) {
+        val directory = File(appContext.filesDir, "automatic-backups")
+        val latest = directory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
+            ?.maxByOrNull { it.name }
+            ?: throw IllegalStateException("No automatic snapshot is available on this device.")
+        store.importBackupJson(latest.readText(Charsets.UTF_8))
+    }
+
     /** Restores a clean, generic empty plan; it contains no bundled personal study data. */
     suspend fun resetToDefaultPlan() = withContext(Dispatchers.IO) {
         val (config, log) = loadDefaultPlan()
