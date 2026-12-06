@@ -1,0 +1,68 @@
+package com.studytracker.residency.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+class PlanSetupTest {
+    @Test
+    fun sixRoundsUseAllWeightsAndReserveRapidReview() {
+        val start = LocalDate.of(2026, 1, 1)
+        val exam = start.plusDays(100)
+        val rounds = PlanSetup.buildRounds(start, exam, 6, 7)
+
+        assertEquals(7, rounds.size)
+        assertEquals(7, ChronoUnit.DAYS.between(rounds.last().start, rounds.last().end).toInt() + 1)
+        assertEquals(start, rounds.first().start)
+        assertEquals(exam.minusDays(8), rounds[5].end.plusDays(1))
+        assertTrue(rounds.zipWithNext().all { (a, b) -> a.end.plusDays(1) == b.start })
+    }
+
+    @Test
+    fun fewerRoundsDiscardWeightsFromTheBeginning() {
+        val start = LocalDate.of(2026, 1, 1)
+        val exam = start.plusDays(100)
+        val two = PlanSetup.buildRounds(start, exam, 2, 7).take(2)
+        val durations = two.map { ChronoUnit.DAYS.between(it.start, it.end).toInt() + 1 }
+        assertEquals(durations[0], durations[1])
+    }
+
+    @Test
+    fun zeroRapidReviewDaysDoesNotCreateAnEmptyReviewRound() {
+        val start = LocalDate.of(2026, 1, 1)
+        val exam = start.plusDays(100)
+        val rounds = PlanSetup.buildRounds(start, exam, 1, 0)
+        assertEquals(1, rounds.size)
+        assertEquals(exam.minusDays(1), rounds.single().end)
+    }
+
+    @Test
+    fun futureRecalculationPreservesCompletedRoundAndCurrentRoundStart() {
+        val today = LocalDate.of(2026, 2, 1)
+        val original = listOf(
+            Round(1, "Round 1", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 20)),
+            Round(2, "Round 2", LocalDate.of(2026, 1, 21), LocalDate.of(2026, 2, 20)),
+            Round(3, "Round 3", LocalDate.of(2026, 2, 21), LocalDate.of(2026, 3, 10)),
+            Round(4, "Rapid review", LocalDate.of(2026, 3, 11), LocalDate.of(2026, 3, 17))
+        )
+        val updated = PlanSetup.recalculateFutureRounds(original, today, LocalDate.of(2026, 3, 18), 7)
+
+        assertEquals(original.first(), updated.first())
+        assertEquals(original[1].start, updated[1].start)
+        assertEquals(today, updated[2].start)
+        assertEquals("Rapid review", updated.last().name)
+    }
+
+    @Test
+    fun subjectsAreParsedWithOptionalGroup() {
+        val subjects = PlanSetup.parseSubjects(
+            "Cardiology | 470 | A\nSurgery | 850",
+            grouped = true
+        )
+        assertEquals(GroupId.A, subjects[0].group)
+        assertEquals(GroupId.B, subjects[1].group)
+        assertEquals(1320, subjects.sumOf { it.pages ?: 0 })
+    }
+}
