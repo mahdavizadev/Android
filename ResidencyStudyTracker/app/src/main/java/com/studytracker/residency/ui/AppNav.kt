@@ -304,7 +304,7 @@ private fun AppBottomBar(navController: NavHostController, currentRoute: String?
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = colors.text,
                         selectedTextColor = colors.text,
-                        indicatorColor = colors.outline,
+                        indicatorColor = colors.highlight,
                         unselectedIconColor = colors.muted,
                         unselectedTextColor = colors.muted
                     )
