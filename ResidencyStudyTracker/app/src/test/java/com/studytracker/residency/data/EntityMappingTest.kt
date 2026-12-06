@@ -2,7 +2,9 @@ package com.studytracker.residency.data
 
 import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.Entry
+import com.studytracker.residency.domain.Exam
 import com.studytracker.residency.domain.GroupId
+import com.studytracker.residency.domain.Institute
 import com.studytracker.residency.domain.Mock
 import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.ThemeMode
@@ -14,37 +16,39 @@ import java.time.LocalTime
 
 class EntityMappingTest {
 
-    private val base = DefaultPlan.config()
+    private val base = DefaultPlan.config().copy(
+        exams = listOf(
+            Exam(1, 1, LocalDate.of(2026, 2, 1), Institute.KAMRAN, "Core Medicine", 50, "test fixture")
+        )
+    )
 
     private fun sampleLog() = listOf(
-        DayLog(LocalDate.of(2026, 11, 30), listOf(Entry("Pulmonology", 178)), null, 500, null, "estimated even spread"),
+        DayLog(LocalDate.of(2026, 1, 1), listOf(Entry("Core Medicine", 178)), null, 500, null, "sample"),
         DayLog(
-            LocalDate.of(2026, 12, 1),
-            listOf(Entry("Pulmonology", 64), Entry("Cardiology", 114)),
-            "Pulmo rapid sheet", 500, null, ""
+            LocalDate.of(2026, 1, 2),
+            listOf(Entry("Core Medicine", 64), Entry("Surgery", 114)),
+            "Core Medicine rapid sheet", 500, null, ""
         ),
-        DayLog(LocalDate.of(2026, 12, 13), emptyList(), "GI, hematology", 40, Mock(1, "62%"), ""),
-        DayLog(LocalDate.of(2026, 12, 14), emptyList(), null, null, Mock(2, null), "rest")
+        DayLog(LocalDate.of(2026, 1, 13), emptyList(), "Surgery", 40, Mock(1, "62%"), ""),
+        DayLog(LocalDate.of(2026, 1, 14), emptyList(), null, null, Mock(2, null), "rest")
     )
 
     @Test
-    fun defaultPlanHasTheBriefValues() {
-        assertEquals(5, base.rounds.size)
-        assertEquals(6, base.mockDates.size)
-        assertEquals(18, base.exams.size)
-        assertEquals(27, base.subjects.size)
-        assertEquals(8049, base.groups.sumOf { it.total })
-        assertEquals(LocalDate.of(2026, 11, 30), base.settings.anchor)
-        assertEquals(LocalDate.of(2027, 4, 29), base.settings.exam)
-        assertEquals(1, base.dayOf(LocalDate.of(2026, 11, 30)))
-        assertEquals(53, base.dayOf(base.rounds[0].end))
-        assertEquals(151, base.dayOf(base.settings.exam))
-        assertEquals(listOf(14, 18, 24, 35, 41, 47), base.mockDates.map { base.dayOf(it) })
-        assertEquals(LocalDate.of(2027, 4, 27), base.exams.last().date)
+    fun genericDefaultsContainNoPersonalStudyPlan() {
+        val defaults = DefaultPlan.config()
+        assertEquals(2, defaults.rounds.size)
+        assertTrue(defaults.mockDates.isEmpty())
+        assertTrue(defaults.exams.isEmpty())
+        assertEquals(3, defaults.subjects.size)
+        assertEquals(1000, defaults.groups.sumOf { it.total })
+        assertEquals(LocalDate.of(2026, 1, 1), defaults.settings.anchor)
+        assertEquals(LocalDate.of(2026, 6, 1), defaults.settings.exam)
+        assertEquals(1, defaults.dayOf(defaults.settings.anchor))
+        assertEquals(152, defaults.dayOf(defaults.settings.exam))
     }
 
     @Test
-    fun defaultPlanSurvivesRowRoundTrip() {
+    fun genericPlanSurvivesRowRoundTrip() {
         assertEquals(base, base.toRows().toConfig())
     }
 
@@ -52,7 +56,7 @@ class EntityMappingTest {
     fun nullablePagesStayNull() {
         val back = base.toRows().toConfig()
         assertEquals(null, back.subjects.first { it.name == "Pathology" }.pages)
-        assertEquals(242, back.subjects.first { it.name == "Pulmonology" }.pages)
+        assertEquals(300, back.subjects.first { it.name == "Core Medicine" }.pages)
     }
 
     @Test
@@ -69,7 +73,7 @@ class EntityMappingTest {
                 theme = ThemeMode.DARK
             ),
             segments = listOf(Segment(GroupId.C, 1, 11), Segment(GroupId.B, 12, 47), Segment(GroupId.A, 48, 53)),
-            aliases = mapOf("pulmo" to "Pulmonology", "cardio" to "Cardiology"),
+            aliases = mapOf("core" to "Core Medicine", "surg" to "Surgery"),
             exams = listOf(exam) + base.exams.drop(1)
         )
         assertEquals(c, c.toRows().toConfig())
@@ -91,17 +95,17 @@ class EntityMappingTest {
 
     @Test
     fun logRowsKeepEntryOrderEvenWhenReadBackShuffled() {
-        val days = listOf(LogDayEntity("2026-11-30", null, null, null, null, ""))
+        val days = listOf(LogDayEntity("2026-01-01", null, null, null, null, ""))
         val entries = listOf(
-            LogEntryEntity(2L, "2026-11-30", 1, "B", 2),
-            LogEntryEntity(1L, "2026-11-30", 0, "A", 1)
+            LogEntryEntity(2L, "2026-01-01", 1, "B", 2),
+            LogEntryEntity(1L, "2026-01-01", 0, "A", 1)
         )
         assertEquals(listOf(Entry("A", 1), Entry("B", 2)), logFromRows(days, entries).single().entries)
     }
 
     @Test
     fun laterDayWithSameDateWins() {
-        val d = LocalDate.of(2026, 12, 2)
+        val d = LocalDate.of(2026, 1, 3)
         val first = DayLog(d, listOf(Entry("A", 1)), null, null, null, "first")
         val second = DayLog(d, listOf(Entry("B", 2)), null, null, null, "second")
         val back = listOf(first, second).toLogRows().let { logFromRows(it.days, it.entries) }
@@ -110,8 +114,8 @@ class EntityMappingTest {
 
     @Test
     fun logDaysComeBackSortedByDate() {
-        val late = DayLog(LocalDate.of(2026, 12, 5), emptyList(), null, null, null, "")
-        val early = DayLog(LocalDate.of(2026, 12, 3), emptyList(), null, null, null, "")
+        val late = DayLog(LocalDate.of(2026, 1, 5), emptyList(), null, null, null, "")
+        val early = DayLog(LocalDate.of(2026, 1, 3), emptyList(), null, null, null, "")
         val back = listOf(late, early).toLogRows().let { logFromRows(it.days, it.entries) }
         assertEquals(listOf(early, late), back)
     }
