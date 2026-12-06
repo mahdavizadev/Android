@@ -24,10 +24,11 @@ val AppShapes = Shapes(
 
 private fun AppColors.toColorScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    val onBrand = if (isDark) Color(0xFF062F2B) else Color.White
     return base.copy(
-        primary = text,
-        onPrimary = background,
-        primaryContainer = surfaceAlt,
+        primary = brand,
+        onPrimary = onBrand,
+        primaryContainer = highlight,
         onPrimaryContainer = text,
         secondary = muted,
         onSecondary = background,
