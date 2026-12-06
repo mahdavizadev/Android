@@ -142,7 +142,8 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .pointerInput(route) {
-                    if (route in Routes.tabs) {
+                    val activeRoute = route
+                    if (activeRoute != null && activeRoute in Routes.tabs) {
                         var dragDistance = 0f
                         detectHorizontalDragGestures(
                             onHorizontalDrag = { change, amount ->
@@ -150,7 +151,7 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                                 dragDistance += amount
                             },
                             onDragEnd = {
-                                val currentIndex = Routes.tabs.indexOf(route)
+                                val currentIndex = Routes.tabs.indexOf(activeRoute)
                                 if (kotlin.math.abs(dragDistance) >= swipeThreshold && currentIndex >= 0) {
                                     val targetIndex = if (dragDistance < 0) currentIndex + 1 else currentIndex - 1
                                     Routes.tabs.getOrNull(targetIndex)?.let(navigateToTab)
