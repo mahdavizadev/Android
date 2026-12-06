@@ -72,8 +72,8 @@ internal fun AppearanceSection(c: PlanConfig, vm: SettingsViewModel) {
             SelectRow(
                 selected = c.settings.themePalette == palette,
                 label = when (palette) {
-                    ThemePalette.ROUNDS -> "Rounds · Teal"
-                    ThemePalette.CLAUDE -> "Claude · Warm terracotta"
+                    ThemePalette.ROUNDS -> "Classic · Teal"
+                    ThemePalette.CLAUDE -> "Warm · Terracotta"
                     ThemePalette.OCEAN -> "Ocean · Blue"
                     ThemePalette.LAVENDER -> "Lavender · Violet"
                 },
