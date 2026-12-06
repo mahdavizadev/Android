@@ -42,6 +42,8 @@ import com.studytracker.residency.ui.components.AppTopBar
 import com.studytracker.residency.ui.components.ResponsiveContent
 import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.components.StatChip
+import com.studytracker.residency.ui.components.ThinProgressBar
+import com.studytracker.residency.ui.theme.LocalAppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,7 +55,7 @@ private const val KEY_SEPARATE = "separate_subdecks"
 private val CARDS_URI = Uri.parse("content://com.ichi2.anki.flashcards/cards")
 private val DECKS_URI = Uri.parse("content://com.ichi2.anki.flashcards/decks")
 
-private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int, val totalCards: Int)
+private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int, val suspended: Int, val totalCards: Int)
 private data class AnkiData(val decks: List<DeckProgress>)
 
 // Keep the last local snapshot in memory so reopening this tab never starts blank.
@@ -77,6 +79,7 @@ private fun readAnkiData(context: Context): AnkiData {
         } ?: throw IllegalStateException("AnkiDroid did not return deck data.")
 
     val counts = mutableMapOf<Long, Pair<Int, Int>>()
+    val suspendedCounts = mutableMapOf<Long, Int>()
     val totals = mutableMapOf<Long, Int>()
     context.contentResolver.query(CARDS_URI, arrayOf("deck_id", "reps", "queue"), null, null, null)
         ?.use { c ->
@@ -86,7 +89,10 @@ private fun readAnkiData(context: Context): AnkiData {
             while (c.moveToNext()) {
                 val id = c.getLong(deck)
                 totals[id] = (totals[id] ?: 0) + 1
-                if (c.getInt(queue) == -1) continue
+                if (c.getInt(queue) == -1) {
+                    suspendedCounts[id] = (suspendedCounts[id] ?: 0) + 1
+                    continue
+                }
                 val old = counts[id] ?: (0 to 0)
                 counts[id] = if (c.getLong(reps) == 0L) (old.first + 1) to old.second
                     else old.first to (old.second + 1)
@@ -95,7 +101,7 @@ private fun readAnkiData(context: Context): AnkiData {
 
     return AnkiData(names.map { (id, name) ->
         val count = counts[id] ?: (0 to 0)
-        DeckProgress(id, name, count.first, count.second, totals[id] ?: 0)
+        DeckProgress(id, name, count.first, count.second, suspendedCounts[id] ?: 0, totals[id] ?: 0)
     }.sortedBy { it.name.lowercase() })
 }
 
@@ -229,8 +235,22 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                 )
                                 if (separateSubdecks) {
                                     chosen.forEach { deck ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                             Text(deck.name, style = MaterialTheme.typography.titleSmall)
+                                            val noLongerNew = deck.studied + deck.suspended
+                                            val progress = if (deck.totalCards > 0) noLongerNew.toFloat() / deck.totalCards else 0f
+                                            val appColors = LocalAppColors.current
+                                            ThinProgressBar(
+                                                progress = progress,
+                                                color = appColors.ok,
+                                                height = 9.dp,
+                                                contentDescription = "${deck.name}: $noLongerNew of ${deck.totalCards} cards no longer new"
+                                            )
+                                            Text(
+                                                "No longer new: $noLongerNew / ${deck.totalCards}  ·  ${"%.1f".format(java.util.Locale.ROOT, progress * 100)}%",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = appColors.muted
+                                            )
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                 StatChip("New", deck.newCards.toString(), Modifier.weight(1f))
                                                 val pct = if (deck.totalCards > 0) deck.studied * 100.0 / deck.totalCards else 0.0
