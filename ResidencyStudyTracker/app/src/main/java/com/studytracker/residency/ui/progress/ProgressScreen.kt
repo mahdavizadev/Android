@@ -305,30 +305,31 @@ private fun SubjectSection(groups: List<SubjectGroup>) {
 }
 
 private fun sampleReady(): ProgressUi.Ready {
-    val baseline = List(53) { (it + 1) * 200.0 }
-    val studied = List(53) { minOf(it + 1, 5) * 178.0 }
+    val baseline = List(30) { (it + 1) * 100.0 }
+    val studied = List(30) { minOf(it + 1, 5) * 60.0 }
     return ProgressUi.Ready(
-        title = "13 Azar 1405",
-        subtitle = "Day 5 of 53 \u00B7 48 days to round end \u00B7 157 days to exam",
+        title = "Sample progress",
+        subtitle = "Example schedule · preview only",
         banner = null,
-        anchor = java.time.LocalDate.of(2026, 11, 30),
+        anchor = java.time.LocalDate.of(2026, 1, 1),
         baseline = baseline,
         studied = studied,
-        mockDays = listOf(14, 18, 24, 35, 41, 47),
+        mockDays = listOf(8, 15, 22),
         todayDay = 5,
-        ahead = -110.0,
+        ahead = -40.0,
         started = true,
         groups = listOf(
-            GroupProgress(GroupState(GroupId.A, 1228, 712, 516, 2, 258.0, 0, 0), listOf(0, 0, 178, 178, 178, 0, 40)),
-            GroupProgress(GroupState(GroupId.B, 5450, 0, 5450, 36, 151.4, 0, 0), List(7) { 0 })
+            GroupProgress(GroupState(GroupId.A, 300, 120, 180, 2, 60.0, 0, 0), listOf(0, 0, 60, 60, 60, 0, 15)),
+            GroupProgress(GroupState(GroupId.B, 500, 0, 500, 5, 100.0, 0, 0), List(7) { 0 })
         ),
         subjectGroups = listOf(
-            SubjectGroup(GroupId.A, listOf(SubjectRow("Pulmonology", 242, 242), SubjectRow("Cardiology", 120, 470))),
+            SubjectGroup(GroupId.A, listOf(SubjectRow("Core Medicine", 120, 300))),
+            SubjectGroup(GroupId.B, listOf(SubjectRow("Surgery", 0, 500))),
             SubjectGroup(GroupId.C, listOf(SubjectRow("Pathology", 0, null)))
         ),
         roundSummaries = listOf(
-            RoundSummary(1, "Round 1", 53, 420, 3, 140.0, listOf(SubjectRow("Pulmonology", 242, 242), SubjectRow("Cardiology", 178, 470))),
-            RoundSummary(2, "Round 2", 40, 0, 0, null, listOf(SubjectRow("Pulmonology", 0, 242), SubjectRow("Cardiology", 0, 470)))
+            RoundSummary(1, "Round 1", 53, 120, 2, 60.0, listOf(SubjectRow("Core Medicine", 120, 300), SubjectRow("Surgery", 0, 500))),
+            RoundSummary(2, "Round 2", 40, 0, 0, null, listOf(SubjectRow("Core Medicine", 0, 300), SubjectRow("Surgery", 0, 500)))
         )
     )
 }
