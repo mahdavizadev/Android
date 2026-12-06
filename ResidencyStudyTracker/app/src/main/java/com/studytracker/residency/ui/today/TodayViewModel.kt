@@ -11,6 +11,7 @@ import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.ui.common.BannerInfo
 import com.studytracker.residency.ui.common.ScreenLogic
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import kotlin.math.floor
 
 data class Yesterday(val pages: Int, val vsTarget: Double?, val wasMock: Boolean)
 
@@ -75,8 +77,46 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 val next = config.rounds.filter { it.start.isAfter(active.end) }.minByOrNull { it.start }
                     ?: return@collect
                 if (config.settings.paceRoundId != next.id) {
-                    repo.updateSettings(config.settings.copy(paceRoundId = next.id))
+                    val nextSettings = config.settings.copy(paceRoundId = next.id)
+                    val nextSegments = remapManualSegments(config, next.id)
+                    repo.updateConfig(config.copy(settings = nextSettings, segments = nextSegments))
                 }
+            }
+        }
+    }
+
+    /**
+     * Manual segment boundaries are absolute day numbers from the anchor. When the
+     * active round advances, proportionally remap their group allocation to the new
+     * round's day range so the old round's boundaries cannot leak into the new one.
+     */
+    private fun remapManualSegments(config: PlanConfig, nextRoundId: Int): List<Segment> {
+        if (config.segments.isEmpty()) return emptyList()
+        val oldRange = PaceEngine.roundDayRange(config) ?: return emptyList()
+        val nextConfig = config.copy(
+            settings = config.settings.copy(paceRoundId = nextRoundId),
+            segments = emptyList()
+        )
+        val newRange = PaceEngine.roundDayRange(nextConfig) ?: return emptyList()
+        val lengths = config.segments.map { (it.toDay - it.fromDay + 1).coerceAtLeast(0) }
+        val oldTotal = lengths.sum()
+        val newTotal = newRange.last - newRange.first + 1
+        if (oldTotal <= 0 || newTotal <= 0) return emptyList()
+        val exact = lengths.map { newTotal.toDouble() * it / oldTotal }
+        val allocated = exact.map { floor(it).toInt() }.toMutableList()
+        var remainder = newTotal - allocated.sum()
+        val order = exact.indices.sortedByDescending { exact[it] - floor(exact[it]) }
+        var index = 0
+        while (remainder > 0 && order.isNotEmpty()) {
+            allocated[order[index % order.size]]++
+            remainder--
+            index++
+        }
+        var cursor = newRange.first
+        return config.segments.mapIndexedNotNull { i, segment ->
+            val count = allocated[i]
+            if (count <= 0) null else Segment(segment.group, cursor, cursor + count - 1).also {
+                cursor += count
             }
         }
     }
