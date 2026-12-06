@@ -92,7 +92,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
      */
     private fun remapManualSegments(config: PlanConfig, nextRoundId: Int): List<Segment> {
         if (config.segments.isEmpty()) return emptyList()
-        val oldRange = PaceEngine.roundDayRange(config) ?: return emptyList()
+        if (PaceEngine.roundDayRange(config) == null) return emptyList()
         val nextConfig = config.copy(
             settings = config.settings.copy(paceRoundId = nextRoundId),
             segments = emptyList()
