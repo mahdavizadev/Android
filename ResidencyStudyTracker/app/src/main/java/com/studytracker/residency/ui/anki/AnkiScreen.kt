@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,11 @@ private val DECKS_URI = Uri.parse("content://com.ichi2.anki.flashcards/decks")
 
 private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int)
 private data class AnkiData(val decks: List<DeckProgress>)
+
+// Keep the last local snapshot in memory so reopening this tab never starts blank.
+private object AnkiDataCache {
+    @Volatile var data: AnkiData? = null
+}
 private sealed interface ScreenState {
     data object NotConnected : ScreenState
     data object Denied : ScreenState
@@ -107,7 +113,13 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    var state by remember { mutableStateOf<ScreenState>(ScreenState.NotConnected) }
+    var state by remember {
+        mutableStateOf<ScreenState>(
+            if (context.checkSelfPermission(ANKI_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+                AnkiDataCache.data?.let { ScreenState.Ready(it) } ?: ScreenState.NotConnected
+            } else ScreenState.NotConnected
+        )
+    }
     var loading by remember { mutableStateOf(false) }
     var showDeckDialog by remember { mutableStateOf(false) }
     var availableDecks by remember { mutableStateOf<List<DeckProgress>>(emptyList()) }
@@ -124,6 +136,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
             scope.launch {
                 state = try {
                     val data = withContext(Dispatchers.IO) { readAnkiData(context) }
+                    AnkiDataCache.data = data
                     availableDecks = data.decks
                     val validIds = selectedIds.intersect(data.decks.map { it.id }.toSet())
                     if (validIds != selectedIds) {
@@ -147,6 +160,12 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) refresh() else state = ScreenState.Denied
+    }
+
+    LaunchedEffect(Unit) {
+        if (context.checkSelfPermission(ANKI_PERMISSION) == PackageManager.PERMISSION_GRANTED &&
+            AnkiDataCache.data == null
+        ) refresh()
     }
 
     DisposableEffect(lifecycleOwner, selectedIds) {
