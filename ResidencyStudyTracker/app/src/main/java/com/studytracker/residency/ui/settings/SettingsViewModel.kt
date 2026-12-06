@@ -13,6 +13,7 @@ import com.studytracker.residency.domain.Round
 import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.Settings
 import com.studytracker.residency.domain.ThemeMode
+import com.studytracker.residency.domain.ThemePalette
 import com.studytracker.residency.work.ReminderScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +94,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setTheme(mode: ThemeMode) = editSettings { it.copy(theme = mode) }
+    fun setThemePalette(palette: ThemePalette) = editSettings { it.copy(themePalette = palette) }
 
     fun setPaceRound(id: Int) = editSettings { it.copy(paceRoundId = id) }
     fun setPaceMode(mode: PaceMode) = editSettings { it.copy(paceMode = mode) }
