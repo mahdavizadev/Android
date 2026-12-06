@@ -1,5 +1,6 @@
 package com.studytracker.residency.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -42,7 +43,7 @@ data class SettingsEntity(
     val theme: String,
     val ankiDoneSubjects: String = "",
     val paceMode: String = "GROUPS",
-    val themePalette: String = "ROUNDS"
+    @ColumnInfo(defaultValue = "'ROUNDS'") val themePalette: String = "ROUNDS"
 )
 
 @Serializable
