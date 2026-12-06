@@ -92,9 +92,6 @@ object ScreenLogic {
             error = true
             if (integrity.messages.isEmpty()) msgs += "The plan integrity check failed" else msgs += integrity.messages
         }
-        if (c.settings.placeholderSegments) {
-            msgs += "Placeholder segments, replace when the real order is known"
-        }
         if (msgs.isEmpty()) return null
         val summary = if (msgs.size == 1) msgs[0] else "${msgs[0]} (+${msgs.size - 1} more)"
         return BannerInfo(summary, msgs, if (error) StatusKind.Error else StatusKind.Warning)
