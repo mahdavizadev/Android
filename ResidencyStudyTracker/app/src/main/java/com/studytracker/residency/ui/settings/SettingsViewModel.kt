@@ -8,6 +8,7 @@ import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.Integrity
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.PlanSetup
 import com.studytracker.residency.domain.PaceMode
 import com.studytracker.residency.domain.Round
 import com.studytracker.residency.domain.Segment
@@ -134,6 +135,25 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
         val c = cfg()
         repo.updateConfig(c.copy(rounds = c.rounds.map { if (it.id == id) Round(id, name.trim(), start, end) else it }))
+    }
+
+    fun recalculateFutureSchedule() = act {
+        val c = cfg()
+        val review = c.rounds.lastOrNull {
+            it.name.contains("review", ignoreCase = true) ||
+                it.name.contains("quick", ignoreCase = true)
+        }
+        val reviewDays = review?.let {
+            java.time.temporal.ChronoUnit.DAYS.between(it.start, it.end).toInt() + 1
+        } ?: 7
+        val updated = PlanSetup.recalculateFutureRounds(
+            existing = c.rounds,
+            today = container.today(),
+            exam = c.settings.exam,
+            rapidReviewDays = reviewDays
+        )
+        repo.updateConfig(c.copy(rounds = updated))
+        _message.value = "Future schedule updated. Completed round dates and all study logs were preserved."
     }
 
     // Mocks
