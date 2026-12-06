@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -44,8 +45,10 @@ class ImportViewModel(container: AppContainer) : ViewModel() {
     private val _busy = MutableStateFlow(false)
     private val _exported = MutableStateFlow<String?>(null)
     private val _message = MutableStateFlow<String?>(null)
+    private val _replaceConfirmationDays = MutableStateFlow<Int?>(null)
 
     val message: StateFlow<String?> = _message
+    val replaceConfirmationDays: StateFlow<Int?> = _replaceConfirmationDays
 
     private val logSection = Regex("""^\s*\[\s*LOG\s*]""", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
@@ -90,6 +93,33 @@ class ImportViewModel(container: AppContainer) : ViewModel() {
     }
 
     fun apply() {
+        val st = ui.value
+        if (!st.canApply) return
+        viewModelScope.launch {
+            if (st.mode == LogMode.REPLACE_ALL) {
+                try {
+                    val savedDays = repo.log.first().size
+                    if (savedDays > 0) {
+                        _replaceConfirmationDays.value = savedDays
+                        return@launch
+                    }
+                } catch (e: Exception) {
+                    _message.value = "Could not verify the saved log; nothing was replaced: ${e.message ?: "read error"}"
+                    return@launch
+                }
+            }
+            performApply()
+        }
+    }
+
+    fun cancelReplaceAll() { _replaceConfirmationDays.value = null }
+
+    fun confirmReplaceAll() {
+        _replaceConfirmationDays.value = null
+        performApply()
+    }
+
+    private fun performApply() {
         val st = ui.value
         if (!st.canApply) return
         val out = st.preview?.outcome ?: return

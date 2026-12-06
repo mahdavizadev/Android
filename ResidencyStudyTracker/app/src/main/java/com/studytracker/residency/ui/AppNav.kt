@@ -2,6 +2,8 @@ package com.studytracker.residency.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,6 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +24,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -27,12 +33,16 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,9 +60,11 @@ import com.studytracker.residency.ui.imports.ImportScreen
 import com.studytracker.residency.ui.log.LogScreen
 import com.studytracker.residency.ui.progress.ProgressScreen
 import com.studytracker.residency.ui.settings.SettingsScreen
-import com.studytracker.residency.ui.subjects.SubjectsScreen
 import com.studytracker.residency.ui.theme.LocalAppColors
 import com.studytracker.residency.ui.theme.appTween
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.studytracker.residency.ui.today.TodayScreen
 import com.studytracker.residency.ui.onboarding.OnboardingScreen
 
@@ -67,7 +79,14 @@ object Routes {
     const val SETTINGS = "settings"
     const val IMPORT = "import"
 
-    val tabs: List<String> = listOf(TODAY, PROGRESS, SUBJECTS, EXAMS, LOG, ANKI)
+    val tabs: List<String> = listOf(TODAY, PROGRESS, EXAMS, LOG, ANKI)
+}
+
+private sealed interface StartupState {
+    data object Loading : StartupState
+    data object NoPlan : StartupState
+    data object Ready : StartupState
+    data class Unreadable(val message: String) : StartupState
 }
 
 private data class TabItem(
@@ -79,14 +98,13 @@ private data class TabItem(
 private val TabItems = listOf(
     TabItem(Routes.TODAY, R.string.tab_today, R.drawable.ic_today),
     TabItem(Routes.PROGRESS, R.string.tab_progress, R.drawable.ic_progress),
-    TabItem(Routes.SUBJECTS, R.string.tab_subjects, R.drawable.ic_subjects),
     TabItem(Routes.EXAMS, R.string.tab_exams, R.drawable.ic_exams),
     TabItem(Routes.LOG, R.string.tab_log, R.drawable.ic_log),
     TabItem(Routes.ANKI, R.string.tab_anki, R.drawable.ic_anki)
 )
 
 /**
- * Root navigation. A bottom NavigationBar with exactly four tabs (Today, Progress, Exams, Log);
+ * Root navigation. A bottom NavigationBar with five tabs (Today, Progress, Exams, Log, Anki);
  * tab state is saved and restored when switching. Settings opens from each tab's top bar icon,
  * Import opens from Settings. Starts on Today.
  *
@@ -96,10 +114,37 @@ private val TabItems = listOf(
  */
 @Composable
 fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
-    val plan by remember(container) { container.repo.config }.collectAsStateWithLifecycle(initialValue = null)
-    if (plan == null) {
-        OnboardingScreen(container = container, onComplete = {})
-        return
+    var startup by remember(container) { mutableStateOf<StartupState>(StartupState.Loading) }
+    val startupScope = androidx.compose.runtime.rememberCoroutineScope()
+    val checkStartup: () -> Unit = {
+        startup = StartupState.Loading
+        startupScope.launch {
+            startup = try {
+                if (!container.hasPlan()) StartupState.NoPlan
+                else {
+                    container.verifyExistingPlan()
+                    StartupState.Ready
+                }
+            } catch (e: Exception) {
+                StartupState.Unreadable(e.message ?: "The saved plan or reading log could not be read.")
+            }
+        }
+    }
+    LaunchedEffect(container) { checkStartup() }
+    when (val state = startup) {
+        StartupState.Loading -> {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Checking your saved study data…") }
+            return
+        }
+        StartupState.NoPlan -> {
+            OnboardingScreen(container = container, onComplete = { startup = StartupState.Ready })
+            return
+        }
+        is StartupState.Unreadable -> {
+            StartupRecoveryScreen(container, state.message, checkStartup) { startup = StartupState.Ready }
+            return
+        }
+        StartupState.Ready -> Unit
     }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -172,9 +217,6 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
             }
             composable(Routes.PROGRESS) {
                 ProgressScreen(container = container, onOpenSettings = openSettings)
-            }
-            composable(Routes.SUBJECTS) {
-                SubjectsScreen(container = container, onOpenSettings = openSettings)
             }
             composable(Routes.EXAMS) {
                 ExamsScreen(container = container, onOpenSettings = openSettings)
@@ -262,12 +304,83 @@ private fun AppBottomBar(navController: NavHostController, currentRoute: String?
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = colors.text,
                         selectedTextColor = colors.text,
-                        indicatorColor = colors.outline,
+                        indicatorColor = colors.highlight,
                         unselectedIconColor = colors.muted,
                         unselectedTextColor = colors.muted
                     )
                 )
             }
         }
+    }
+}
+
+
+@Composable
+private fun StartupRecoveryScreen(
+    container: AppContainer,
+    message: String,
+    onRetry: () -> Unit,
+    onRecovered: () -> Unit
+) {
+    val context = LocalContext.current
+    var status by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                status = "Restoring backup…"
+                try {
+                    val json = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: throw IllegalStateException("Could not open the selected backup file.")
+                    }
+                    withContext(Dispatchers.IO) {
+                        (context.applicationContext as com.studytracker.residency.ResidencyApp)
+                            .container.repo.importBackupJson(json)
+                    }
+                    onRecovered()
+                } catch (e: Exception) {
+                    status = "Restore failed: ${e.message ?: "invalid backup"}"
+                }
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.Start
+    ) {
+        Text("Your saved data needs recovery", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+        Text(
+            "Rounds detected a problem reading the existing plan or log. It will not send you through onboarding or replace your study history with an empty log.",
+            modifier = Modifier.padding(top = 12.dp)
+        )
+        Text(message, modifier = Modifier.padding(top = 8.dp))
+        status?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
+        Button(
+            onClick = {
+                scope.launch {
+                    status = "Restoring the latest on-device snapshot…"
+                    try {
+                        withContext(Dispatchers.IO) { container.restoreLatestAutomaticBackup() }
+                        onRecovered()
+                    } catch (e: Exception) {
+                        status = "Automatic restore failed: ${e.message ?: "no usable snapshot"}"
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 20.dp)
+        ) { Text("Restore latest on-device snapshot") }
+        OutlinedButton(
+            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        ) { Text("Choose an external backup") }
+        OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text("Try again")
+        }
+        Text(
+            "Choose the JSON backup you exported earlier. Restoring replaces the unreadable local data with the backup.",
+            modifier = Modifier.padding(top = 12.dp)
+        )
     }
 }

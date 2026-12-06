@@ -41,6 +41,12 @@ class RoomPlanRepository(private val db: PlanDatabase) : PlanRepository {
     /** True once a plan has been stored (used for first-launch seeding). */
     suspend fun hasPlan(): Boolean = dao.getSettings() != null
 
+    /** Validate persisted config and log before the UI chooses onboarding. */
+    suspend fun verifyReadable() = db.withTransaction {
+        if (loadConfig() == null) throw IllegalStateException("The saved plan is incomplete or unreadable.")
+        loadLog()
+    }
+
     // ---- PlanRepository --------------------------------------------------
 
     override suspend fun applyPlan(c: PlanConfig, mode: LogMode, log: List<DayLog>) {
@@ -152,20 +158,12 @@ class RoomPlanRepository(private val db: PlanDatabase) : PlanRepository {
             aliases = dao.getAliases(),
             exams = dao.getExams()
         )
-        return try {
-            val c = rows.toConfig()
-            if (c.segments.isEmpty()) c.copy(segments = autoSegments(c)) else c
-        } catch (e: RuntimeException) {
-            null
-        }
+        val c = rows.toConfig()
+        return if (c.segments.isEmpty()) c.copy(segments = autoSegments(c)) else c
     }
 
     private suspend fun loadLog(): List<DayLog> =
-        try {
-            logFromRows(dao.getLogDays(), dao.getLogEntries())
-        } catch (e: RuntimeException) {
-            emptyList()
-        }
+        logFromRows(dao.getLogDays(), dao.getLogEntries())
 
     // ---- writing ---------------------------------------------------------
 

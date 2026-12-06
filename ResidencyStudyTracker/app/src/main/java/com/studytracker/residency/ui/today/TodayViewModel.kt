@@ -11,6 +11,7 @@ import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
+import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.ui.common.BannerInfo
 import com.studytracker.residency.ui.common.ScreenLogic
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import kotlin.math.floor
 
 data class Yesterday(val pages: Int, val vsTarget: Double?, val wasMock: Boolean)
 
@@ -40,8 +42,11 @@ sealed interface TodayUi {
         val banner: BannerInfo?,
         val target: DayTarget,
         val tomorrowTarget: DayTarget,
+        val todayBooks: List<BookReadingRange> = emptyList(),
+        val todayMissingBook: String? = null,
         val tomorrowBooks: List<BookReadingRange> = emptyList(),
         val tomorrowMissingBook: String? = null,
+        val ahead: Double = 0.0,
         val outsideNote: String?,
         val groups: List<GroupState>,
         val mockExam: Exam?,
@@ -63,6 +68,57 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 if (t != _today.value) _today.value = t
             }
         }
+        // Advance only the selected pace round after its calendar end; leave dates,
+        // segments and every saved reading entry untouched.
+        viewModelScope.launch {
+            combine(repo.config, _today) { config, date -> config to date }.collect { (config, date) ->
+                val active = PaceEngine.paceRound(config) ?: return@collect
+                if (!date.isAfter(active.end)) return@collect
+                val next = config.rounds.filter { it.start.isAfter(active.end) }.minByOrNull { it.start }
+                    ?: return@collect
+                if (config.settings.paceRoundId != next.id) {
+                    val nextSettings = config.settings.copy(paceRoundId = next.id)
+                    val nextSegments = remapManualSegments(config, next.id)
+                    repo.updateConfig(config.copy(settings = nextSettings, segments = nextSegments))
+                }
+            }
+        }
+    }
+
+    /**
+     * Manual segment boundaries are absolute day numbers from the anchor. When the
+     * active round advances, proportionally remap their group allocation to the new
+     * round's day range so the old round's boundaries cannot leak into the new one.
+     */
+    private fun remapManualSegments(config: PlanConfig, nextRoundId: Int): List<Segment> {
+        if (config.segments.isEmpty()) return emptyList()
+        if (PaceEngine.roundDayRange(config) == null) return emptyList()
+        val nextConfig = config.copy(
+            settings = config.settings.copy(paceRoundId = nextRoundId),
+            segments = emptyList()
+        )
+        val newRange = PaceEngine.roundDayRange(nextConfig) ?: return emptyList()
+        val lengths = config.segments.map { (it.toDay - it.fromDay + 1).coerceAtLeast(0) }
+        val oldTotal = lengths.sum()
+        val newTotal = newRange.last - newRange.first + 1
+        if (oldTotal <= 0 || newTotal <= 0) return emptyList()
+        val exact = lengths.map { newTotal.toDouble() * it / oldTotal }
+        val allocated = exact.map { floor(it).toInt() }.toMutableList()
+        var remainder = newTotal - allocated.sum()
+        val order = exact.indices.sortedByDescending { exact[it] - floor(exact[it]) }
+        var index = 0
+        while (remainder > 0 && order.isNotEmpty()) {
+            allocated[order[index % order.size]]++
+            remainder--
+            index++
+        }
+        var cursor = newRange.first
+        return config.segments.mapIndexedNotNull { i, segment ->
+            val count = allocated[i]
+            if (count <= 0) null else Segment(segment.group, cursor, cursor + count - 1).also {
+                cursor += count
+            }
+        }
     }
 
     val ui: StateFlow<TodayUi> = combine(repo.config, repo.log, _today) { c, log, t -> build(c, log, t) }
@@ -79,14 +135,17 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         c: PlanConfig,
         log: List<DayLog>,
         targetDay: Int,
-        target: DayTarget.Reading
+        target: DayTarget.Reading,
+        alreadyReadToday: Int = 0,
+        includeTargetDay: Boolean = false
     ): Pair<List<BookReadingRange>, String?> {
         val roundRange = PaceEngine.roundDayRange(c) ?: return emptyList<BookReadingRange>() to null
         val order = c.settings.groupOrder
         val activeIndex = order.indexOf(target.group).let { if (it < 0) order.size else it }
         val orderedGroups = order.take(activeIndex + 1)
-        val roundLogs = log.filter { c.dayOf(it.date) in roundRange.first until targetDay }
-        var remaining = target.pages.roundToInt().coerceAtLeast(0)
+        val throughDay = if (includeTargetDay) targetDay else targetDay - 1
+        val roundLogs = log.filter { c.dayOf(it.date) in roundRange.first..throughDay }
+        var remaining = (target.pages - alreadyReadToday).roundToInt().coerceAtLeast(0)
         val ranges = mutableListOf<BookReadingRange>()
 
         for (group in orderedGroups) {
@@ -122,7 +181,14 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             val tomorrowTarget: DayTarget = if (range != null && n + 1 in range) {
                 PaceEngine.dayTarget(c, log, n + 1)
             } else DayTarget.Outside
-            val tomorrowPlan = (tomorrowTarget as? DayTarget.Reading)?.let { buildTomorrowBooks(c, log, n + 1, it) } ?: (emptyList<BookReadingRange>() to null)
+            val todayPages = if (inside) PaceEngine.pagesOnDay(log, c, n) else 0
+            val todayPlan = (target as? DayTarget.Reading)?.let {
+                buildTomorrowBooks(c, log, n, it, todayPages, includeTargetDay = true)
+            } ?: (emptyList<BookReadingRange>() to null)
+            val tomorrowPlan = (tomorrowTarget as? DayTarget.Reading)?.let {
+                buildTomorrowBooks(c, log, n + 1, it)
+            } ?: (emptyList<BookReadingRange>() to null)
+            val ahead = if (inside) PaceEngine.aheadBehind(c, log, n) else 0.0
             val round = PaceEngine.paceRound(c)
             val outsideNote = when {
                 round == null -> "No pace round is configured."
@@ -143,13 +209,16 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 banner = ScreenLogic.banner(c, log, today),
                 target = target,
                 tomorrowTarget = tomorrowTarget,
+                todayBooks = todayPlan.first,
+                todayMissingBook = todayPlan.second,
                 tomorrowBooks = tomorrowPlan.first,
                 tomorrowMissingBook = tomorrowPlan.second,
                 outsideNote = outsideNote,
                 groups = ScreenLogic.orderedGroupStates(c, log, today),
                 mockExam = if (target is DayTarget.MockDay) c.exams.firstOrNull { it.date == today } else null,
                 yesterday = yesterday,
-                todayPages = if (inside) PaceEngine.pagesOnDay(log, c, n) else 0,
+                todayPages = todayPages,
+                ahead = ahead,
                 blockMinutes = c.settings.blockMinutes
             )
         } catch (e: Exception) {

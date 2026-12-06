@@ -71,6 +71,8 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
     private var logList: List<DayLog> = emptyList()
     private var loadedDate: LocalDate? = null
     private var nextId = 1
+    private var pendingSubject: String? = null
+    private var pendingPages: Int? = null
 
     init {
         viewModelScope.launch {
@@ -83,8 +85,10 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun reset(date: LocalDate) {
+    fun reset(date: LocalDate, initialSubject: String? = null, initialPages: Int? = null) {
         loadedDate = null
+        pendingSubject = initialSubject
+        pendingPages = initialPages
         _state.value = QuickLogState(date = date, catalog = cfg?.subjects?.map { it.name }?.distinct() ?: emptyList())
         applyDate(date)
     }
@@ -107,10 +111,13 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
                 showErrors = false, message = null
             )
             if (ex != null) {
+                val existingEntries = ex.entries.map { EntryDraft(nextId++, it.subject, it.pages.toString()) }
+                val prefill = pendingSubject?.let { EntryDraft(nextId++, it, pendingPages?.toString() ?: "") }
+                pendingSubject = null
+                pendingPages = null
                 base.copy(
                     existing = true,
-                    entries = ex.entries.map { EntryDraft(nextId++, it.subject, it.pages.toString()) }
-                        .ifEmpty { listOf(EntryDraft(nextId++)) },
+                    entries = (existingEntries + listOfNotNull(prefill)).ifEmpty { listOf(EntryDraft(nextId++)) },
                     sheet = ex.sheet ?: "",
                     anki = ex.anki?.toString() ?: "",
                     mock = ex.mock != null,
@@ -120,9 +127,12 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
                 )
             } else {
                 val idx = c.mockDates.sorted().indexOf(d)
+                val prefill = EntryDraft(nextId++, pendingSubject ?: "", pendingPages?.toString() ?: "")
+                pendingSubject = null
+                pendingPages = null
                 base.copy(
                     existing = false,
-                    entries = listOf(EntryDraft(nextId++)),
+                    entries = listOf(prefill),
                     sheet = "", anki = "", mock = idx >= 0,
                     mockN = if (idx >= 0) (idx + 1).toString() else "",
                     mockScore = "", note = ""

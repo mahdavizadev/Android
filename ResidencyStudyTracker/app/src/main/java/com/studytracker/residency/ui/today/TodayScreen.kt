@@ -1,6 +1,7 @@
 package com.studytracker.residency.ui.today
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,17 +67,35 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val vm = appViewModel(container) { TodayViewModel(it) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     var showSheet by rememberSaveable { mutableStateOf(false) }
+    var selectedBook by remember { mutableStateOf<BookReadingRange?>(null) }
 
-    TodayContent(ui = ui, onOpenSettings = onOpenSettings, onLogToday = { showSheet = true })
+    TodayContent(
+        ui = ui,
+        onOpenSettings = onOpenSettings,
+        onLogToday = { selectedBook = null; showSheet = true },
+        onLogBook = { selectedBook = it; showSheet = true }
+    )
 
     if (showSheet) {
         val date = (ui as? TodayUi.Ready)?.today ?: container.today()
-        QuickLogSheet(container = container, initialDate = date, onDismiss = { showSheet = false })
+        val book = selectedBook
+        QuickLogSheet(
+            container = container,
+            initialDate = date,
+            initialSubject = book?.subject,
+            initialPages = book?.let { (it.toPage - it.fromPage + 1).coerceAtLeast(0) },
+            onDismiss = { showSheet = false; selectedBook = null }
+        )
     }
 }
 
 @Composable
-internal fun TodayContent(ui: TodayUi, onOpenSettings: () -> Unit, onLogToday: () -> Unit) {
+internal fun TodayContent(
+    ui: TodayUi,
+    onOpenSettings: () -> Unit,
+    onLogToday: () -> Unit,
+    onLogBook: (BookReadingRange) -> Unit = {}
+) {
     val colors = LocalAppColors.current
     ResponsiveContent {
         val ready = ui as? TodayUi.Ready
@@ -96,7 +116,7 @@ internal fun TodayContent(ui: TodayUi, onOpenSettings: () -> Unit, onLogToday: (
                     verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
-                    item(key = "hero") { Hero(ui) }
+                    item(key = "hero") { Hero(ui, onLogBook) }
                     item(key = "recommendations") { Recommendations(ui) }
                     ui.yesterday?.let { y ->
                         item(key = "yesterday") {
@@ -200,7 +220,7 @@ private fun RecommendationLine(label: String, target: DayTarget, note: String?) 
 }
 
 @Composable
-private fun Hero(ui: TodayUi.Ready) {
+private fun Hero(ui: TodayUi.Ready, onLogBook: (BookReadingRange) -> Unit) {
     val colors = LocalAppColors.current
     when (val t = ui.target) {
         is DayTarget.Reading -> AppCard(containerColor = groupTintColor(t.group)) {
@@ -208,6 +228,16 @@ private fun Hero(ui: TodayUi.Ready) {
                 GroupBadge(t.group)
                 Box(Modifier.weight(1f))
                 Text("Day ${ui.dayNumber}", style = AppText.caption, color = colors.muted)
+                val paceStatus = when {
+                    ui.ahead >= 1.0 -> "+${formatFigure(ui.ahead, 0)} ahead"
+                    ui.ahead <= -1.0 -> "${formatFigure(ui.ahead, 0)} behind"
+                    else -> "On plan"
+                }
+                Text(paceStatus, style = AppText.caption.copy(fontWeight = FontWeight.Bold), color = when {
+                    ui.ahead >= 1.0 -> colors.ok
+                    ui.ahead <= -1.0 -> colors.bad
+                    else -> colors.text
+                })
                 ProgressRing(
                     progress = if (t.pages > 0) (ui.todayPages.toDouble() / t.pages).toFloat().coerceIn(0f, 1f) else 0f,
                     diameter = 48.dp,
@@ -240,6 +270,29 @@ private fun Hero(ui: TodayUi.Ready) {
             }
             if (ui.todayPages > 0) {
                 Text("Logged today: ${ui.todayPages} pages", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (ui.todayBooks.isNotEmpty() || ui.todayMissingBook != null) {
+                HorizontalDivider(modifier = Modifier.padding(top = 2.dp), color = colors.outline.copy(alpha = 0.75f))
+                SectionHeader("Today's suggested reading · tap to log")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ui.todayBooks.forEach { book ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onLogBook(book) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            GroupBadge(book.group)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(book.subject, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                                Text("Suggested pages ${book.fromPage}–${book.toPage}", style = AppText.caption, color = colors.muted)
+                            }
+                            Text("Log", style = AppText.caption.copy(fontWeight = FontWeight.Bold), color = colors.brand)
+                        }
+                    }
+                    if (ui.todayMissingBook != null) {
+                        Text("Page count needed for ${ui.todayMissingBook}. Add it in Settings → Subjects.", style = AppText.caption, color = colors.bad)
+                    }
+                }
             }
             if (ui.tomorrowBooks.isNotEmpty() || ui.tomorrowMissingBook != null) {
                 HorizontalDivider(
@@ -333,9 +386,17 @@ private fun Hero(ui: TodayUi.Ready) {
                 fontSize = 72.sp
             )
             Text(
-                "Group ${t.group.name} has no reading days left.",
+                "The remaining workload exceeds the group's available reading time. Review the schedule or use a catch-up plan.",
                 style = MaterialTheme.typography.bodyMedium
             )
+            val remainingDays = ui.groups.firstOrNull { it.group == t.group }?.daysLeft ?: 0
+            if (remainingDays > 0) {
+                Text(
+                    "Catch-up pace: ${formatFigure(t.pagesMissing.toDouble() / remainingDays, 0)} pages/day across $remainingDays remaining reading days.",
+                    style = AppText.caption.copy(fontWeight = FontWeight.Bold),
+                    color = colors.bad
+                )
+            }
         }
         DayTarget.Outside -> AppCard {
             Text("No reading target today", style = MaterialTheme.typography.titleLarge)

@@ -59,6 +59,7 @@ fun ImportScreen(container: AppContainer, onBack: () -> Unit) {
     val vm = appViewModel(container) { ImportViewModel(it) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val replaceConfirmationDays by vm.replaceConfirmationDays.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -100,6 +101,16 @@ fun ImportScreen(container: AppContainer, onBack: () -> Unit) {
             }
         }
     )
+
+    replaceConfirmationDays?.let { days ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = vm::cancelReplaceAll,
+            title = { Text("Replace your saved reading log?") },
+            text = { Text("You currently have $days logged days. Replace all of them with the imported log? This cannot be undone unless you restore a backup.") },
+            confirmButton = { TextButton(onClick = vm::confirmReplaceAll) { Text("Replace all") } },
+            dismissButton = { TextButton(onClick = vm::cancelReplaceAll) { Text("Keep my log") } }
+        )
+    }
 }
 
 private fun Msg.display(): String = if (line != null) "Line $line: $text" else text

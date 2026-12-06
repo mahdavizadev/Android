@@ -57,11 +57,16 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuickLogSheet(container: AppContainer, initialDate: LocalDate, onDismiss: () -> Unit) {
+fun QuickLogSheet(
+    container: AppContainer,
+    initialDate: LocalDate,
+    initialSubject: String? = null,
+    initialPages: Int? = null,
+    onDismiss: () -> Unit
+) {
     val vm = appViewModel(container) { QuickLogViewModel(it) }
-    remember(initialDate) {
-        vm.reset(initialDate)
-        true
+    LaunchedEffect(initialDate, initialSubject, initialPages) {
+        vm.reset(initialDate, initialSubject, initialPages)
     }
     val st by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(st.done) { if (st.done) onDismiss() }
