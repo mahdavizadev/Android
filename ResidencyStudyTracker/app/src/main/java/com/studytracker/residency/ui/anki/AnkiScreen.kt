@@ -149,7 +149,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
         if (granted) refresh() else state = ScreenState.Denied
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, selectedIds) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME &&
                 context.checkSelfPermission(ANKI_PERMISSION) == PackageManager.PERMISSION_GRANTED
@@ -246,12 +246,22 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
 
     if (showDeckDialog) {
         var draftIds by remember(availableDecks, selectedIds) { mutableStateOf(selectedIds) }
+        var draftSeparate by remember(availableDecks, selectedIds) { mutableStateOf(separateSubdecks) }
         AlertDialog(
             onDismissRequest = { if (selectedIds.isNotEmpty()) showDeckDialog = false },
             title = { Text("Choose Anki decks") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Select one or more decks. Selecting a parent includes its subdecks.")
+                    Text("Show progress:")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = draftSeparate, onClick = { draftSeparate = true })
+                        Text("Separate by subdeck")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = !draftSeparate, onClick = { draftSeparate = false })
+                        Text("Combined total")
+                    }
                     LazyColumn(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         items(availableDecks, key = { it.id }) { deck ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -270,7 +280,11 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     selectedIds = draftIds
-                    prefs.edit().putStringSet(KEY_SELECTED, draftIds.map { it.toString() }.toSet()).apply()
+                    separateSubdecks = draftSeparate
+                    prefs.edit()
+                        .putStringSet(KEY_SELECTED, draftIds.map { it.toString() }.toSet())
+                        .putBoolean(KEY_SEPARATE, draftSeparate)
+                        .apply()
                     showDeckDialog = false
                 }) { Text("Save selection") }
             },
