@@ -96,13 +96,15 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         log: List<DayLog>,
         targetDay: Int,
         target: DayTarget.Reading,
-        alreadyReadToday: Int = 0
+        alreadyReadToday: Int = 0,
+        includeTargetDay: Boolean = false
     ): Pair<List<BookReadingRange>, String?> {
         val roundRange = PaceEngine.roundDayRange(c) ?: return emptyList<BookReadingRange>() to null
         val order = c.settings.groupOrder
         val activeIndex = order.indexOf(target.group).let { if (it < 0) order.size else it }
         val orderedGroups = order.take(activeIndex + 1)
-        val roundLogs = log.filter { c.dayOf(it.date) in roundRange.first..targetDay }
+        val throughDay = if (includeTargetDay) targetDay else targetDay - 1
+        val roundLogs = log.filter { c.dayOf(it.date) in roundRange.first..throughDay }
         var remaining = (target.pages - alreadyReadToday).roundToInt().coerceAtLeast(0)
         val ranges = mutableListOf<BookReadingRange>()
 
@@ -141,7 +143,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             } else DayTarget.Outside
             val todayPages = if (inside) PaceEngine.pagesOnDay(log, c, n) else 0
             val todayPlan = (target as? DayTarget.Reading)?.let {
-                buildTomorrowBooks(c, log, n, it, todayPages)
+                buildTomorrowBooks(c, log, n, it, todayPages, includeTargetDay = true)
             } ?: (emptyList<BookReadingRange>() to null)
             val tomorrowPlan = (tomorrowTarget as? DayTarget.Reading)?.let {
                 buildTomorrowBooks(c, log, n + 1, it)
