@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.studytracker.residency.domain.ThemeMode
+import com.studytracker.residency.domain.ThemePalette
 import com.studytracker.residency.ui.AppNav
 import com.studytracker.residency.ui.theme.ResidencyTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -25,10 +26,12 @@ class MainActivity : ComponentActivity() {
         val container = (application as ResidencyApp).container
 
         setContent {
-            val themeFlow = remember(container) {
-                container.repo.config.map { it.settings.theme }.distinctUntilChanged()
+            val appearanceFlow = remember(container) {
+                container.repo.config.map { it.settings }.distinctUntilChanged()
             }
-            val themeMode by themeFlow.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val appearance by appearanceFlow.collectAsStateWithLifecycle(initialValue = null)
+            val themeMode = appearance?.theme ?: ThemeMode.SYSTEM
+            val themePalette = appearance?.themePalette ?: ThemePalette.ROUNDS
             val systemDark = isSystemInDarkTheme()
             val dark = when (themeMode) {
                 ThemeMode.SYSTEM -> systemDark
@@ -49,7 +52,7 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
 
-            ResidencyTheme(themeMode = themeMode) {
+            ResidencyTheme(themeMode = themeMode, palette = themePalette) {
                 AppNav(container = container)
             }
         }
