@@ -6,16 +6,19 @@ import com.studytracker.residency.domain.PaceMode
 import com.studytracker.residency.domain.PlanConfig
 import com.studytracker.residency.domain.Round
 import com.studytracker.residency.domain.Settings
+import com.studytracker.residency.domain.Subject
 import java.time.LocalDate
 
 /**
- * Generic empty plan used only by the explicit "reset plan" action and legacy tests.
- * No personal subjects, page totals, dates, mocks, exams or study logs are bundled.
+ * Generic, fictional sample configuration retained for parser/tests and explicit previews.
+ * It contains no personal dates, books, page totals, mocks, exams or study logs.
+ * Fresh installations do not seed this configuration; they go through onboarding.
  */
 object DefaultPlan {
     fun config(): PlanConfig {
-        val start = LocalDate.now()
-        val exam = start.plusDays(180)
+        val start = LocalDate.of(2026, 1, 1)
+        val exam = LocalDate.of(2026, 6, 1)
+        val reviewStart = exam.minusDays(7)
         return PlanConfig(
             settings = Settings(
                 anchor = start,
@@ -24,14 +27,22 @@ object DefaultPlan {
                 paceRoundId = 1,
                 paceMode = PaceMode.UNIFIED
             ),
-            groups = GroupId.entries.map { GroupCfg(it, 0, 100) },
+            groups = listOf(
+                GroupCfg(GroupId.A, 300, 100),
+                GroupCfg(GroupId.B, 500, 100),
+                GroupCfg(GroupId.C, 200, 100)
+            ),
             rounds = listOf(
-                Round(1, "Round 1", start, exam.minusDays(8)),
-                Round(2, "Rapid review", exam.minusDays(7), exam.minusDays(1))
+                Round(1, "Round 1", start, reviewStart.minusDays(1)),
+                Round(2, "Rapid review", reviewStart, exam.minusDays(1))
             ),
             mockDates = emptyList(),
             segments = emptyList(),
-            subjects = emptyList(),
+            subjects = listOf(
+                Subject("Core Medicine", GroupId.A, 300),
+                Subject("Surgery", GroupId.B, 500),
+                Subject("Pathology", GroupId.C, null)
+            ),
             exams = emptyList(),
             aliases = emptyMap()
         )
