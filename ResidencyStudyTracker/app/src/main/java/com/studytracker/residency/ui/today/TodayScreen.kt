@@ -385,7 +385,7 @@ private fun Hero(ui: TodayUi.Ready, onLogBook: (BookReadingRange) -> Unit) {
                 fontSize = 72.sp
             )
             Text(
-                "Group ${t.group.name} has no reading days left.",
+                "The remaining workload exceeds the group's available reading time. Review the schedule or use a catch-up plan.",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
