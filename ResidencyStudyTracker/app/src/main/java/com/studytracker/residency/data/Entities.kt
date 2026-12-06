@@ -17,6 +17,7 @@ import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.Settings
 import com.studytracker.residency.domain.Subject
 import com.studytracker.residency.domain.ThemeMode
+import com.studytracker.residency.domain.ThemePalette
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.LocalTime
@@ -40,7 +41,8 @@ data class SettingsEntity(
     val reminder: String?,
     val theme: String,
     val ankiDoneSubjects: String = "",
-    val paceMode: String = "GROUPS"
+    val paceMode: String = "GROUPS",
+    val themePalette: String = "ROUNDS"
 )
 
 @Serializable
@@ -175,7 +177,8 @@ internal fun Settings.toEntity(): SettingsEntity = SettingsEntity(
     paceRoundId = paceRoundId,
     reminder = reminder?.withSecond(0)?.withNano(0)?.toString(),
     theme = theme.name,
-    paceMode = paceMode.name
+    paceMode = paceMode.name,
+    themePalette = themePalette.name
 )
 
 /**
@@ -240,8 +243,9 @@ internal fun SettingsEntity.toModel(): Settings = Settings(
     placeholderSegments = placeholderSegments,
     paceRoundId = paceRoundId,
     reminder = reminder?.let { LocalTime.parse(it) },
-    theme = ThemeMode.valueOf(theme),
-    paceMode = runCatching { PaceMode.valueOf(paceMode) }.getOrDefault(PaceMode.GROUPS)
+    theme = runCatching { ThemeMode.valueOf(theme) }.getOrDefault(ThemeMode.SYSTEM),
+    paceMode = runCatching { PaceMode.valueOf(paceMode) }.getOrDefault(PaceMode.GROUPS),
+    themePalette = runCatching { ThemePalette.valueOf(themePalette) }.getOrDefault(ThemePalette.ROUNDS)
 )
 
 internal fun ConfigRows.toConfig(): PlanConfig = PlanConfig(
