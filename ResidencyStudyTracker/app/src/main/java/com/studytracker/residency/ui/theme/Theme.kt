@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.studytracker.residency.domain.ThemeMode
+import com.studytracker.residency.domain.ThemePalette
 
 val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -24,48 +25,25 @@ val AppShapes = Shapes(
 
 private fun AppColors.toColorScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
-    val onBrand = if (isDark) Color(0xFF062F2B) else Color.White
+    val onBrand = if (isDark) Color(0xFF29211D) else Color.White
     return base.copy(
-        primary = brand,
-        onPrimary = onBrand,
-        primaryContainer = highlight,
-        onPrimaryContainer = text,
-        secondary = muted,
-        onSecondary = background,
-        secondaryContainer = outline,
-        onSecondaryContainer = text,
-        tertiary = groupA,
-        onTertiary = background,
-        background = background,
-        onBackground = text,
-        surface = surface,
-        onSurface = text,
-        surfaceVariant = surfaceAlt,
-        onSurfaceVariant = muted,
-        surfaceTint = Color.Transparent,
-        outline = muted.copy(alpha = 0.6f),
-        outlineVariant = outline,
-        error = bad,
-        onError = if (isDark) background else Color.White,
-        errorContainer = if (isDark) Color(0xFF3B1F1F) else Color(0xFFFBE4E4),
-        onErrorContainer = text,
-        surfaceBright = surface,
-        surfaceDim = background,
-        surfaceContainerLowest = surface,
-        surfaceContainerLow = surface,
-        surfaceContainer = surface,
-        surfaceContainerHigh = surface,
+        primary = brand, onPrimary = onBrand, primaryContainer = highlight, onPrimaryContainer = text,
+        secondary = muted, onSecondary = background, secondaryContainer = outline, onSecondaryContainer = text,
+        tertiary = groupA, onTertiary = background, background = background, onBackground = text,
+        surface = surface, onSurface = text, surfaceVariant = surfaceAlt, onSurfaceVariant = muted,
+        surfaceTint = Color.Transparent, outline = muted.copy(alpha = 0.6f), outlineVariant = outline,
+        error = bad, onError = if (isDark) background else Color.White,
+        errorContainer = if (isDark) Color(0xFF3B1F1F) else Color(0xFFFBE4E4), onErrorContainer = text,
+        surfaceBright = surface, surfaceDim = background, surfaceContainerLowest = surface,
+        surfaceContainerLow = surface, surfaceContainer = surface, surfaceContainerHigh = surface,
         surfaceContainerHighest = surfaceAlt
     )
 }
 
-/**
- * The app theme. Follows the system unless [themeMode] forces light or dark.
- * Dynamic colour is off on purpose.
- */
 @Composable
 fun ResidencyTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    palette: ThemePalette = ThemePalette.ROUNDS,
     content: @Composable () -> Unit
 ) {
     val dark = when (themeMode) {
@@ -73,14 +51,9 @@ fun ResidencyTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colors = if (dark) DarkAppColors else LightAppColors
-    val scheme = remember(dark) { colors.toColorScheme() }
+    val colors = appColors(palette, dark)
+    val scheme = remember(dark, palette) { colors.toColorScheme() }
     CompositionLocalProvider(LocalAppColors provides colors) {
-        MaterialTheme(
-            colorScheme = scheme,
-            typography = AppTypography,
-            shapes = AppShapes,
-            content = content
-        )
+        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
     }
 }
