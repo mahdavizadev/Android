@@ -85,8 +85,7 @@ fun OnboardingScreen(container: AppContainer, onComplete: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
-            .verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("ROUNDS", style = MaterialTheme.typography.labelLarge, color = colors.brand, fontWeight = FontWeight.Bold)
