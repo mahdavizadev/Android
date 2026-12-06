@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
             }
             val appearance by appearanceFlow.collectAsStateWithLifecycle(initialValue = null)
             val themeMode = appearance?.theme ?: ThemeMode.SYSTEM
-            val themePalette = appearance?.themePalette ?: ThemePalette.ROUNDS
+            val themePalette = appearance?.themePalette ?: ThemePalette.CLAUDE
             val systemDark = isSystemInDarkTheme()
             val dark = when (themeMode) {
                 ThemeMode.SYSTEM -> systemDark
