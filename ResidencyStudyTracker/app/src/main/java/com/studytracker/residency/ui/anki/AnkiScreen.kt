@@ -123,6 +123,27 @@ private fun selectedDecks(data: AnkiData, selectedIds: Set<Long>): List<DeckProg
 }
 
 /** Store one daily count per selected deck; retain 30 snapshots per deck. */
+private fun loadSavedSnapshot(prefs: android.content.SharedPreferences): AnkiData? {
+    val root = runCatching { JSONObject(prefs.getString(KEY_DAILY_HISTORY, "{}").orEmpty()) }
+        .getOrNull() ?: return null
+    val decks = mutableListOf<DeckProgress>()
+    val keys = root.keys()
+    while (keys.hasNext()) {
+        val key = keys.next()
+        val id = key.toLongOrNull() ?: continue
+        val entries = root.optJSONArray(key) ?: continue
+        val latest = (0 until entries.length()).mapNotNull { entries.optJSONObject(it) }
+            .maxByOrNull { it.optString("date") } ?: continue
+        val name = latest.optString("name").takeIf { it.isNotBlank() } ?: continue
+        decks += DeckProgress(
+            id, name, latest.optInt("new"), latest.optInt("studied"),
+            latest.optInt("suspended"), latest.optInt("total")
+        )
+    }
+    return decks.takeIf { it.isNotEmpty() }?.let { AnkiData(it.sortedBy { d -> d.name.lowercase() }) }
+}
+
+/** Store one daily count per selected deck; retain 30 snapshots per deck. */
 private fun saveDailySnapshot(
     prefs: android.content.SharedPreferences,
     data: AnkiData,
@@ -144,7 +165,7 @@ private fun saveDailySnapshot(
         val next = JSONArray()
         (0 until old.length()).mapNotNull { old.optJSONObject(it) }
             .filter { it.optString("date") != today }.takeLast(29).forEach { next.put(it) }
-        next.put(JSONObject().put("date", today).put("new", deck.newCards)
+        next.put(JSONObject().put("date", today).put("name", deck.name).put("new", deck.newCards)
             .put("studied", deck.studied).put("suspended", deck.suspended).put("total", deck.totalCards))
         root.put(key, next)
     }
@@ -165,11 +186,8 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var state by remember {
-        mutableStateOf<ScreenState>(
-            if (context.checkSelfPermission(ANKI_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-                AnkiDataCache.data?.let { ScreenState.Ready(it) } ?: ScreenState.NotConnected
-            } else ScreenState.NotConnected
-        )
+        val cached = AnkiDataCache.data ?: loadSavedSnapshot(prefs)?.also { AnkiDataCache.data = it }
+        mutableStateOf(cached?.let { ScreenState.Ready(it) } ?: ScreenState.NotConnected)
     }
     var loading by remember { mutableStateOf(false) }
     var showDeckDialog by remember { mutableStateOf(false) }
