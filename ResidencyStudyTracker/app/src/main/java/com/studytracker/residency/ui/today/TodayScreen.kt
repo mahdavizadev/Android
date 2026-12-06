@@ -169,23 +169,6 @@ private fun Recommendations(ui: TodayUi.Ready) {
                 }
             }
         )
-        if (ui.tomorrowBooks.isNotEmpty()) {
-            HorizontalDivider(color = colors.outline)
-            SectionHeader("Tomorrow's book order")
-            ui.tomorrowBooks.forEach { book ->
-                Text(
-                    "Group ${book.group.name} · ${book.subject}: pages ${book.fromPage}–${book.toPage}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-        if (ui.tomorrowMissingBook != null) {
-            Text(
-                "Page count needed: enter the total pages for ${ui.tomorrowMissingBook} in Settings → Subjects. The remaining plan cannot be calculated until this is set.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.bad
-            )
-        }
     }
 }
 
@@ -257,6 +240,42 @@ private fun Hero(ui: TodayUi.Ready) {
             }
             if (ui.todayPages > 0) {
                 Text("Logged today: ${ui.todayPages} pages", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (ui.tomorrowBooks.isNotEmpty() || ui.tomorrowMissingBook != null) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 2.dp),
+                    color = colors.outline.copy(alpha = 0.75f)
+                )
+                SectionHeader("Tomorrow's book order")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ui.tomorrowBooks.forEach { book ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            GroupBadge(book.group)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    book.subject,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                Text(
+                                    "Pages ${book.fromPage}–${book.toPage}",
+                                    style = AppText.caption,
+                                    color = colors.muted
+                                )
+                            }
+                        }
+                    }
+                    if (ui.tomorrowMissingBook != null) {
+                        Text(
+                            "Page count needed for ${ui.tomorrowMissingBook}. Add it in Settings → Subjects to complete the plan.",
+                            style = AppText.caption,
+                            color = colors.bad
+                        )
+                    }
+                }
             }
         }
         is DayTarget.MockDay -> AppCard {
