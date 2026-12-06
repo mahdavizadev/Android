@@ -59,6 +59,7 @@ fun OnboardingScreen(container: AppContainer, onComplete: () -> Unit) {
     var showExamPicker by remember { mutableStateOf(false) }
     var roundCount by rememberSaveable { mutableIntStateOf(4) }
     var rapidDays by rememberSaveable { mutableStateOf("7") }
+    var customRoundDaysText by rememberSaveable { mutableStateOf("") }
     var hours by rememberSaveable { mutableStateOf("6") }
     var paceMode by rememberSaveable { mutableStateOf(PaceMode.UNIFIED) }
     var grouped by rememberSaveable { mutableStateOf(false) }
@@ -173,6 +174,15 @@ fun OnboardingScreen(container: AppContainer, onComplete: () -> Unit) {
                         "The schedule uses the last $roundCount weights in the ratio. You can edit individual round dates later.",
                         style = AppText.caption, color = colors.muted
                     )
+                    OutlinedTextField(
+                        value = customRoundDaysText,
+                        onValueChange = { customRoundDaysText = it.filter { ch -> ch.isDigit() || ch == ',' || ch.isWhitespace() } },
+                        label = { Text("Custom round durations (optional)") },
+                        supportingText = { Text("Comma-separated days, one value per reading round. Leave blank to use the ratio; custom values must add up to all reading days.") },
+                        placeholder = { Text("e.g. 35, 25, 18, 12") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 AppCard {
@@ -226,7 +236,16 @@ fun OnboardingScreen(container: AppContainer, onComplete: () -> Unit) {
                             require(nHours in 0.5..24.0) { "Study hours must be between 0.5 and 24." }
                             val subjects = PlanSetup.parseSubjects(subjectsText, paceMode == PaceMode.GROUPS)
                             val mocks = PlanSetup.parseMockDates(mocksText)
-                            PlanSetup.createConfig(startDate, examDate, roundCount, nRapid, subjects, mocks, paceMode, nHours)
+                            val customDays = if (customRoundDaysText.isBlank()) null else {
+                                customRoundDaysText.split(',').map { token ->
+                                    token.trim().toIntOrNull()
+                                        ?: throw IllegalArgumentException("Custom durations must be comma-separated whole numbers.")
+                                }
+                            }
+                            PlanSetup.createConfig(
+                                startDate, examDate, roundCount, nRapid, subjects, mocks,
+                                paceMode, nHours, customRoundDays = customDays
+                            )
                         }
                         result.onSuccess { config ->
                             saving = true
