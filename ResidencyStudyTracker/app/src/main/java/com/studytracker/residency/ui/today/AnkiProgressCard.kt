@@ -1,6 +1,5 @@
 package com.studytracker.residency.ui.today
 
-import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -22,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -127,7 +127,7 @@ internal fun AnkiProgressCard() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    AppCard(verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.dp(8))) {
+    AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader("Anki progress")
         when (val state = panelState) {
             is AnkiPanelState.Ready -> {
