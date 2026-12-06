@@ -15,7 +15,8 @@ object PlanSetup {
         start: LocalDate,
         exam: LocalDate,
         readingRoundCount: Int,
-        rapidReviewDays: Int
+        rapidReviewDays: Int,
+        customRoundDays: List<Int>? = null
     ): List<Round> {
         require(readingRoundCount in 1..6) { "Choose between 1 and 6 reading rounds." }
         require(rapidReviewDays in 0..60) { "Rapid review must be between 0 and 60 days." }
@@ -29,18 +30,30 @@ object PlanSetup {
 
         // Fewer rounds discard weights from the beginning, as requested.
         val weights = roundWeights.takeLast(readingRoundCount)
-        val weightSum = weights.sum()
-        val exact = weights.map { readingDays * it / weightSum }
-        val lengths = exact.map { floor(it).toInt() }.toMutableList()
-        var remaining = readingDays - lengths.sum()
-        val order = exact.indices.sortedWith(
-            compareByDescending<Int> { exact[it] - floor(exact[it]) }.thenBy { it }
-        )
-        var cursor = 0
-        while (remaining > 0) {
-            lengths[order[cursor % order.size]]++
-            cursor++
-            remaining--
+        val lengths = if (customRoundDays != null) {
+            require(customRoundDays.size == readingRoundCount) {
+                "Enter one custom duration for each of the $readingRoundCount reading rounds."
+            }
+            require(customRoundDays.all { it > 0 }) { "Every round must have at least one day." }
+            require(customRoundDays.sum() == readingDays) {
+                "Custom round durations must add up to $readingDays reading days."
+            }
+            customRoundDays
+        } else {
+            val weightSum = weights.sum()
+            val exact = weights.map { readingDays * it / weightSum }
+            val result = exact.map { floor(it).toInt() }.toMutableList()
+            var remaining = readingDays - result.sum()
+            val order = exact.indices.sortedWith(
+                compareByDescending<Int> { exact[it] - floor(exact[it]) }.thenBy { it }
+            )
+            var cursor = 0
+            while (remaining > 0) {
+                result[order[cursor % order.size]]++
+                cursor++
+                remaining--
+            }
+            result
         }
 
         val rounds = mutableListOf<Round>()
@@ -178,9 +191,10 @@ object PlanSetup {
         subjects: List<Subject>,
         mockDates: List<LocalDate>,
         paceMode: PaceMode,
-        hoursPerDay: Double
+        hoursPerDay: Double,
+        customRoundDays: List<Int>? = null
     ): PlanConfig {
-        val rounds = buildRounds(start, exam, readingRoundCount, rapidReviewDays)
+        val rounds = buildRounds(start, exam, readingRoundCount, rapidReviewDays, customRoundDays)
         val totals = GroupId.entries.associateWith { group ->
             subjects.filter { it.group == group }.sumOf { it.pages ?: 0 }
         }
