@@ -112,7 +112,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
     var showDeckDialog by remember { mutableStateOf(false) }
     var availableDecks by remember { mutableStateOf<List<DeckProgress>>(emptyList()) }
     var selectedIds by remember {
-        mutableStateOf(prefs.getStringSet(KEY_SELECTED, emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet())
+        mutableStateOf(prefs.getStringSet(KEY_SELECTED, mutableSetOf<String>())?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet())
     }
     var separateSubdecks by remember { mutableStateOf(prefs.getBoolean(KEY_SEPARATE, true)) }
 
