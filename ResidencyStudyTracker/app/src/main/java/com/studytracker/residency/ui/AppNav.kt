@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,6 +31,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -103,6 +106,15 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
     val route = backStackEntry?.destination?.route
     val showBottomBar = route == null || route in Routes.tabs
     val colors = LocalAppColors.current
+    val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+
+    val navigateToTab: (String) -> Unit = { target ->
+        navController.navigate(target) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     val openSettings: () -> Unit = {
         navController.navigate(Routes.SETTINGS) { launchSingleTop = true }
@@ -128,7 +140,27 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
-                .imePadding(),
+                .imePadding()
+                .pointerInput(route) {
+                    if (route in Routes.tabs) {
+                        var dragDistance = 0f
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                dragDistance += amount
+                            },
+                            onDragEnd = {
+                                val currentIndex = Routes.tabs.indexOf(route)
+                                if (kotlin.math.abs(dragDistance) >= swipeThreshold && currentIndex >= 0) {
+                                    val targetIndex = if (dragDistance < 0) currentIndex + 1 else currentIndex - 1
+                                    Routes.tabs.getOrNull(targetIndex)?.let(navigateToTab)
+                                }
+                                dragDistance = 0f
+                            },
+                            onDragCancel = { dragDistance = 0f }
+                        )
+                    }
+                },
             enterTransition = { fadeIn(appTween()) },
             exitTransition = { fadeOut(appTween()) },
             popEnterTransition = { fadeIn(appTween()) },
