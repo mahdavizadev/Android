@@ -65,6 +65,7 @@ internal fun PlanSection(c: PlanConfig, vm: SettingsViewModel, onOpenImport: () 
 
 @Composable
 internal fun AppearanceSection(c: PlanConfig, vm: SettingsViewModel) {
+    val colors = LocalAppColors.current
     SettingsCard("Appearance") {
         Text("Color palette", style = MaterialTheme.typography.titleSmall)
         ThemePalette.entries.forEach { palette ->
