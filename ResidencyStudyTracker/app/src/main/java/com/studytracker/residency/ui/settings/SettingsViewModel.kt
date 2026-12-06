@@ -145,7 +145,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
         val reviewDays = review?.let {
             java.time.temporal.ChronoUnit.DAYS.between(it.start, it.end).toInt() + 1
-        } ?: 7
+        } ?: 0
         val updated = PlanSetup.recalculateFutureRounds(
             existing = c.rounds,
             today = container.today(),
