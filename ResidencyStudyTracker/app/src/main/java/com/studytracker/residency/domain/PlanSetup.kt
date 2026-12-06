@@ -18,7 +18,7 @@ object PlanSetup {
         rapidReviewDays: Int
     ): List<Round> {
         require(readingRoundCount in 1..6) { "Choose between 1 and 6 reading rounds." }
-        require(rapidReviewDays in 1..60) { "Rapid review must be between 1 and 60 days." }
+        require(rapidReviewDays in 0..60) { "Rapid review must be between 0 and 60 days." }
         require(exam.isAfter(start)) { "The exam date must be after the study start date." }
 
         val totalDays = ChronoUnit.DAYS.between(start, exam).toInt()
