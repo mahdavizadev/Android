@@ -505,6 +505,22 @@ class PaceEngineTest {
     }
 
     @Test
+    fun studied_cumulative_is_scoped_to_the_selected_round() {
+        val base = cfg()
+        val roundTwo = base.rounds.first { it.id == 2 }
+        val c = base.copy(settings = base.settings.copy(paceRoundId = 2))
+        val previous = DayLog(roundTwo.start.minusDays(1), listOf(Entry("Pulmonology", 900)), null, null, null, "")
+        val current = DayLog(roundTwo.start, listOf(Entry("Pulmonology", 120)), null, null, null, "")
+        val studied = PaceEngine.studiedCumulative(c, listOf(previous, current))
+        val firstDay = c.dayOf(roundTwo.start)
+        assertEquals(0.0, studied[firstDay - 2], 0.0)
+        assertEquals(120.0, studied[firstDay - 1], 0.0)
+        assertEquals(120.0, studied.last(), 0.0)
+        assertEquals(120.0 - PaceEngine.baselineCumulative(c)[firstDay - 1],
+            PaceEngine.aheadBehind(c, listOf(previous, current), firstDay), 1e-6)
+    }
+
+    @Test
     fun ahead_behind_edge_cases() {
         val c = cfg()
         assertEquals(0.0, PaceEngine.aheadBehind(c, emptyList(), 0), 0.0)
