@@ -339,7 +339,7 @@ private fun StartupRecoveryScreen(
                     }
                     onRecovered()
                 } catch (e: Exception) {
-                    status = "Restore failed: \${e.message ?: "invalid backup"}"
+                    status = "Restore failed: ${e.message ?: "invalid backup"}"
                 }
             }
         }
