@@ -386,7 +386,8 @@ object PaceEngine {
         val perDay = DoubleArray(n)
         for (dl in log) {
             val day = c.dayOf(dl.date)
-            if (day in 1..n) {
+            // Keep absolute chart indexes, but scope the studied line to this pace round.
+            if (day in range) {
                 for (e in dl.entries) perDay[day - 1] += max(0, e.pages).toDouble()
             }
         }
