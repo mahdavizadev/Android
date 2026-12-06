@@ -50,10 +50,79 @@ object PlanSetup {
             rounds += Round(index + 1, "Round ${index + 1}", next, end)
             next = end.plusDays(1)
         }
-        val reviewStart = exam.minusDays(rapidReviewDays.toLong())
-        rounds += Round(readingRoundCount + 1, "Rapid review", reviewStart, exam.minusDays(1))
+        if (rapidReviewDays > 0) {
+            val reviewStart = exam.minusDays(rapidReviewDays.toLong())
+            rounds += Round(readingRoundCount + 1, "Rapid review", reviewStart, exam.minusDays(1))
+        }
         return rounds
     }
+
+    /**
+     * Recalculates only the uncompleted part of the schedule. Completed rounds keep their
+     * original dates; an in-progress round keeps its original start date so earlier logs
+     * remain inside it. The caller retains the log table unchanged.
+     */
+    fun recalculateFutureRounds(
+        existing: List<Round>,
+        today: LocalDate,
+        exam: LocalDate,
+        rapidReviewDays: Int
+    ): List<Round> {
+        require(rapidReviewDays in 0..60) { "Rapid review must be between 0 and 60 days." }
+        require(exam.isAfter(today)) { "The exam date must be in the future to recalculate." }
+        val ordered = existing.sortedBy { it.id }
+        val review = ordered.lastOrNull { isReview(it) }
+        val reading = ordered.filterNot { isReview(it) }
+        require(reading.isNotEmpty()) { "Add at least one reading round first." }
+
+        val completed = reading.filter { it.end.isBefore(today) }
+        val current = reading.firstOrNull { !it.start.isAfter(today) && !it.end.isBefore(today) }
+        val completedIds = completed.map { it.id }.toSet()
+        val remaining = reading.filterNot { it.id in completedIds }
+        val reviewStart = exam.minusDays(rapidReviewDays.toLong())
+        val available = ChronoUnit.DAYS.between(today, reviewStart).toInt()
+        if (remaining.isNotEmpty()) {
+            require(available >= remaining.size) {
+                "There are not enough future days for the remaining rounds and rapid review."
+            }
+        }
+
+        val weights = roundWeights.takeLast(reading.size).drop(completed.size)
+        val lengths = if (remaining.isEmpty()) emptyList() else {
+            val exact = weights.map { available * it / weights.sum() }
+            val result = exact.map { floor(it).toInt() }.toMutableList()
+            var extra = available - result.sum()
+            val order = exact.indices.sortedWith(
+                compareByDescending<Int> { exact[it] - floor(exact[it]) }.thenBy { it }
+            )
+            var cursor = 0
+            while (extra > 0) {
+                result[order[cursor % order.size]]++
+                cursor++
+                extra--
+            }
+            result
+        }
+
+        val rebuilt = mutableListOf<Round>()
+        rebuilt += completed
+        var next = today
+        remaining.forEachIndexed { index, old ->
+            val start = if (index == 0 && current?.id == old.id) old.start else next
+            val end = next.plusDays(lengths[index].toLong() - 1L)
+            rebuilt += old.copy(start = start, end = end)
+            next = end.plusDays(1)
+        }
+        if (rapidReviewDays > 0) {
+            val reviewId = review?.id ?: ((ordered.maxOfOrNull { it.id } ?: 0) + 1)
+            rebuilt += Round(reviewId, review?.name ?: "Rapid review", reviewStart, exam.minusDays(1))
+        }
+        return rebuilt.sortedBy { it.id }
+    }
+
+    private fun isReview(round: Round): Boolean =
+        round.name.contains("review", ignoreCase = true) ||
+            round.name.contains("quick", ignoreCase = true)
 
     /**
      * Subject line format: Subject name | total pages | optional group (A/B/C).
