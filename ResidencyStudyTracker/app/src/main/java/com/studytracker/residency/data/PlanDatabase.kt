@@ -142,7 +142,7 @@ interface PlanDao {
         LogEntryEntity::class,
         RevisionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class PlanDatabase : RoomDatabase() {
@@ -183,9 +183,15 @@ abstract class PlanDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE plan_settings ADD COLUMN themePalette TEXT NOT NULL DEFAULT 'ROUNDS'")
+            }
+        }
+
         fun create(context: Context): PlanDatabase =
             Room.databaseBuilder(context.applicationContext, PlanDatabase::class.java, "residency_plan.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }
