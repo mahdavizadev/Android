@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -47,11 +48,17 @@ import com.studytracker.residency.ui.theme.LocalAppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 private const val ANKI_PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
 private const val PREFS = "anki_progress_preferences"
 private const val KEY_SELECTED = "selected_deck_ids"
 private const val KEY_SEPARATE = "separate_subdecks"
+private const val KEY_DAILY_HISTORY = "daily_deck_history"
+private const val KEY_LAST_REFRESH = "last_refresh_at"
 private val CARDS_URI = Uri.parse("content://com.ichi2.anki.flashcards/cards")
 private val DECKS_URI = Uri.parse("content://com.ichi2.anki.flashcards/decks")
 
@@ -115,6 +122,42 @@ private fun selectedDecks(data: AnkiData, selectedIds: Set<Long>): List<DeckProg
     }
 }
 
+/** Store one daily count per selected deck; retain 30 snapshots per deck. */
+private fun saveDailySnapshot(
+    prefs: android.content.SharedPreferences,
+    data: AnkiData,
+    selectedIds: Set<Long>
+): String {
+    val root = runCatching { JSONObject(prefs.getString(KEY_DAILY_HISTORY, "{}").orEmpty()) }
+        .getOrElse { JSONObject() }
+    val today = java.time.LocalDate.now().toString()
+    var delta = 0
+    var compared = false
+    selectedDecks(data, selectedIds).forEach { deck ->
+        val key = deck.id.toString()
+        val old = root.optJSONArray(key) ?: JSONArray()
+        val previous = (0 until old.length()).mapNotNull { old.optJSONObject(it) }.lastOrNull()
+        if (previous != null && previous.optString("date") != today) {
+            delta += deck.newCards - previous.optInt("new")
+            compared = true
+        }
+        val next = JSONArray()
+        (0 until old.length()).mapNotNull { old.optJSONObject(it) }
+            .filter { it.optString("date") != today }.takeLast(29).forEach { next.put(it) }
+        next.put(JSONObject().put("date", today).put("new", deck.newCards)
+            .put("studied", deck.studied).put("suspended", deck.suspended).put("total", deck.totalCards))
+        root.put(key, next)
+    }
+    val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd MMM · HH:mm"))
+    prefs.edit().putString(KEY_DAILY_HISTORY, root.toString()).putString(KEY_LAST_REFRESH, stamp).apply()
+    val change = if (!compared) " · daily history started" else when {
+        delta < 0 -> " · ${-delta} fewer new cards than the previous snapshot"
+        delta > 0 -> " · $delta more new cards than the previous snapshot"
+        else -> " · no change in new cards since the previous snapshot"
+    }
+    return "Snapshot saved $stamp$change"
+}
+
 @Composable
 fun AnkiScreen(onOpenSettings: () -> Unit) {
     val context = LocalContext.current
@@ -135,6 +178,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
         mutableStateOf(prefs.getStringSet(KEY_SELECTED, mutableSetOf<String>())?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet())
     }
     var separateSubdecks by remember { mutableStateOf(prefs.getBoolean(KEY_SEPARATE, true)) }
+    var snapshotNote by remember { mutableStateOf(prefs.getString(KEY_LAST_REFRESH, null)?.let { "Last snapshot $it" }) }
 
     val refresh: () -> Unit = {
         if (context.checkSelfPermission(ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -152,6 +196,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                         prefs.edit().putStringSet(KEY_SELECTED, validIds.map { it.toString() }.toSet()).apply()
                     }
                     if (prefs.getStringSet(KEY_SELECTED, null) == null) showDeckDialog = true
+                    snapshotNote = saveDailySnapshot(prefs, data, validIds)
                     ScreenState.Ready(data)
                 } catch (e: SecurityException) {
                     ScreenState.Denied
@@ -168,12 +213,6 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) refresh() else state = ScreenState.Denied
-    }
-
-    LaunchedEffect(Unit) {
-        if (context.checkSelfPermission(ANKI_PERMISSION) == PackageManager.PERMISSION_GRANTED &&
-            AnkiDataCache.data == null
-        ) refresh()
     }
 
     DisposableEffect(lifecycleOwner, selectedIds) {
@@ -204,7 +243,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                             },
                             enabled = !loading
                         ) {
-                            if (loading) CircularProgressIndicator()
+                            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             else Text(if (state is ScreenState.Ready) "Refresh" else "Connect AnkiDroid")
                         }
                         if (state is ScreenState.Ready) {
@@ -233,6 +272,9 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                     "${"%.1f".format(java.util.Locale.ROOT, keptPercent)}%",
                                     Modifier.fillMaxWidth()
                                 )
+                                snapshotNote?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+                                }
                                 if (separateSubdecks) {
                                     chosen.forEach { deck ->
                                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
