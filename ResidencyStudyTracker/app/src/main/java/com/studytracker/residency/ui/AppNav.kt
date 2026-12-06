@@ -90,6 +90,11 @@ private val TabItems = listOf(
  */
 @Composable
 fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
+    val plan by remember(container) { container.repo.config }.collectAsStateWithLifecycle(initialValue = null)
+    if (plan == null) {
+        OnboardingScreen(container = container, onComplete = {})
+        return
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
