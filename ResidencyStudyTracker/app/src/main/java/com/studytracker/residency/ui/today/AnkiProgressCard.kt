@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
@@ -20,8 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,8 +35,11 @@ import kotlinx.coroutines.withContext
 
 private const val ANKI_PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
 private val ANKI_CARDS_URI: Uri = Uri.parse("content://com.ichi2.anki.flashcards/cards")
+private val ANKI_DECKS_URI: Uri = Uri.parse("content://com.ichi2.anki.flashcards/decks")
 
-private data class AnkiCounts(
+private data class AnkiDeckCounts(
+    val deckId: Long,
+    val deckName: String,
     val newCards: Int,
     val studiedAndKept: Int
 )
@@ -43,39 +47,67 @@ private data class AnkiCounts(
 private sealed interface AnkiPanelState {
     data object NotConnected : AnkiPanelState
     data object PermissionDenied : AnkiPanelState
-    data class Ready(val counts: AnkiCounts) : AnkiPanelState
+    data class Ready(val decks: List<AnkiDeckCounts>) : AnkiPanelState
     data class Failed(val message: String) : AnkiPanelState
 }
 
-private fun readAnkiCounts(context: Context): AnkiCounts {
-    val projection = arrayOf("_id", "reps", "queue")
-    val cursor = context.contentResolver.query(
+private fun readAnkiDeckCounts(context: Context): List<AnkiDeckCounts> {
+    // Resolve deck IDs to their full names (including parent::subdeck path).
+    val deckNames = mutableMapOf<Long, String>()
+    val decksCursor = context.contentResolver.query(
+        ANKI_DECKS_URI,
+        arrayOf("deck_id", "deck_name"),
+        null,
+        null,
+        null
+    ) ?: throw IllegalStateException("AnkiDroid did not return deck data.")
+
+    decksCursor.use { cursor ->
+        val idColumn = cursor.getColumnIndexOrThrow("deck_id")
+        val nameColumn = cursor.getColumnIndexOrThrow("deck_name")
+        while (cursor.moveToNext()) {
+            deckNames[cursor.getLong(idColumn)] = cursor.getString(nameColumn)
+        }
+    }
+
+    val mutableCounts = mutableMapOf<Long, Pair<Int, Int>>()
+    val cardsCursor = context.contentResolver.query(
         ANKI_CARDS_URI,
-        projection,
+        arrayOf("_id", "deck_id", "reps", "queue"),
         null,
         null,
         null
     ) ?: throw IllegalStateException("AnkiDroid did not return card data.")
 
-    cursor.use {
-        val repsColumn = it.getColumnIndexOrThrow("reps")
-        val queueColumn = it.getColumnIndexOrThrow("queue")
-        var newCards = 0
-        var studiedAndKept = 0
+    cardsCursor.use { cursor ->
+        val deckIdColumn = cursor.getColumnIndexOrThrow("deck_id")
+        val repsColumn = cursor.getColumnIndexOrThrow("reps")
+        val queueColumn = cursor.getColumnIndexOrThrow("queue")
 
-        while (it.moveToNext()) {
-            val queue = it.getInt(queueColumn)
-            if (queue == -1) continue // Suspended cards are excluded from both figures.
+        while (cursor.moveToNext()) {
+            val queue = cursor.getInt(queueColumn)
+            if (queue == -1) continue // Suspended cards are excluded.
 
-            val reps = it.getLong(repsColumn)
-            if (reps <= 0L) {
-                newCards++
+            val deckId = cursor.getLong(deckIdColumn)
+            val reps = cursor.getLong(repsColumn)
+            val previous = mutableCounts[deckId] ?: (0 to 0)
+            mutableCounts[deckId] = if (reps == 0L) {
+                (previous.first + 1) to previous.second
             } else {
-                studiedAndKept++
+                previous.first to (previous.second + 1)
             }
         }
-        return AnkiCounts(newCards, studiedAndKept)
     }
+
+    return mutableCounts.mapNotNull { (deckId, counts) ->
+        val name = deckNames[deckId] ?: return@mapNotNull null
+        AnkiDeckCounts(
+            deckId = deckId,
+            deckName = name,
+            newCards = counts.first,
+            studiedAndKept = counts.second
+        )
+    }.sortedBy { it.deckName.lowercase() }
 }
 
 @Composable
@@ -93,8 +125,8 @@ internal fun AnkiProgressCard() {
             loading = true
             scope.launch {
                 panelState = try {
-                    val counts = withContext(Dispatchers.IO) { readAnkiCounts(context) }
-                    AnkiPanelState.Ready(counts)
+                    val decks = withContext(Dispatchers.IO) { readAnkiDeckCounts(context) }
+                    AnkiPanelState.Ready(decks)
                 } catch (e: SecurityException) {
                     AnkiPanelState.PermissionDenied
                 } catch (e: Exception) {
@@ -127,23 +159,32 @@ internal fun AnkiProgressCard() {
     }
 
     AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader("Anki progress")
+        SectionHeader("Anki progress by subdeck")
         when (val state = panelState) {
             is AnkiPanelState.Ready -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.dp(8))
-                ) {
-                    StatChip("New cards", state.counts.newCards.toString(), Modifier.weight(1f))
-                    StatChip("Studied & kept", state.counts.studiedAndKept.toString(), Modifier.weight(1f))
+                if (state.decks.isEmpty()) {
+                    Text("No cards found in your Anki decks.", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    state.decks.forEach { deck ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(deck.deckName, style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                StatChip("New", deck.newCards.toString(), Modifier.weight(1f))
+                                StatChip("Studied & kept", deck.studiedAndKept.toString(), Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    Text(
+                        "Suspended cards are excluded. Counts refresh when you return to this screen.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
-                Text(
-                    "Suspended cards are excluded. Counts refresh when you return to this screen.",
-                    style = MaterialTheme.typography.bodySmall
-                )
             }
             AnkiPanelState.NotConnected -> Text(
-                "Connect to your local AnkiDroid collection to show new cards and studied cards you've kept.",
+                "Connect to your local AnkiDroid collection to show counts for each subdeck.",
                 style = MaterialTheme.typography.bodyMedium
             )
             AnkiPanelState.PermissionDenied -> Text(
