@@ -5,11 +5,9 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 enum class GroupId { A, B, C }
-
 enum class Institute { KAMRAN, MEDMOSHAVER }
-
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
-
+enum class ThemePalette { ROUNDS, CLAUDE, OCEAN, LAVENDER }
 enum class PaceMode { UNIFIED, GROUPS }
 
 data class JDate(val y: Int, val m: Int, val d: Int)
@@ -24,15 +22,13 @@ data class Settings(
     val paceRoundId: Int = 1,
     val paceMode: PaceMode = PaceMode.GROUPS,
     val reminder: LocalTime? = null,
-    val theme: ThemeMode = ThemeMode.SYSTEM
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val themePalette: ThemePalette = ThemePalette.ROUNDS
 )
 
 data class GroupCfg(val id: GroupId, val total: Int, val baselinePace: Int)
-
 data class Round(val id: Int, val name: String, val start: LocalDate, val end: LocalDate)
-
 data class Segment(val group: GroupId, val fromDay: Int, val toDay: Int)
-
 data class Subject(val name: String, val group: GroupId, val pages: Int?)
 
 data class Exam(
@@ -58,18 +54,12 @@ data class PlanConfig(
     val aliases: Map<String, String>,
     val ankiDoneSubjects: Set<String> = emptySet()
 ) {
-    /** Day number of [date]; the anchor date is day 1. */
-    fun dayOf(date: LocalDate): Int =
-        ChronoUnit.DAYS.between(settings.anchor, date).toInt() + 1
-
-    /** Calendar date of day number [day]; day 1 is the anchor date. */
+    fun dayOf(date: LocalDate): Int = ChronoUnit.DAYS.between(settings.anchor, date).toInt() + 1
     fun dateOf(day: Int): LocalDate = settings.anchor.plusDays((day - 1).toLong())
 }
 
 data class Entry(val subject: String, val pages: Int)
-
 data class Mock(val n: Int, val score: String?)
-
 data class DayLog(
     val date: LocalDate,
     val entries: List<Entry>,
