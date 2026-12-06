@@ -7,6 +7,7 @@ import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.DayTarget
 import com.studytracker.residency.domain.Exam
 import com.studytracker.residency.domain.GroupState
+import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
@@ -22,8 +23,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 data class Yesterday(val pages: Int, val vsTarget: Double?, val wasMock: Boolean)
+
+data class BookReadingRange(val subject: String, val group: GroupId, val fromPage: Int, val toPage: Int)
 
 sealed interface TodayUi {
     data object Loading : TodayUi
@@ -36,6 +40,8 @@ sealed interface TodayUi {
         val banner: BannerInfo?,
         val target: DayTarget,
         val tomorrowTarget: DayTarget,
+        val tomorrowBooks: List<BookReadingRange> = emptyList(),
+        val tomorrowMissingBook: String? = null,
         val outsideNote: String?,
         val groups: List<GroupState>,
         val mockExam: Exam?,
@@ -63,6 +69,48 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi.Loading)
 
+
+    /**
+     * Converts tomorrow's calculated target into consecutive page ranges.
+     * Logged page counts are treated as sequential pages from page 1. Unfinished
+     * earlier-group books are listed before the active group's books.
+     */
+    private fun buildTomorrowBooks(
+        c: PlanConfig,
+        log: List<DayLog>,
+        targetDay: Int,
+        target: DayTarget.Reading
+    ): Pair<List<BookReadingRange>, String?> {
+        val roundRange = PaceEngine.roundDayRange(c) ?: return emptyList<BookReadingRange>() to null
+        val order = c.settings.groupOrder
+        val activeIndex = order.indexOf(target.group).let { if (it < 0) order.size else it }
+        val orderedGroups = order.take(activeIndex + 1)
+        val roundLogs = log.filter { c.dayOf(it.date) in roundRange.first until targetDay }
+        var remaining = target.pages.roundToInt().coerceAtLeast(0)
+        val ranges = mutableListOf<BookReadingRange>()
+
+        for (group in orderedGroups) {
+            for (book in c.subjects.filter { it.group == group }) {
+                if (remaining <= 0) return ranges to null
+                val total = book.pages ?: return ranges to book.name
+                val completed = roundLogs.sumOf { day ->
+                    day.entries.sumOf { entry ->
+                        val resolved = PaceEngine.resolveSubject(c, entry.subject)
+                        if (resolved?.name?.trim()?.equals(book.name.trim(), ignoreCase = true) == true) {
+                            entry.pages.coerceAtLeast(0)
+                        } else 0
+                    }
+                }
+                val left = (total - completed).coerceAtLeast(0)
+                if (left == 0) continue
+                val take = minOf(left, remaining)
+                ranges += BookReadingRange(book.name, group, completed + 1, completed + take)
+                remaining -= take
+            }
+        }
+        return ranges to null
+    }
+
     private fun build(c: PlanConfig, log: List<DayLog>, today: LocalDate): TodayUi {
         return try {
             val header = ScreenLogic.header(c, today)
@@ -74,6 +122,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             val tomorrowTarget: DayTarget = if (range != null && n + 1 in range) {
                 PaceEngine.dayTarget(c, log, n + 1)
             } else DayTarget.Outside
+            val tomorrowPlan = (tomorrowTarget as? DayTarget.Reading)?.let { buildTomorrowBooks(c, log, n + 1, it) } ?: (emptyList<BookReadingRange>() to null)
             val round = PaceEngine.paceRound(c)
             val outsideNote = when {
                 round == null -> "No pace round is configured."
@@ -94,6 +143,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 banner = ScreenLogic.banner(c, log, today),
                 target = target,
                 tomorrowTarget = tomorrowTarget,
+                tomorrowBooks = tomorrowPlan.first,
+                tomorrowMissingBook = tomorrowPlan.second,
                 outsideNote = outsideNote,
                 groups = ScreenLogic.orderedGroupStates(c, log, today),
                 mockExam = if (target is DayTarget.MockDay) c.exams.firstOrNull { it.date == today } else null,
