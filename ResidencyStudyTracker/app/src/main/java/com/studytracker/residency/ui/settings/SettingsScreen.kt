@@ -116,23 +116,21 @@ private fun SettingsPageRow(page: SettingsPage, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                Modifier
-                    .height(42.dp)
-                    .weight(0.0f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    when (page) {
-                        SettingsPage.PLAN -> "◷"
-                        SettingsPage.ROUNDS -> "↻"
-                        SettingsPage.GROUPS -> "▤"
-                        SettingsPage.SUBJECTS -> "▦"
-                        SettingsPage.APPEARANCE -> "◐"
-                        SettingsPage.REMINDERS -> "⚙"
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.brand
+            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(
+                        when (page) {
+                            SettingsPage.PLAN -> R.drawable.ic_today
+                            SettingsPage.ROUNDS -> R.drawable.ic_exams
+                            SettingsPage.GROUPS -> R.drawable.ic_progress
+                            SettingsPage.SUBJECTS -> R.drawable.ic_subjects
+                            SettingsPage.APPEARANCE -> R.drawable.ic_settings
+                            SettingsPage.REMINDERS -> R.drawable.ic_log
+                        }
+                    ),
+                    contentDescription = null,
+                    tint = colors.brand,
+                    modifier = Modifier.size(25.dp)
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
