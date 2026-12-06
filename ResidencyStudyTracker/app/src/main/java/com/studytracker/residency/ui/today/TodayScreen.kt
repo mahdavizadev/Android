@@ -330,26 +330,26 @@ private fun Hero(ui: TodayUi.Ready) {
 }
 
 private fun sampleReady(target: DayTarget): TodayUi.Ready = TodayUi.Ready(
-    today = LocalDate.of(2026, 12, 4),
+    today = LocalDate.of(2026, 1, 5),
     dayNumber = 5,
-    title = "13 Azar 1405",
-    subtitle = "Day 5 of 53 \u00B7 49 days to round end \u00B7 157 days to exam",
+    title = "Sample day",
+    subtitle = "Example schedule · preview only",
     banner = com.studytracker.residency.ui.common.BannerInfo(
-        "Placeholder segments, replace when the real order is known",
-        listOf("Placeholder segments, replace when the real order is known"),
-        com.studytracker.residency.ui.components.StatusKind.Warning
+        "Example data",
+        listOf("Example data used only for the screen preview"),
+        com.studytracker.residency.ui.components.StatusKind.Info
     ),
     target = target,
     tomorrowTarget = target,
     outsideNote = null,
     groups = listOf(
-        GroupState(GroupId.A, 1228, 712, 516, 2, 258.0, 0, 0),
-        GroupState(GroupId.B, 5450, 0, 5450, 36, 151.4, 0, 0),
-        GroupState(GroupId.C, 1371, 0, 1371, 11, 124.6, 0, 0)
+        GroupState(GroupId.A, 300, 120, 180, 2, 60.0, 0, 0),
+        GroupState(GroupId.B, 500, 0, 500, 5, 100.0, 0, 0),
+        GroupState(GroupId.C, 200, 0, 200, 2, 100.0, 0, 0)
     ),
     mockExam = null,
-    yesterday = Yesterday(178, 12.0, false),
-    todayPages = 40,
+    yesterday = Yesterday(60, 10.0, false),
+    todayPages = 15,
     blockMinutes = 30
 )
 
@@ -358,7 +358,7 @@ private fun sampleReady(target: DayTarget): TodayUi.Ready = TodayUi.Ready(
 private fun TodayPreviewLight() {
     PreviewBox(ThemeMode.LIGHT) {
         Box(Modifier.height(860.dp)) {
-            TodayContent(sampleReady(DayTarget.Reading(GroupId.A, 258.0, 21.5, 516, 2)), {}, {})
+            TodayContent(sampleReady(DayTarget.Reading(GroupId.A, 60.0, 5.0, 180, 2)), {}, {})
         }
     }
 }
@@ -368,7 +368,7 @@ private fun TodayPreviewLight() {
 private fun TodayPreviewDark() {
     PreviewBox(ThemeMode.DARK) {
         Box(Modifier.height(860.dp)) {
-            TodayContent(sampleReady(DayTarget.Overrun(GroupId.A, 120)), {}, {})
+            TodayContent(sampleReady(DayTarget.Overrun(GroupId.A, 40)), {}, {})
         }
     }
 }
