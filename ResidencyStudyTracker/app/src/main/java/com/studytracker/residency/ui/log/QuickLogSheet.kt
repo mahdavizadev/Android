@@ -237,11 +237,6 @@ private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel) {
     }
     Field(value = st.sheet, onChange = vm::setSheet, label = "Sheet note (optional)", modifier = Modifier.fillMaxWidth())
 
-    Field(
-        value = st.anki, onChange = vm::setAnki, label = "Anki cards", modifier = Modifier.fillMaxWidth(),
-        error = err("anki"), number = true
-    )
-
     Row(
         Modifier
             .fillMaxWidth()
@@ -270,7 +265,7 @@ private fun ReportTab(st: QuickLogState, vm: QuickLogViewModel) {
     val colors = LocalAppColors.current
     val clipboard = LocalClipboardManager.current
     Text(
-        "Paste one or more report lines, for example: Day 6 (14 Azar): Cardiology 120 | sheet: yes | anki: 60",
+        "Paste one or more report lines, for example: Day 6 (14 Azar): Cardiology 120 | sheet: yes",
         style = AppText.caption, color = colors.muted
     )
     Field(
@@ -306,7 +301,6 @@ private fun describe(d: DayLog): String {
     val parts = mutableListOf<String>()
     if (d.entries.isNotEmpty()) parts += d.entries.joinToString(", ") { "${it.subject} ${it.pages}" }
     d.sheet?.let { parts += "sheet $it" }
-    d.anki?.let { parts += "anki $it" }
     d.mock?.let { parts += "mock ${it.n}" + (it.score?.let { s -> " ($s)" } ?: "") }
     if (d.note.isNotBlank()) parts += "note: ${d.note}"
     return "${Jalali.formatShort(d.date)}: ${parts.joinToString(" \u00B7 ")}"
