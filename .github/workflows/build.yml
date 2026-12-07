@@ -39,7 +39,15 @@ jobs:
         run: |
           cd BatchGrab
           if [ ! -f gradle/wrapper/gradle-wrapper.jar ] || [ ! -f gradlew ]; then
-            gradle wrapper --gradle-version 8.9
+            wrapper_tmp="$(mktemp -d)"
+            printf "rootProject.name = 'wrapper-bootstrap'\\n" > "$wrapper_tmp/settings.gradle"
+            printf "plugins { id 'base' }\\n" > "$wrapper_tmp/build.gradle"
+            (cd "$wrapper_tmp" && gradle wrapper --gradle-version 8.9 --no-daemon)
+            cp "$wrapper_tmp/gradlew" .
+            cp "$wrapper_tmp/gradlew.bat" .
+            cp "$wrapper_tmp/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/
+            cp "$wrapper_tmp/gradle/wrapper/gradle-wrapper.properties" gradle/wrapper/
+            rm -rf "$wrapper_tmp"
           fi
           if [ ! -f app/debug.keystore ]; then
             keytool -genkeypair -v \
