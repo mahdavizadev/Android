@@ -131,7 +131,7 @@ class LogViewModel(private val container: AppContainer) : ViewModel() {
         val a = c.subjects.getOrNull(0)?.name ?: "Cardiology"
         val b = c.subjects.getOrNull(1)?.name ?: "Rheumatology"
         val head = if (n >= 1) "Day $n (${Jalali.formatShort(today)})" else Jalali.formatShort(today)
-        return "$head: $a 120, $b 90 | sheet: yes | anki: 60"
+        return "$head: $a 120, $b 90 | sheet: yes"
     }
 
     private companion object {
