@@ -40,8 +40,8 @@ jobs:
           cd BatchGrab
           if [ ! -f gradle/wrapper/gradle-wrapper.jar ] || [ ! -f gradlew ]; then
             wrapper_tmp="$(mktemp -d)"
-            printf "rootProject.name = 'wrapper-bootstrap'\\n" > "$wrapper_tmp/settings.gradle"
-            printf "plugins { id 'base' }\\n" > "$wrapper_tmp/build.gradle"
+            printf '%s\\n' "rootProject.name = 'wrapper-bootstrap'" > "$wrapper_tmp/settings.gradle"
+            printf '%s\\n' "plugins { id 'base' }" > "$wrapper_tmp/build.gradle"
             (cd "$wrapper_tmp" && gradle wrapper --gradle-version 8.9 --no-daemon)
             cp "$wrapper_tmp/gradlew" .
             cp "$wrapper_tmp/gradlew.bat" .
