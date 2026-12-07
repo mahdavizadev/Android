@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.DayLog
+import com.studytracker.residency.domain.DayTarget
 import com.studytracker.residency.domain.Entry
 import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.Mock
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 data class EntryDraft(val id: Int, val subject: String = "", val pages: String = "")
 
@@ -56,8 +58,6 @@ internal fun quickLogErrors(s: QuickLogState): Map<String, String> {
         if (subject.isEmpty()) out["s${e.id}"] = "Choose a subject"
         if (pages.toIntOrNull()?.let { it >= 0 } != true) out["p${e.id}"] = "Enter whole pages"
     }
-    val anki = norm(s.anki)
-    if (anki.isNotEmpty() && anki.toIntOrNull()?.let { it >= 0 } != true) out["anki"] = "Enter a whole number"
     if (s.mock && norm(s.mockN).toIntOrNull()?.let { it >= 1 } != true) out["mockN"] = "Enter the mock number"
     return out
 }
@@ -127,7 +127,8 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
                 )
             } else {
                 val idx = c.mockDates.sorted().indexOf(d)
-                val prefill = EntryDraft(nextId++, pendingSubject ?: "", pendingPages?.toString() ?: "")
+                val defaultSubject = pendingSubject ?: if (d == container.today()) plannedFirstSubject(c, d) else null
+                val prefill = EntryDraft(nextId++, defaultSubject ?: "", pendingPages?.toString() ?: "")
                 pendingSubject = null
                 pendingPages = null
                 base.copy(
@@ -140,6 +141,41 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
         refreshReport()
+    }
+
+    /**
+     * Uses the same live target and book-order rules as the Today screen.
+     * When today's target spans multiple books, the first unfinished book in
+     * configured group/book order is selected for quick logging.
+     */
+    private fun plannedFirstSubject(c: PlanConfig, date: LocalDate): String? {
+        val day = c.dayOf(date)
+        val range = PaceEngine.roundDayRange(c) ?: return null
+        if (day !in range) return null
+        val target = PaceEngine.dayTarget(c, logList, day) as? DayTarget.Reading ?: return null
+        val order = c.settings.groupOrder
+        val activeIndex = order.indexOf(target.group).let { if (it < 0) order.size else it }
+        val orderedGroups = order.take(activeIndex + 1)
+        val roundLogs = logList.filter { c.dayOf(it.date) in range.first..day }
+        var remaining = (target.pages - PaceEngine.pagesOnDay(logList, c, day)).roundToInt().coerceAtLeast(0)
+        for (group in orderedGroups) {
+            for (book in c.subjects.filter { it.group == group }) {
+                if (remaining <= 0) return null
+                val total = book.pages ?: return null
+                val completed = roundLogs.sumOf { dayLog ->
+                    dayLog.entries.sumOf { entry ->
+                        val resolved = PaceEngine.resolveSubject(c, entry.subject)
+                        if (resolved?.name?.trim()?.equals(book.name.trim(), ignoreCase = true) == true) {
+                            entry.pages.coerceAtLeast(0)
+                        } else 0
+                    }
+                }
+                val left = (total - completed).coerceAtLeast(0)
+                if (left <= 0) continue
+                return book.name
+            }
+        }
+        return null
     }
 
     private fun refreshReport() {
