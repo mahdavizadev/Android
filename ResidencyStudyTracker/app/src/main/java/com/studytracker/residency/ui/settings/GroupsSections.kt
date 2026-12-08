@@ -76,6 +76,16 @@ internal fun GroupsSection(c: PlanConfig, editor: SegmentEditor?, vm: SettingsVi
                 }
                 IntField("Baseline per day", cfg.baselinePace, vm::postMessage, Modifier.weight(1f)) { vm.setBaseline(g, it) }
             }
+            val scheduledDays = PaceEngine.readingDays(c, g).size
+            val scheduledPace = if (scheduledDays > 0) {
+                PaceEngine.effectiveGroupTotal(c, g).toDouble() / scheduledDays
+            } else 0.0
+            Text(
+                if (scheduledDays > 0) "Current schedule: ${"%.1f".format(scheduledPace)} pages/day · $scheduledDays reading days"
+                else "No reading days currently assigned",
+                style = AppText.caption,
+                color = colors.muted
+            )
             if (!countsComplete) {
                 Text(
                     "${groupSubjects.count { it.pages != null }} of ${groupSubjects.size} subject page counts entered. The fallback total is used until all are entered.",
@@ -156,28 +166,44 @@ internal fun GroupsSection(c: PlanConfig, editor: SegmentEditor?, vm: SettingsVi
             }
         }
     }
-    var groupCPace by remember(c.settings.paceRoundId) {
-        mutableStateOf((c.groups.firstOrNull { it.id == GroupId.C }?.baselinePace ?: 100).toString())
-    }
-    SettingsCard("Help Group B catch up") {
+    val bDaysNow = PaceEngine.readingDays(c, GroupId.B).size
+    val cDaysNow = PaceEngine.readingDays(c, GroupId.C).size
+    val bSchedulePace = if (bDaysNow > 0) (PaceEngine.effectiveGroupTotal(c, GroupId.B).toDouble() / bDaysNow).toInt().coerceAtLeast(1) else 1
+    val cSchedulePace = if (cDaysNow > 0) (PaceEngine.effectiveGroupTotal(c, GroupId.C).toDouble() / cDaysNow).toInt().coerceAtLeast(1) else 1
+    var groupBPace by remember(c.settings.paceRoundId, c.segments, bDaysNow, cDaysNow) { mutableStateOf(bSchedulePace.toString()) }
+    var groupCPace by remember(c.settings.paceRoundId, c.segments, bDaysNow, cDaysNow) { mutableStateOf(cSchedulePace.toString()) }
+    SettingsCard("Adjust remaining Group B / C pace") {
         Text(
-            "If Group B is behind, increase Group C's planned pages per day. Round days are not added: Group C gets fewer future reading days and Group B receives the days saved. Group A, completed days and study logs stay unchanged.",
+            "You can adjust either group while Group A or B is current, as long as Group C has not started. The other group automatically receives the remaining days. Group A, today's assignment, completed work and logs stay unchanged.",
             style = AppText.caption,
             color = colors.muted
         )
         OutlinedTextField(
-            value = groupCPace,
-            onValueChange = { groupCPace = it.filter(Char::isDigit).take(5) },
-            label = { Text("Group C pace (pages/day)") },
+            value = groupBPace,
+            onValueChange = { groupBPace = it.filter(Char::isDigit).take(5) },
+            label = { Text("Group B target (pages/day)") },
             singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth()
         )
         Button(
-            onClick = { vm.accelerateGroupCForGroupB(groupCPace.toIntOrNull() ?: 0) },
+            onClick = { vm.adjustRemainingGroupPace(GroupId.B, groupBPace.toIntOrNull() ?: 0) },
+            enabled = (groupBPace.toIntOrNull() ?: 0) > 0,
+            modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
+        ) { Text("Apply Group B pace") }
+        OutlinedTextField(
+            value = groupCPace,
+            onValueChange = { groupCPace = it.filter(Char::isDigit).take(5) },
+            label = { Text("Group C target (pages/day)") },
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = { vm.adjustRemainingGroupPace(GroupId.C, groupCPace.toIntOrNull() ?: 0) },
             enabled = (groupCPace.toIntOrNull() ?: 0) > 0,
             modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
-        ) { Text("Give saved days to Group B") }
+        ) { Text("Apply Group C pace") }
     }
 
 }
