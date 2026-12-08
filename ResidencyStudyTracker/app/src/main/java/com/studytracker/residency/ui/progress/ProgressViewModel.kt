@@ -8,6 +8,9 @@ import com.studytracker.residency.domain.BookPageProgress
 import com.studytracker.residency.domain.BookPageProgressCalculator
 import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.GroupState
+import com.studytracker.residency.domain.Jalali
+import com.studytracker.residency.domain.NextExamReadiness
+import com.studytracker.residency.domain.NextExamReadinessCalculator
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
 import com.studytracker.residency.ui.common.BannerInfo
@@ -49,7 +52,13 @@ sealed interface ProgressUi {
         val groups: List<GroupProgress>,
         val subjectGroups: List<SubjectGroup>,
         val roundSummaries: List<RoundSummary>,
-        val bookProgress: BookPageProgress
+        val bookProgress: BookPageProgress,
+        val chartBaseline: List<Double> = emptyList(),
+        val chartStudied: List<Double> = emptyList(),
+        val chartMockDays: List<Int> = emptyList(),
+        val chartTodayDay: Int = 0,
+        val chartDayLabels: List<String> = emptyList(),
+        val nextExamReadiness: NextExamReadiness? = null
     ) : ProgressUi
 }
 
@@ -143,7 +152,13 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
                 groups = groups,
                 subjectGroups = subjectGroups,
                 roundSummaries = roundSummaries,
-                bookProgress = bookProgress
+                bookProgress = bookProgress,
+                chartBaseline = baseline,
+                chartStudied = PaceEngine.studiedCumulative(c, log),
+                chartMockDays = c.mockDates.map(c::dayOf).filter { range != null && it in range },
+                chartTodayDay = if (range == null) 0 else n.coerceIn(0, range.last),
+                chartDayLabels = (1..baseline.size).map { Jalali.formatShort(c.dateOf(it)) },
+                nextExamReadiness = NextExamReadinessCalculator.calculate(c, log, today)
             )
         } catch (e: Exception) {
             ProgressUi.Error(e.message ?: "The plan could not be evaluated")
