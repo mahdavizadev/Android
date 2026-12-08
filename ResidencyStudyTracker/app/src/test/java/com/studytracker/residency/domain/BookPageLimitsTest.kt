@@ -98,13 +98,13 @@ class BookPageLimitsTest {
     }
 
     @Test
-    fun remainingPagesCanExcludeTheDateBeingEdited() {
+    fun pageTotalsCanExcludeTheDateBeingEdited() {
         val c = config()
         val log = listOf(
             day(0, Entry("Cardiology", 250)),
             day(1, Entry("cardio", 40))
         )
 
-        assertEquals(50, BookPageLimits.pagesLogged(c, log, "Cardiology", date.plusDays(1)))
+        assertEquals(250, BookPageLimits.pagesLogged(c, log, "Cardiology", date.plusDays(1)))
     }
 }
