@@ -64,10 +64,11 @@ object NextExamReadinessCalculator {
         }
 
         val paceRange = PaceEngine.roundDayRange(config)
-        val isPaceRound = next.roundId == config.settings.paceRoundId && paceRange != null
+        val activeRange = paceRange?.takeIf { next.roundId == config.settings.paceRoundId }
+        val isPaceRound = activeRange != null
         val baseline = if (isPaceRound) PaceEngine.baselineCumulative(config) else emptyList()
-        val through = if (isPaceRound && today >= config.dateOf(paceRange!!.first)) {
-            minOf(config.dayOf(today), paceRange.last)
+        val through = if (activeRange != null && today >= config.dateOf(activeRange.first)) {
+            minOf(config.dayOf(today), activeRange.last)
         } else 0
         val plannedToday = if (through >= 1 && through <= baseline.size) baseline[through - 1] else 0.0
         val actualFrontier = if (isPaceRound) {
