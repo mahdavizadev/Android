@@ -285,6 +285,13 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                 val studiedTotal = chosen.sumOf { it.studied }
                                 val allTotal = chosen.sumOf { it.totalCards }
                                 val keptPercent = if (allTotal > 0) studiedTotal * 100.0 / allTotal else 0.0
+                                val startedSubjects = chosen.filter {
+                                    it.totalCards > 0 && it.studied > 0
+                                }
+                                val averageKeptPerStartedSubject =
+                                    if (startedSubjects.isNotEmpty()) {
+                                        studiedTotal.toDouble() / startedSubjects.size
+                                    } else null
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxWidth()
@@ -300,6 +307,13 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                         Modifier.weight(1f)
                                     )
                                 }
+                                StatChip(
+                                    "Average kept per started subject · ${startedSubjects.size} started",
+                                    averageKeptPerStartedSubject?.let {
+                                        "%.1f".format(java.util.Locale.ROOT, it)
+                                    } ?: "—",
+                                    Modifier.fillMaxWidth()
+                                )
                                 snapshotNote?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
                                 }
