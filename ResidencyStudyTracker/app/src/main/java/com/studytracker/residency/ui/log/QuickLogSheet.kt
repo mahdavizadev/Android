@@ -2,6 +2,7 @@ package com.studytracker.residency.ui.log
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,55 +77,69 @@ fun QuickLogSheet(
     val colors = LocalAppColors.current
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
+        Box(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppDimens.ScreenPadding)
-                .padding(bottom = AppDimens.ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
         ) {
-            DayPickerRow(
-                label = st.dayLabel,
-                dayNumber = st.dayNumber,
-                existing = st.existing,
-                onToday = vm::setToday,
-                onYesterday = vm::setYesterday,
-                onPick = { showPicker = true }
-            )
-            TabRow(selectedTabIndex = st.tab) {
-                Tab(selected = st.tab == 0, onClick = { vm.setTab(0) }, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) {
-                    Text("Log day")
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = AppDimens.ScreenPadding)
+                    .padding(bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
+            ) {
+                DayPickerRow(
+                    label = st.dayLabel,
+                    dayNumber = st.dayNumber,
+                    existing = st.existing,
+                    onToday = vm::setToday,
+                    onYesterday = vm::setYesterday,
+                    onPick = { showPicker = true }
+                )
+                TabRow(selectedTabIndex = st.tab) {
+                    Tab(selected = st.tab == 0, onClick = { vm.setTab(0) }, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) {
+                        Text("Log day")
+                    }
+                    Tab(selected = st.tab == 1, onClick = { vm.setTab(1) }, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) {
+                        Text("Paste report")
+                    }
                 }
-                Tab(selected = st.tab == 1, onClick = { vm.setTab(1) }, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) {
-                    Text("Paste report")
-                }
-            }
-            if (st.tab == 0) LogDayTab(st, vm) else ReportTab(st, vm)
-            st.message?.let { Text(it, color = colors.bad, style = MaterialTheme.typography.bodyMedium) }
-            if (st.tab == 0) {
-                Button(
-                    onClick = vm::save,
-                    enabled = !st.saving && st.loaded,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
-                ) { Text(if (st.existing) "Save changes" else "Save") }
-                if (st.existing) {
+                if (st.tab == 0) LogDayTab(st, vm) else ReportTab(st, vm)
+                st.message?.let { Text(it, color = colors.bad, style = MaterialTheme.typography.bodyMedium) }
+                if (st.tab == 0 && st.existing) {
                     TextButton(
                         onClick = { confirmDelete = true },
                         enabled = !st.saving,
                         modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
                     ) { Text("Delete this day", color = colors.bad) }
                 }
+            }
+            val rep = st.report
+            val reportCount = rep?.days?.size ?: 0
+            val canSave = if (st.tab == 0) {
+                !st.saving && st.loaded
             } else {
-                val rep = st.report
-                val n = rep?.days?.size ?: 0
-                Button(
-                    onClick = vm::saveReport,
-                    enabled = !st.saving && rep != null && rep.question == null && n > 0,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
-                ) { Text(if (n == 1) "Save 1 day" else "Save $n days") }
+                !st.saving && rep != null && rep.question == null && reportCount > 0
+            }
+            Button(
+                onClick = if (st.tab == 0) vm::save else vm::saveReport,
+                enabled = canSave,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = AppDimens.ScreenPadding, bottom = 12.dp)
+                    .widthIn(min = 148.dp)
+                    .heightIn(min = AppDimens.MinTouch)
+            ) {
+                Text(
+                    if (st.tab == 0) {
+                        if (st.existing) "Save changes" else "Save"
+                    } else {
+                        if (reportCount == 1) "Save 1 day" else "Save $reportCount days"
+                    }
+                )
             }
         }
     }
