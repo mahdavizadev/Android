@@ -285,11 +285,21 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                 val studiedTotal = chosen.sumOf { it.studied }
                                 val allTotal = chosen.sumOf { it.totalCards }
                                 val keptPercent = if (allTotal > 0) studiedTotal * 100.0 / allTotal else 0.0
-                                StatChip(
-                                    "Kept / all cards",
-                                    "${"%.1f".format(java.util.Locale.ROOT, keptPercent)}%",
-                                    Modifier.fillMaxWidth()
-                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    StatChip(
+                                        "Kept cards",
+                                        studiedTotal.toString(),
+                                        Modifier.weight(1f)
+                                    )
+                                    StatChip(
+                                        "Kept / all cards",
+                                        "${"%.1f".format(java.util.Locale.ROOT, keptPercent)}%",
+                                        Modifier.weight(1f)
+                                    )
+                                }
                                 snapshotNote?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
                                 }
