@@ -47,7 +47,6 @@ import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.GroupState
 import com.studytracker.residency.domain.BookPageProgress
 import com.studytracker.residency.domain.BookPagePosition
-import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.ThemeMode
 import com.studytracker.residency.ui.appViewModel
 import com.studytracker.residency.ui.common.GroupSummary
@@ -65,8 +64,6 @@ import com.studytracker.residency.ui.theme.AppDimens
 import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
 import com.studytracker.residency.ui.theme.appTween
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 fun ProgressScreen(container: AppContainer, onOpenSettings: () -> Unit) {
@@ -383,19 +380,10 @@ private fun SubjectSection(groups: List<SubjectGroup>) {
 }
 
 private fun sampleReady(): ProgressUi.Ready {
-    val baseline = List(30) { (it + 1) * 100.0 }
-    val studied = List(30) { minOf(it + 1, 5) * 60.0 }
     return ProgressUi.Ready(
         title = "Sample progress",
         subtitle = "Example schedule · preview only",
         banner = null,
-        anchor = java.time.LocalDate.of(2026, 1, 1),
-        baseline = baseline,
-        studied = studied,
-        mockDays = listOf(8, 15, 22),
-        todayDay = 5,
-        ahead = -40.0,
-        started = true,
         groups = listOf(
             GroupProgress(GroupState(GroupId.A, 300, 120, 180, 2, 60.0, 0, 0), listOf(0, 0, 60, 60, 60, 0, 15)),
             GroupProgress(GroupState(GroupId.B, 500, 0, 500, 5, 100.0, 0, 0), List(7) { 0 })
