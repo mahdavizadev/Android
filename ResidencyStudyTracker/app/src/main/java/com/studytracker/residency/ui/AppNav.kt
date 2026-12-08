@@ -272,6 +272,7 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                     SettingsScreen(
                         container = container,
                         onBack = { navController.popBackStack() },
+                        isCurrent = route == Routes.SETTINGS,
                         onOpenImport = {
                             navController.navigate(Routes.IMPORT) { launchSingleTop = true }
                         }
