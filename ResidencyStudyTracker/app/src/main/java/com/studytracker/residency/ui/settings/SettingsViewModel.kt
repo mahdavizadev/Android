@@ -238,6 +238,19 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             _message.value = "Adjustments are available while Group A or B is current and before Group C starts."
             return@act
         }
+        // The settings field initially displays total pages / all scheduled reading days.
+        // If the user confirms that exact displayed pace, preserve the existing boundary:
+        // recalculating it from only future days would otherwise apply a second adjustment.
+        val currentScheduledDays = PaceEngine.readingDays(c, group).size
+        val currentScheduledPace = if (currentScheduledDays > 0) {
+            (PaceEngine.effectiveGroupTotal(c, group).toDouble() / currentScheduledDays)
+                .toInt().coerceAtLeast(1)
+        } else 1
+        if (targetPagesPerDay == currentScheduledPace) {
+            _message.value = "Group ${group.name} is already scheduled at $currentScheduledPace pages/day. No schedule change was needed."
+            return@act
+        }
+
         val logs = repo.log.first()
         fun loggedPages(g: GroupId): Int = logs.asSequence()
             .filter { it.date >= round.start && !it.date.isAfter(todayDate) }
