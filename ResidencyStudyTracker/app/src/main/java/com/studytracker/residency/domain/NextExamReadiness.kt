@@ -20,7 +20,8 @@ data class NextExamReadiness(
     val daysUntil: Int,
     val books: List<ExamBookReadiness>,
     val unmatched: Boolean,
-    val projectionAvailable: Boolean
+    val projectionAvailable: Boolean,
+    val projectionUsesDefaultSchedule: Boolean = false
 )
 
 /**
@@ -57,27 +58,36 @@ object NextExamReadinessCalculator {
         val roundLogs = if (round == null) emptyList() else log.filter {
             !it.date.isBefore(round.start) && !it.date.isAfter(minOf(today, round.end))
         }
+        // Custom segments belong to the currently selected pace round. For a later
+        // exam round, build a fresh proportional schedule rather than reusing old dates.
+        val projectionConfig = when {
+            round == null -> null
+            next.roundId == config.settings.paceRoundId -> config
+            else -> config.copy(
+                settings = config.settings.copy(paceRoundId = next.roundId),
+                segments = emptyList()
+            )
+        }
         val readByBook = HashMap<String, Int>()
         for (day in roundLogs) for (entry in day.entries) {
             val subject = PaceEngine.resolveSubject(config, entry.subject) ?: continue
             readByBook[subject.name] = (readByBook[subject.name] ?: 0) + entry.pages.coerceAtLeast(0)
         }
 
-        val paceRange = PaceEngine.roundDayRange(config)
-        val activeRange = paceRange?.takeIf { next.roundId == config.settings.paceRoundId }
-        val isPaceRound = activeRange != null
-        val baseline = if (isPaceRound) PaceEngine.baselineCumulative(config) else emptyList()
+        val activeRange = projectionConfig?.let(PaceEngine::roundDayRange)
+        val projectionAvailable = activeRange != null
+        val baseline = if (projectionAvailable) PaceEngine.baselineCumulative(projectionConfig!!) else emptyList()
         val through = if (activeRange != null && today >= config.dateOf(activeRange.first)) {
             minOf(config.dayOf(today), activeRange.last)
         } else 0
         val plannedToday = if (through >= 1 && through <= baseline.size) baseline[through - 1] else 0.0
-        val actualFrontier = if (isPaceRound) {
+        val actualFrontier = if (projectionAvailable) {
             BookPageProgressCalculator.calculate(
-                config, log, through, plannedToday
+                projectionConfig!!, log, through, plannedToday
             ).studied?.cumulativePages ?: 0
         } else 0
         val readingDaysElapsed = if (through >= 1) {
-            GroupId.entries.flatMap { PaceEngine.readingDays(config, it) }
+            GroupId.entries.flatMap { PaceEngine.readingDays(projectionConfig!!, it) }
                 .distinct().count { it <= through }
         } else 0
         val averagePlannedPages = if (readingDaysElapsed > 0) plannedToday / readingDaysElapsed else 0.0
@@ -91,7 +101,7 @@ object NextExamReadinessCalculator {
         var cumulativeEnd = 0
         var unknownPageCountBefore = false
         val plannedFinishByName = HashMap<String, LocalDate>()
-        if (isPaceRound && baseline.isNotEmpty()) {
+        if (projectionAvailable && baseline.isNotEmpty()) {
             for (book in orderedBooks) {
                 val pages = book.pages
                 if (pages == null || pages <= 0) {
@@ -124,7 +134,8 @@ object NextExamReadinessCalculator {
             daysUntil = ChronoUnit.DAYS.between(today, next.date).toInt(),
             books = books,
             unmatched = false,
-            projectionAvailable = isPaceRound
+            projectionAvailable = projectionAvailable,
+            projectionUsesDefaultSchedule = next.roundId != config.settings.paceRoundId
         )
     }
 
