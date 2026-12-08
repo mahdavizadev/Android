@@ -176,8 +176,12 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
             put("ord", card.cardOrd)
             put("suspended", 1)
         }
-        val updated = context.contentResolver.update(SCHEDULE_URI, values, null, null)
-        if (updated > 0) suspended++
+        try {
+            val updated = context.contentResolver.update(SCHEDULE_URI, values, null, null)
+            if (updated > 0) suspended++
+        } catch (_: Exception) {
+            // Keep processing the remaining confirmed cards; the final count reports this one as skipped.
+        }
     }
     return SuspendResult(suspended, selectedCardIds.size - suspended)
 }
@@ -391,17 +395,17 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                         is ScreenState.Failed -> Text(current.message)
                         is ScreenState.Ready -> {
                             val chosen = selectedDecks(current.data, selectedIds)
+                            // Hide selected parent decks when their subdecks are present; the subject list
+                            // should contain the actual subdecks, not an empty parent row.
+                            val visibleDecks = chosen.filterNot { deck ->
+                                selectedIds.contains(deck.id) &&
+                                    current.data.decks.any { it.name.startsWith("${deck.name}::") }
+                            }.filter { it.totalCards > 0 }
                             if (selectedIds.isEmpty()) {
                                 Text("No decks selected yet. Choose one or more decks to begin.")
-                            } else if (chosen.isEmpty() || visibleDecks.isEmpty()) {
-                                Text("The selected decks are no longer available. Choose your decks again.")
+                            } else if (visibleDecks.isEmpty()) {
+                                Text("The selected decks are no longer available. Choose your subdecks again.")
                             } else {
-                                // Hide selected parent decks when their subdecks are present; the subject list
-                                // should contain the actual subdecks, not an empty parent row.
-                                val visibleDecks = chosen.filterNot { deck ->
-                                    selectedIds.contains(deck.id) &&
-                                        current.data.decks.any { it.name.startsWith("${deck.name}::") }
-                                }.filter { it.totalCards > 0 }
                                 val newTotal = visibleDecks.sumOf { it.newCards }
                                 val studiedTotal = visibleDecks.sumOf { it.studied }
                                 val allTotal = visibleDecks.sumOf { it.totalCards }
