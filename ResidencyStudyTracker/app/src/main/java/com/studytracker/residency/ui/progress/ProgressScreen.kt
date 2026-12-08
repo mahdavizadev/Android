@@ -45,6 +45,8 @@ import com.studytracker.residency.R
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.GroupState
+import com.studytracker.residency.domain.BookPageProgress
+import com.studytracker.residency.domain.BookPagePosition
 import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.ThemeMode
 import com.studytracker.residency.ui.appViewModel
@@ -110,28 +112,10 @@ internal fun ProgressContent(ui: ProgressUi, onOpenSettings: () -> Unit) {
                         }
                     }
                 }
-                item(key = "chart") {
+                item(key = "book-progress") {
                     AppCard {
-                        SectionHeader("Pages studied vs plan")
-                        ProgressChart(
-                            baseline = ui.baseline,
-                            studied = ui.studied,
-                            mockDays = ui.mockDays,
-                            todayDay = ui.todayDay,
-                            dayLabel = { day -> Jalali.formatShort(ui.anchor.plusDays((day - 1).toLong())) }
-                        )
-                        val r = abs(ui.ahead).roundToInt()
-                        val (text, color) = when {
-                            !ui.started -> "The plan has not started yet." to colors.muted
-                            r == 0 -> "On plan." to colors.text
-                            ui.ahead > 0 -> "${formatFigure(abs(ui.ahead))} pages ahead of plan." to colors.ok
-                            else -> "${formatFigure(abs(ui.ahead))} pages behind plan." to colors.bad
-                        }
-                        Text(
-                            text,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = color
-                        )
+                        SectionHeader("Book/page progress")
+                        BookPageProgressSummary(ui.bookProgress)
                     }
                 }
                 items(ui.groups.size, key = { "group-${ui.groups[it].state.group}" }) { i ->
@@ -152,6 +136,100 @@ internal fun ProgressContent(ui: ProgressUi, onOpenSettings: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BookPageProgressSummary(progress: BookPageProgress) {
+    val colors = LocalAppColors.current
+    if (progress.missingBook != null || progress.totalPages <= 0) {
+        Text(
+            if (progress.missingBook == "No books configured") {
+                "Add your books to see progress by book and page."
+            } else {
+                "Add a page count for ${progress.missingBook} (and any other books missing page counts) to show an accurate book/page position."
+            },
+            style = AppText.caption,
+            color = colors.bad
+        )
+        return
+    }
+
+    BookPageProgressBar(progress)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Plan", style = AppText.caption, color = colors.muted)
+            Text(
+                progress.planned?.let(::formatBookPosition) ?: "Not started",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Studied", style = AppText.caption, color = colors.muted)
+            Text(
+                progress.studied?.let(::formatBookPosition) ?: "Not started",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+            )
+        }
+    }
+    Text(
+        "The comparison follows your saved group and book order.",
+        style = AppText.caption,
+        color = colors.muted
+    )
+}
+
+private fun formatBookPosition(position: BookPagePosition): String =
+    "${position.book} · p. ${formatFigure(position.page.toDouble(), 0)} / ${formatFigure(position.bookPages.toDouble(), 0)}"
+
+@Composable
+private fun BookPageProgressBar(progress: BookPageProgress) {
+    val colors = LocalAppColors.current
+    val description = buildString {
+        append("Book progress. Planned: ")
+        append(progress.planned?.let(::formatBookPosition) ?: "not started")
+        append(". Studied: ")
+        append(progress.studied?.let(::formatBookPosition) ?: "not started")
+    }
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .semantics { contentDescription = description }
+    ) {
+        val trackHeight = 8.dp.toPx()
+        val top = (size.height - trackHeight) / 2f
+        val radius = CornerRadius(trackHeight / 2f)
+        drawRoundRect(
+            color = colors.outline,
+            topLeft = Offset(0f, top),
+            size = Size(size.width, trackHeight),
+            cornerRadius = radius
+        )
+        val actualX = size.width * progress.studiedFraction.coerceIn(0f, 1f)
+        if (actualX > 0f) {
+            drawRoundRect(
+                color = colors.brand,
+                topLeft = Offset(0f, top),
+                size = Size(actualX, trackHeight),
+                cornerRadius = radius
+            )
+        }
+        val planX = size.width * progress.plannedFraction.coerceIn(0f, 1f)
+        drawLine(
+            color = colors.muted,
+            start = Offset(planX, 1.dp.toPx()),
+            end = Offset(planX, size.height - 1.dp.toPx()),
+            strokeWidth = 2.dp.toPx()
+        )
+        drawCircle(
+            color = colors.text,
+            radius = 5.dp.toPx(),
+            center = Offset(actualX, size.height / 2f)
+        )
     }
 }
 
@@ -326,6 +404,12 @@ private fun sampleReady(): ProgressUi.Ready {
             SubjectGroup(GroupId.A, listOf(SubjectRow("Core Medicine", 120, 300))),
             SubjectGroup(GroupId.B, listOf(SubjectRow("Surgery", 0, 500))),
             SubjectGroup(GroupId.C, listOf(SubjectRow("Pathology", 0, null)))
+        ),
+        bookProgress = BookPageProgress(
+            totalPages = 800,
+            planned = BookPagePosition("Core Medicine", 240, 300, 240),
+            studied = BookPagePosition("Core Medicine", 180, 300, 180),
+            missingBook = null
         ),
         roundSummaries = listOf(
             RoundSummary(1, "Round 1", 53, 120, 2, 60.0, listOf(SubjectRow("Core Medicine", 120, 300), SubjectRow("Surgery", 0, 500))),
