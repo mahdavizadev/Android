@@ -205,74 +205,90 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Speeds up the remaining Group C work by transferring its saved reading days
-     * to Group B. Only future days are moved; completed dates, today's assignment,
-     * round boundaries, mock dates and all study logs remain untouched.
+     * Rebalances only the remaining Group B/Group C reading days around their shared
+     * boundary. This works while Group A or B is current, provided Group C is still
+     * ahead. The current day and every earlier assignment remain fixed.
      */
-    fun accelerateGroupCForGroupB(targetPagesPerDay: Int) = act {
+    fun adjustRemainingGroupPace(group: GroupId, targetPagesPerDay: Int) = act {
+        if (group != GroupId.B && group != GroupId.C) {
+            _message.value = "Only Group B or Group C can be adjusted here."
+            return@act
+        }
         if (targetPagesPerDay < 1) {
-            _message.value = "Enter a Group C pace of at least 1 page per day"
+            _message.value = "Enter a pace of at least 1 page per day."
             return@act
         }
         val c = cfg()
         val round = PaceEngine.paceRound(c)
         val range = PaceEngine.roundDayRange(c)
         if (round == null || range == null) {
-            _message.value = "Select a valid current pace round first"
+            _message.value = "Select a valid pace round first."
             return@act
         }
-        val today = c.dayOf(container.today())
+        val todayDate = container.today()
+        val today = c.dayOf(todayDate)
         val bSegment = c.segments.firstOrNull { it.group == GroupId.B }
         val cSegment = c.segments.firstOrNull { it.group == GroupId.C }
         if (bSegment == null || cSegment == null ||
             bSegment.toDay != cSegment.fromDay - 1 ||
-            today !in bSegment.fromDay..bSegment.toDay ||
-            cSegment.fromDay <= today
+            today >= cSegment.fromDay ||
+            today >= cSegment.toDay ||
+            today < range.first || today > range.last
         ) {
-            _message.value = "This adjustment is available while Group B is active and Group C is still ahead."
+            _message.value = "Adjustments are available while Group A or B is current and before Group C starts."
             return@act
         }
-        val loggedC = repo.log.first().asSequence()
-            .filter { it.date >= round.start && !it.date.isAfter(container.today()) }
+        val logs = repo.log.first()
+        fun loggedPages(g: GroupId): Int = logs.asSequence()
+            .filter { it.date >= round.start && !it.date.isAfter(todayDate) }
             .sumOf { dayLog ->
-                dayLog.entries.filter {
-                    PaceEngine.groupOfSubject(c, it.subject) == GroupId.C
-                }.sumOf { it.pages.coerceAtLeast(0) }
+                dayLog.entries.filter { PaceEngine.groupOfSubject(c, it.subject) == g }
+                    .sumOf { it.pages.coerceAtLeast(0) }
             }
-        val remainingC = (PaceEngine.effectiveGroupTotal(c, GroupId.C) - loggedC).coerceAtLeast(0)
-        if (remainingC == 0) {
-            _message.value = "Group C has no remaining pages to schedule."
+        val remainingB = (PaceEngine.effectiveGroupTotal(c, GroupId.B) - loggedPages(GroupId.B)).coerceAtLeast(0)
+        val remainingC = (PaceEngine.effectiveGroupTotal(c, GroupId.C) - loggedPages(GroupId.C)).coerceAtLeast(0)
+        if (remainingB == 0 || remainingC == 0) {
+            _message.value = "Both groups need remaining pages for this adjustment."
             return@act
         }
         val mockDays = c.mockDates.map { c.dayOf(it) }.toSet()
-        val futureCReadingDays = (maxOf(today + 1, cSegment.fromDay)..cSegment.toDay)
+        val futureDays = (maxOf(today + 1, bSegment.fromDay)..cSegment.toDay)
             .filter { it !in mockDays }
-        if (futureCReadingDays.isEmpty()) {
-            _message.value = "Group C has no future reading days available."
+        if (futureDays.size < 2) {
+            _message.value = "There are not enough future reading days for both groups."
             return@act
         }
-        val requiredDays = ceil(remainingC.toDouble() / targetPagesPerDay)
-            .toInt().coerceIn(1, futureCReadingDays.size)
-        val newCStart = futureCReadingDays[futureCReadingDays.size - requiredDays]
-        if (newCStart <= today) {
-            _message.value = "That pace would move Group C into the past. Choose a slower pace."
-            return@act
+        val requiredDays = ceil(
+            (if (group == GroupId.B) remainingB else remainingC).toDouble() / targetPagesPerDay
+        ).toInt()
+        val allocatedDays = requiredDays.coerceIn(1, futureDays.size - 1)
+        val newBoundary: Int
+        if (group == GroupId.B) {
+            newBoundary = futureDays[allocatedDays - 1]
+        } else {
+            newBoundary = futureDays[futureDays.size - allocatedDays] - 1
         }
-        val savedReadingDays = futureCReadingDays.size - requiredDays
-        if (savedReadingDays <= 0) {
-            _message.value = "That pace does not free any additional reading days for Group B."
+        if (newBoundary <= today || newBoundary >= cSegment.toDay) {
+            _message.value = "That pace cannot fit while keeping at least one future reading day for each group."
             return@act
         }
         val updatedSegments = c.segments.map { segment ->
             when (segment.group) {
-                GroupId.B -> segment.copy(toDay = newCStart - 1)
-                GroupId.C -> segment.copy(fromDay = newCStart)
+                GroupId.B -> segment.copy(toDay = newBoundary)
+                GroupId.C -> segment.copy(fromDay = newBoundary + 1)
                 else -> segment
             }
         }
         val updatedSettings = c.settings.copy(placeholderSegments = false)
         repo.updateConfig(c.copy(settings = updatedSettings, segments = updatedSegments))
-        _message.value = "Group C is now planned at about $targetPagesPerDay pages/day. Group B gained $savedReadingDays reading days. Your logs and completed days were preserved."
+        val bFutureDays = futureDays.count { it <= newBoundary }
+        val cFutureDays = futureDays.size - bFutureDays
+        val effectivePace = if (group == GroupId.B) {
+            remainingB.toDouble() / bFutureDays.coerceAtLeast(1)
+        } else {
+            remainingC.toDouble() / cFutureDays.coerceAtLeast(1)
+        }
+        _message.value = "Updated Group B and C. Group ${group.name} is now scheduled at about ${"%.1f".format(effectivePace)} pages/day; the other group's pace was recalculated automatically. Group A, today's assignment and logs were preserved."
     }
 
     // Manual segments
