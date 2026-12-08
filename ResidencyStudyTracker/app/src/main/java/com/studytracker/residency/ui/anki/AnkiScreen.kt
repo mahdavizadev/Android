@@ -548,7 +548,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                     SectionHeader("Recent study activity")
                                     Text("Cards whose latest Anki review falls within:", style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                        listOf(60 to "1 hour", 180 to "3 hours", 1440 to "Today").forEach { (minutes, label) ->
+                                        listOf(60 to "1 hour", 180 to "3 hours", 1440 to "24 hours").forEach { (minutes, label) ->
                                             if (recentWindowMinutes == minutes) {
                                                 Button(onClick = { loadRecent(minutes) }, modifier = Modifier.weight(1f)) { Text(label) }
                                             } else {
