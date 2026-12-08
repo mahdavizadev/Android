@@ -15,6 +15,7 @@ interface PlanRepository {
     suspend fun updateSettings(s: Settings)
     suspend fun updateConfig(c: PlanConfig)       // rounds, mocks, groups, segments, subjects
     suspend fun upsertDay(d: DayLog)
+    suspend fun upsertDays(days: List<DayLog>) // validate and save a multi-day report atomically
     suspend fun deleteDay(date: LocalDate)
     suspend fun setExamDone(id: Int, done: Boolean)
     suspend fun setExamScore(id: Int, score: String?)

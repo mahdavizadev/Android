@@ -79,7 +79,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val IMPORT = "import"
 
-    val tabs: List<String> = listOf(TODAY, PROGRESS, EXAMS, LOG, ANKI)
+    val tabs: List<String> = listOf(TODAY, ANKI, PROGRESS, EXAMS, LOG)
 }
 
 private sealed interface StartupState {
@@ -97,14 +97,14 @@ private data class TabItem(
 
 private val TabItems = listOf(
     TabItem(Routes.TODAY, R.string.tab_today, R.drawable.ic_today),
+    TabItem(Routes.ANKI, R.string.tab_anki, R.drawable.ic_anki),
     TabItem(Routes.PROGRESS, R.string.tab_progress, R.drawable.ic_progress),
     TabItem(Routes.EXAMS, R.string.tab_exams, R.drawable.ic_exams),
-    TabItem(Routes.LOG, R.string.tab_log, R.drawable.ic_log),
-    TabItem(Routes.ANKI, R.string.tab_anki, R.drawable.ic_anki)
+    TabItem(Routes.LOG, R.string.tab_log, R.drawable.ic_log)
 )
 
 /**
- * Root navigation. A bottom NavigationBar with five tabs (Today, Progress, Exams, Log, Anki);
+ * Root navigation. A bottom NavigationBar with five tabs (Today, Anki, Progress, Exams, Log);
  * tab state is saved and restored when switching. Settings opens from each tab's top bar icon,
  * Import opens from Settings. Starts on Today.
  *
