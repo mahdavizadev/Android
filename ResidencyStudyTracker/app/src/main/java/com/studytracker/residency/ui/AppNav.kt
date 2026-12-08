@@ -104,7 +104,7 @@ private val TabItems = listOf(
 )
 
 /**
- * Root navigation. A bottom NavigationBar with five tabs (Today, Progress, Exams, Log, Anki);
+ * Root navigation. A bottom NavigationBar with five tabs (Today, Anki, Progress, Exams, Log);
  * tab state is saved and restored when switching. Settings opens from each tab's top bar icon,
  * Import opens from Settings. Starts on Today.
  *
