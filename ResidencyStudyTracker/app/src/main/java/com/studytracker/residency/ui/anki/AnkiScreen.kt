@@ -80,6 +80,60 @@ private data class EasyCardCandidate(
 )
 private data class SuspendResult(val suspended: Int, val skipped: Int)
 
+private data class RecentDeckActivity(
+    val deckName: String,
+    val cardCount: Int,
+    val oneRepCount: Int,
+    val lastReviewedAtSeconds: Long
+) {
+    val allTooEasy: Boolean get() = cardCount > 0 && oneRepCount == cardCount
+}
+
+private fun readRecentActivity(
+    context: Context,
+    data: AnkiData,
+    selectedIds: Set<Long>,
+    windowMinutes: Int
+): List<RecentDeckActivity> {
+    val chosen = selectedDecks(data, selectedIds)
+    val visible = chosen.filterNot { deck ->
+        selectedIds.contains(deck.id) && data.decks.any { it.name.startsWith("${deck.name}::") }
+    }.filter { it.totalCards > 0 }
+    val deckNames = visible.associate { it.id to it.name }
+    if (deckNames.isEmpty()) return emptyList()
+
+    val projection = arrayOf("_id", "deck_id", "reps", "queue", "last_review_time_secs")
+    val cursor = context.contentResolver.query(CARDS_URI, projection, null, null, null)
+        ?: throw IllegalStateException("AnkiDroid did not return recent-review data.")
+    data class Counts(var total: Int = 0, var oneRep: Int = 0, var latest: Long = 0L)
+    val counts = mutableMapOf<Long, Counts>()
+    val nowSeconds = System.currentTimeMillis() / 1000L
+    val cutoff = nowSeconds - windowMinutes * 60L
+    cursor.use { c ->
+        val deckColumn = c.getColumnIndexOrThrow("deck_id")
+        val repsColumn = c.getColumnIndexOrThrow("reps")
+        val queueColumn = c.getColumnIndexOrThrow("queue")
+        val timeColumn = c.getColumnIndex("last_review_time_secs")
+        if (timeColumn < 0) {
+            throw IllegalStateException("Your AnkiDroid version does not expose last-review timestamps. Update AnkiDroid to use recent study activity.")
+        }
+        while (c.moveToNext()) {
+            val deckId = c.getLong(deckColumn)
+            if (deckId !in deckNames || c.getInt(queueColumn) == -1 || c.isNull(timeColumn)) continue
+            val reviewedAt = c.getLong(timeColumn)
+            if (reviewedAt < cutoff || reviewedAt > nowSeconds + 60L) continue
+            val row = counts.getOrPut(deckId) { Counts() }
+            row.total++
+            if (c.getInt(repsColumn) == 1) row.oneRep++
+            if (reviewedAt > row.latest) row.latest = reviewedAt
+        }
+    }
+    return counts.mapNotNull { (id, value) ->
+        val name = deckNames[id] ?: return@mapNotNull null
+        RecentDeckActivity(name, value.total, value.oneRep, value.latest)
+    }.sortedBy { it.deckName.lowercase() }
+}
+
 // Keep the last local snapshot in memory so reopening this tab never starts blank.
 private object AnkiDataCache {
     @Volatile var data: AnkiData? = null
@@ -300,6 +354,9 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
     var showSuspendConfirm by remember { mutableStateOf(false) }
     var easyActionLoading by remember { mutableStateOf(false) }
     var easyActionNote by remember { mutableStateOf<String?>(null) }
+    var recentWindowMinutes by remember { mutableStateOf(60) }
+    var recentActivity by remember { mutableStateOf<List<RecentDeckActivity>>(emptyList()) }
+    var recentActivityError by remember { mutableStateOf<String?>(null) }
 
     val findEasyCardsAction: () -> Unit = {
         if (context.checkSelfPermission(ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -336,6 +393,9 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                     AnkiDataCache.data = data
                     availableDecks = data.decks
                     val validIds = selectedIds.intersect(data.decks.map { it.id }.toSet())
+                    val recentResult = runCatching { readRecentActivity(context, data, validIds, recentWindowMinutes) }
+                    recentActivity = recentResult.getOrDefault(emptyList())
+                    recentActivityError = recentResult.exceptionOrNull()?.message
                     if (validIds != selectedIds) {
                         selectedIds = validIds
                         prefs.edit().putStringSet(KEY_SELECTED, validIds.map { it.toString() }.toSet()).apply()
@@ -351,6 +411,24 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                     loading = false
                 }
             }
+        }
+    }
+
+
+    val loadRecent: (Int) -> Unit = { minutes ->
+        recentWindowMinutes = minutes
+        val currentData = (state as? ScreenState.Ready)?.data
+        if (currentData != null && selectedIds.isNotEmpty()) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { readRecentActivity(context, currentData, selectedIds, minutes) }
+                }
+                recentActivity = result.getOrDefault(emptyList())
+                recentActivityError = result.exceptionOrNull()?.message
+            }
+        } else {
+            recentActivity = emptyList()
+            recentActivityError = null
         }
     }
 
@@ -405,7 +483,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                             if (easyActionLoading) {
                                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             } else {
-                                Text("Find easy cards to suspend")
+                                Text("Preview cards to suspend")
                             }
                         }
                         easyActionNote?.let {
@@ -464,6 +542,57 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                 )
                                 snapshotNote?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+                                }
+
+                                AppCard(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    SectionHeader("Recent study activity")
+                                    Text("Cards whose latest Anki review falls within:", style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        listOf(60 to "1 hour", 180 to "3 hours", 1440 to "Today").forEach { (minutes, label) ->
+                                            if (recentWindowMinutes == minutes) {
+                                                Button(onClick = { loadRecent(minutes) }, modifier = Modifier.weight(1f)) { Text(label) }
+                                            } else {
+                                                OutlinedButton(onClick = { loadRecent(minutes) }, modifier = Modifier.weight(1f)) { Text(label) }
+                                            }
+                                        }
+                                    }
+                                    if (recentActivityError != null) {
+                                        Text(recentActivityError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+                                    } else if (recentActivity.isEmpty()) {
+                                        Text("No cards were reviewed in this time window.", style = MaterialTheme.typography.bodyMedium)
+                                    } else {
+                                        val recentTotal = recentActivity.sumOf { it.cardCount }
+                                        val recentAllEasy = recentActivity.all { it.allTooEasy }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            StatChip("Cards studied", recentTotal.toString(), Modifier.weight(1f))
+                                            StatChip("All too easy?", if (recentAllEasy) "Yes" else "No", Modifier.weight(1f))
+                                        }
+                                        recentActivity.forEach { activity ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(activity.deckName.substringAfterLast("::"), style = MaterialTheme.typography.bodyMedium)
+                                                    Text(
+                                                        "${activity.cardCount} studied · last at ${java.time.Instant.ofEpochSecond(activity.lastReviewedAtSeconds).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = LocalAppColors.current.muted
+                                                    )
+                                                }
+                                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(if (activity.allTooEasy) "Yes" else "No", style = MaterialTheme.typography.labelLarge)
+                                                    Text("All too easy?", style = MaterialTheme.typography.labelSmall, color = LocalAppColors.current.muted)
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            "“Yes” means every card in that subdeck reviewed during this window currently has exactly 1 repetition.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = LocalAppColors.current.muted
+                                        )
+                                    }
                                 }
                                 if (separateSubdecks) {
                                     visibleDecks.forEach { deck ->
