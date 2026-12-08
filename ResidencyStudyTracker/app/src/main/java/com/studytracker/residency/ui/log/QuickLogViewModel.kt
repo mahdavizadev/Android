@@ -76,10 +76,23 @@ internal fun quickLogErrors(
             } ?: return@forEach
             val limit = subject.pages?.coerceAtLeast(0) ?: return@forEach
             val alreadyLogged = BookPageLimits.pagesLogged(config, existingLog, subject.name, s.date)
+            val oldDatePages = BookPageLimits.pagesLogged(
+                config, existingLog.filter { it.date == s.date }, subject.name
+            )
             val remaining = (limit - alreadyLogged).coerceAtLeast(0)
             val draftPages = rows.sumOf { it.third }
-            if (draftPages > remaining) {
-                val error = "Only $remaining pages remain for ${subject.name} across all logged days (total: $limit)."
+            val totalBeforeEdit = alreadyLogged + oldDatePages
+            val totalAfterEdit = alreadyLogged + draftPages
+            // Legacy over-limit logs must remain editable so the user can correct them.
+            // Reject only a newly exceeded limit or an increase to an existing overage.
+            if (totalAfterEdit > limit &&
+                (totalBeforeEdit <= limit || totalAfterEdit > totalBeforeEdit)
+            ) {
+                val error = if (totalBeforeEdit > limit) {
+                    "This book is already over its $limit-page limit. Reduce the logged pages before adding more."
+                } else {
+                    "Only $remaining pages remain for ${subject.name} across all logged days (total: $limit)."
+                }
                 rows.forEach { (entry, _, _) -> out["p${entry.id}"] = error }
             }
         }
