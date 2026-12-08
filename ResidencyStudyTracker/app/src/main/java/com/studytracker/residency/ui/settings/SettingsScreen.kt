@@ -1,5 +1,6 @@
 package com.studytracker.residency.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +56,12 @@ private enum class SettingsPage(val title: String, val description: String) {
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpenImport: () -> Unit) {
+fun SettingsScreen(
+    container: AppContainer,
+    onBack: () -> Unit,
+    onOpenImport: () -> Unit,
+    isCurrent: Boolean = true
+) {
     val vm = appViewModel(container) { SettingsViewModel(it) }
     val config by vm.config.collectAsStateWithLifecycle()
     val editor by vm.segmentEditor.collectAsStateWithLifecycle()
@@ -63,6 +69,12 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpenImport: ()
     val snack = remember { SnackbarHostState() }
     var pageName by rememberSaveable { mutableStateOf<String?>(null) }
     val page = SettingsPage.entries.firstOrNull { it.name == pageName }
+
+    // System Back should first close the open Settings subsection. At the Settings root,
+    // let Navigation Compose return to the tab that opened Settings.
+    BackHandler(enabled = isCurrent && page != null) {
+        pageName = null
+    }
 
     LaunchedEffect(message) {
         val m = message
