@@ -164,8 +164,8 @@ private fun NextExamReadinessSummary(readiness: NextExamReadiness) {
         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content)
     )
     Text(
-        "\${Jalali.formatShort(readiness.exam.date)} · " +
-            if (readiness.daysUntil == 0) "Today" else "in \${readiness.daysUntil} days",
+        "${Jalali.formatShort(readiness.exam.date)} · " +
+            if (readiness.daysUntil == 0) "Today" else "in ${readiness.daysUntil} days",
         style = AppText.caption,
         color = colors.muted
     )
@@ -182,7 +182,7 @@ private fun NextExamReadinessSummary(readiness: NextExamReadiness) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(book.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text(
-                    if (book.pages != null) "\${book.readPages} / \${book.pages}" else "\${book.readPages} read",
+                    if (book.pages != null) "${book.readPages} / ${book.pages}" else "${book.readPages} read",
                     style = AppText.caption,
                     color = colors.muted
                 )
@@ -191,7 +191,7 @@ private fun NextExamReadinessSummary(readiness: NextExamReadiness) {
                 ThinProgressBar(
                     progress = (book.readPages.toFloat() / book.pages).coerceIn(0f, 1f),
                     color = colors.brand,
-                    contentDescription = "\${book.name}: \${book.readPages} of \${book.pages} pages"
+                    contentDescription = "${book.name}: ${book.readPages} of ${book.pages} pages"
                 )
             }
             val status = when {
@@ -199,8 +199,8 @@ private fun NextExamReadinessSummary(readiness: NextExamReadiness) {
                 book.pages == null || book.pages <= 0 -> "Add this book's page count"
                 book.projectedCompletion == null -> "No reliable completion projection"
                 book.projectedCompletion.isAfter(readiness.exam.date) ->
-                    "At risk · projected \${Jalali.formatShort(book.projectedCompletion)}"
-                else -> "On track · projected \${Jalali.formatShort(book.projectedCompletion)}"
+                    "At risk · projected ${Jalali.formatShort(book.projectedCompletion)}"
+                else -> "On track · projected ${Jalali.formatShort(book.projectedCompletion)}"
             }
             Text(
                 status,
