@@ -566,4 +566,70 @@ class PaceEngineTest {
         assertEquals(0, PaceEngine.groupState(c, log, GroupId.A, 2).done)
         assertEquals(0.0, PaceEngine.studiedCumulative(c, log).last(), 0.0)
     }
+
+
+    @Test
+    fun dashboard_live_stats_use_latest_saved_today_log_but_today_target_stays_frozen() {
+        val c = cfg()
+        val today = 7 // First scheduled Group B day.
+        val before = PaceEngine.groupState(c, emptyList(), GroupId.B, today, includeCurrentDay = true)
+        val log = listOf(day(c, today, "Nephrology" to 100))
+        val after = PaceEngine.groupState(c, log, GroupId.B, today, includeCurrentDay = true)
+
+        assertEquals(0, before.done)
+        assertEquals(100, after.done)
+        // B's balance also includes any A carryover, so assert the saved-log delta.
+        assertEquals(100, before.pagesLeft - after.pagesLeft)
+        assertTrue(after.livePace < before.livePace)
+
+        val frozenBefore = PaceEngine.dayTarget(c, emptyList(), today) as DayTarget.Reading
+        val frozenAfter = PaceEngine.dayTarget(c, log, today) as DayTarget.Reading
+        assertEquals(frozenBefore.pages, frozenAfter.pages, 1e-9)
+
+        val tomorrowBefore = PaceEngine.dayTarget(c, emptyList(), today + 1) as DayTarget.Reading
+        val tomorrowAfter = PaceEngine.dayTarget(c, log, today + 1) as DayTarget.Reading
+        assertTrue("A saved 100-page log must lower tomorrow's required target",
+            tomorrowAfter.pages < tomorrowBefore.pages)
+    }
+
+    @Test
+    fun dashboard_reclassifies_existing_logs_when_a_book_group_is_changed() {
+        val original = cfg()
+        val log = listOf(day(original, 7, "Nephrology" to 120))
+        val reassigned = original.copy(
+            subjects = original.subjects.map {
+                if (it.name == "Nephrology") it.copy(group = GroupId.C) else it
+            },
+            // Keep the already-confirmed calendar boundaries fixed for this assertion.
+            segments = listOf(
+                Segment(GroupId.A, 1, 6),
+                Segment(GroupId.B, 7, 42),
+                Segment(GroupId.C, 43, 53)
+            )
+        )
+
+        val beforeB = PaceEngine.groupState(original, log, GroupId.B, 7, includeCurrentDay = true)
+        val afterB = PaceEngine.groupState(reassigned, log, GroupId.B, 7, includeCurrentDay = true)
+        val afterC = PaceEngine.groupState(reassigned, log, GroupId.C, 7, includeCurrentDay = true)
+
+        assertEquals(120, beforeB.done)
+        assertEquals(0, afterB.done)
+        assertEquals(120, afterC.done)
+    }
+
+    @Test
+    fun dashboard_uses_latest_confirmed_book_page_counts_for_group_totals() {
+        val original = cfg()
+        val updated = original.copy(
+            subjects = original.subjects.map {
+                if (it.name == "Endocrine") it.copy(pages = 300) else it
+            }
+        )
+
+        assertEquals(1228, PaceEngine.effectiveGroupTotal(original, GroupId.A))
+        assertEquals(1255, PaceEngine.effectiveGroupTotal(updated, GroupId.A))
+        assertEquals(1255,
+            PaceEngine.groupState(updated, emptyList(), GroupId.A, 1).total)
+    }
+
 }
