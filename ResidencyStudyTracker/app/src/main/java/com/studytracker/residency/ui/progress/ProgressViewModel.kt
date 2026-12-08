@@ -46,13 +46,6 @@ sealed interface ProgressUi {
         val title: String,
         val subtitle: String,
         val banner: BannerInfo?,
-        val anchor: LocalDate,
-        val baseline: List<Double>,
-        val studied: List<Double>,
-        val mockDays: List<Int>,
-        val todayDay: Int,
-        val ahead: Double,
-        val started: Boolean,
         val groups: List<GroupProgress>,
         val subjectGroups: List<SubjectGroup>,
         val roundSummaries: List<RoundSummary>,
@@ -83,11 +76,8 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
             val header = ScreenLogic.header(c, today)
             val n = c.dayOf(today)
             val baseline = PaceEngine.baselineCumulative(c)
-            val studied = PaceEngine.studiedCumulative(c, log)
             val range = PaceEngine.roundDayRange(c)
             val through = if (range == null || n < range.first) 0 else minOf(n, range.last)
-            val ahead = if (through >= 1) PaceEngine.aheadBehind(c, log, through) else 0.0
-            val todayDay = minOf(through, studied.size)
             val bookProgress = BookPageProgressCalculator.calculate(
                 config = c,
                 log = log,
@@ -150,13 +140,6 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
                 title = header.title,
                 subtitle = header.subtitle,
                 banner = ScreenLogic.banner(c, log, today),
-                anchor = c.settings.anchor,
-                baseline = baseline,
-                studied = studied,
-                mockDays = c.mockDates.map { c.dayOf(it) }.filter { it in 1..baseline.size }.distinct().sorted(),
-                todayDay = todayDay,
-                ahead = ahead,
-                started = through >= 1,
                 groups = groups,
                 subjectGroups = subjectGroups,
                 roundSummaries = roundSummaries,
