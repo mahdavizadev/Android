@@ -31,6 +31,27 @@ data class Round(val id: Int, val name: String, val start: LocalDate, val end: L
 data class Segment(val group: GroupId, val fromDay: Int, val toDay: Int)
 data class Subject(val name: String, val group: GroupId, val pages: Int?)
 
+/**
+ * Moves a book one position within its own group. Group ordering remains controlled separately
+ * by Settings.groupOrder, while this list order determines the book sequence inside each group.
+ */
+fun moveSubjectWithinGroup(subjects: List<Subject>, name: String, delta: Int): List<Subject> {
+    if (delta != -1 && delta != 1) return subjects
+    val currentIndex = subjects.indexOfFirst { it.name == name }
+    if (currentIndex < 0) return subjects
+
+    val group = subjects[currentIndex].group
+    val groupIndices = subjects.indices.filter { subjects[it].group == group }
+    val groupPosition = groupIndices.indexOf(currentIndex)
+    val targetIndex = groupIndices.getOrNull(groupPosition + delta) ?: return subjects
+
+    return subjects.toMutableList().also { ordered ->
+        val current = ordered[currentIndex]
+        ordered[currentIndex] = ordered[targetIndex]
+        ordered[targetIndex] = current
+    }
+}
+
 data class Exam(
     val id: Int,
     val roundId: Int,

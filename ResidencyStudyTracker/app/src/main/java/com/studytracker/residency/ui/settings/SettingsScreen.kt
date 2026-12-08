@@ -49,7 +49,7 @@ private enum class SettingsPage(val title: String, val description: String) {
     PLAN("Study plan", "Dates, daily hours and pace calculation"),
     ROUNDS("Rounds & mocks", "Round dates, pace round and mock days"),
     GROUPS("Groups", "Group order, page totals and reading segments"),
-    SUBJECTS("Subjects", "Subject list and page counts"),
+    SUBJECTS("Books & order", "Set book sequence, groups and page counts"),
     APPEARANCE("Appearance", "Color palette and light or dark mode"),
     REMINDERS("Reminders & backup", "Daily notifications and data backup")
 }
