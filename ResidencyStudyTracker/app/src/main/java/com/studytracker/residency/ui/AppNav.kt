@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -94,6 +95,13 @@ private data class TabItem(
     @StringRes val label: Int,
     @DrawableRes val icon: Int
 )
+
+/** +1 for moving forward through the tab row, -1 for moving backward, 0 otherwise. */
+private fun tabMotionDirection(fromRoute: String?, toRoute: String?): Int {
+    val from = Routes.tabs.indexOf(fromRoute)
+    val to = Routes.tabs.indexOf(toRoute)
+    return if (from < 0 || to < 0 || from == to) 0 else if (to > from) 1 else -1
+}
 
 private val TabItems = listOf(
     TabItem(Routes.TODAY, R.string.tab_today, R.drawable.ic_today),
@@ -207,10 +215,31 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                         )
                     }
                 },
-            enterTransition = { fadeIn(appTween()) },
-            exitTransition = { fadeOut(appTween()) },
-            popEnterTransition = { fadeIn(appTween()) },
-            popExitTransition = { fadeOut(appTween()) }
+            // Restrained directional motion keeps tab changes responsive and professional.
+            enterTransition = {
+                val direction = tabMotionDirection(initialState.destination.route, targetState.destination.route)
+                if (direction == 0) fadeIn(tween(durationMillis = 180))
+                else slideInHorizontally(tween(durationMillis = 220)) { width -> direction * (width / 5) } +
+                    fadeIn(tween(durationMillis = 180, delayMillis = 20), initialAlpha = 0.92f)
+            },
+            exitTransition = {
+                val direction = tabMotionDirection(initialState.destination.route, targetState.destination.route)
+                if (direction == 0) fadeOut(tween(durationMillis = 160))
+                else slideOutHorizontally(tween(durationMillis = 220)) { width -> -direction * (width / 5) } +
+                    fadeOut(tween(durationMillis = 160))
+            },
+            popEnterTransition = {
+                val direction = tabMotionDirection(initialState.destination.route, targetState.destination.route)
+                if (direction == 0) fadeIn(tween(durationMillis = 180))
+                else slideInHorizontally(tween(durationMillis = 220)) { width -> direction * (width / 5) } +
+                    fadeIn(tween(durationMillis = 180, delayMillis = 20), initialAlpha = 0.92f)
+            },
+            popExitTransition = {
+                val direction = tabMotionDirection(initialState.destination.route, targetState.destination.route)
+                if (direction == 0) fadeOut(tween(durationMillis = 160))
+                else slideOutHorizontally(tween(durationMillis = 220)) { width -> -direction * (width / 5) } +
+                    fadeOut(tween(durationMillis = 160))
+            }
         ) {
             composable(Routes.TODAY) {
                 TodayScreen(container = container, onOpenSettings = openSettings)
