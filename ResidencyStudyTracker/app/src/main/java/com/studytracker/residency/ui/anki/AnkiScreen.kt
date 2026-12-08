@@ -1,8 +1,10 @@
 package com.studytracker.residency.ui.anki
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.text.Html
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -61,9 +64,20 @@ private const val KEY_DAILY_HISTORY = "daily_deck_history"
 private const val KEY_LAST_REFRESH = "last_refresh_at"
 private val CARDS_URI = Uri.parse("content://com.ichi2.anki.flashcards/cards")
 private val DECKS_URI = Uri.parse("content://com.ichi2.anki.flashcards/decks")
+private val SCHEDULE_URI = Uri.parse("content://com.ichi2.anki.flashcards/schedule")
+private const val DAUGHTER_DECK = "The Daughter"
+private const val EASY_CARD_SEARCH = """deck:"The Daughter" -is:new -is:suspended prop:reps=1"""
 
 private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int, val suspended: Int, val totalCards: Int)
 private data class AnkiData(val decks: List<DeckProgress>)
+private data class EasyCardCandidate(
+    val cardId: Long,
+    val noteId: Long,
+    val cardOrd: Int,
+    val deckName: String,
+    val questionPreview: String
+)
+private data class SuspendResult(val suspended: Int, val skipped: Int)
 
 // Keep the last local snapshot in memory so reopening this tab never starts blank.
 private object AnkiDataCache {
@@ -110,6 +124,62 @@ private fun readAnkiData(context: Context): AnkiData {
         val count = counts[id] ?: (0 to 0)
         DeckProgress(id, name, count.first, count.second, suspendedCounts[id] ?: 0, totals[id] ?: 0)
     }.sortedBy { it.name.lowercase() })
+}
+
+private fun findEasyCards(context: Context, data: AnkiData): List<EasyCardCandidate> {
+    val deckNames = data.decks.associate { it.id to it.name }
+    if (deckNames.values.none { it == DAUGHTER_DECK || it.startsWith("$DAUGHTER_DECK::") }) {
+        throw IllegalStateException("The Daughter deck was not found in AnkiDroid.")
+    }
+    val projection = arrayOf("_id", "note_id", "ord", "deck_id", "reps", "queue", "question")
+    val cursor = context.contentResolver.query(
+        CARDS_URI, projection, EASY_CARD_SEARCH, null, null
+    ) ?: throw IllegalStateException("AnkiDroid did not return the easy-card search results.")
+    val matches = mutableListOf<EasyCardCandidate>()
+    cursor.use { c ->
+        val cardId = c.getColumnIndexOrThrow("_id")
+        val noteId = c.getColumnIndexOrThrow("note_id")
+        val ord = c.getColumnIndexOrThrow("ord")
+        val deckId = c.getColumnIndexOrThrow("deck_id")
+        val reps = c.getColumnIndexOrThrow("reps")
+        val queue = c.getColumnIndexOrThrow("queue")
+        val question = c.getColumnIndexOrThrow("question")
+        while (c.moveToNext()) {
+            val name = deckNames[c.getLong(deckId)] ?: continue
+            val repetitionCount = c.getInt(reps)
+            val queueValue = c.getInt(queue)
+            // Re-check the essential conditions locally; never act on an unexpected provider row.
+            if (repetitionCount != 1 || queueValue == -1) continue
+            if (name != DAUGHTER_DECK && !name.startsWith("$DAUGHTER_DECK::")) continue
+            val plainQuestion = Html.fromHtml(
+                c.getString(question).orEmpty(),
+                Html.FROM_HTML_MODE_COMPACT
+            ).toString().replace(Regex("\\s+"), " ").trim().take(180)
+            matches += EasyCardCandidate(
+                c.getLong(cardId), c.getLong(noteId), c.getInt(ord), name,
+                plainQuestion.ifBlank { "(No text preview available)" }
+            )
+        }
+    }
+    return matches.sortedWith(compareBy<EasyCardCandidate> { it.deckName.lowercase() }.thenBy { it.cardId })
+}
+
+private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): SuspendResult {
+    // Re-run the exact search immediately before writing. Cards that changed since preview are skipped.
+    val latestCollection = readAnkiData(context)
+    val stillEligible = findEasyCards(context, latestCollection)
+        .filter { it.cardId in selectedCardIds }
+    var suspended = 0
+    stillEligible.forEach { card ->
+        val values = ContentValues().apply {
+            put("note_id", card.noteId)
+            put("ord", card.cardOrd)
+            put("suspended", 1)
+        }
+        val updated = context.contentResolver.update(SCHEDULE_URI, values, null, null)
+        if (updated > 0) suspended++
+    }
+    return SuspendResult(suspended, selectedCardIds.size - suspended)
 }
 
 private fun selectedDecks(data: AnkiData, selectedIds: Set<Long>): List<DeckProgress> {
@@ -197,6 +267,36 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
     }
     var separateSubdecks by remember { mutableStateOf(prefs.getBoolean(KEY_SEPARATE, true)) }
     var snapshotNote by remember { mutableStateOf(prefs.getString(KEY_LAST_REFRESH, null)?.let { "Last snapshot $it" }) }
+    var easyCards by remember { mutableStateOf<List<EasyCardCandidate>>(emptyList()) }
+    var selectedEasyCardIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showEasyPreview by remember { mutableStateOf(false) }
+    var showSuspendConfirm by remember { mutableStateOf(false) }
+    var easyActionLoading by remember { mutableStateOf(false) }
+    var easyActionNote by remember { mutableStateOf<String?>(null) }
+
+    val findEasyCardsAction: () -> Unit = {
+        if (context.checkSelfPermission(ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            state = ScreenState.Denied
+        } else if (!easyActionLoading && !loading) {
+            easyActionLoading = true
+            easyActionNote = null
+            scope.launch {
+                try {
+                    val found = withContext(Dispatchers.IO) {
+                        val latest = readAnkiData(context)
+                        findEasyCards(context, latest)
+                    }
+                    easyCards = found
+                    selectedEasyCardIds = found.map { it.cardId }.toSet()
+                    showEasyPreview = true
+                } catch (e: Exception) {
+                    easyActionNote = e.message ?: "Could not safely search for easy cards."
+                } finally {
+                    easyActionLoading = false
+                }
+            }
+        }
+    }
 
     val refresh: () -> Unit = {
         if (context.checkSelfPermission(ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -270,6 +370,21 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                             }
                         }
                     }
+                    if (state is ScreenState.Ready) {
+                        OutlinedButton(
+                            onClick = findEasyCardsAction,
+                            enabled = !easyActionLoading && !loading
+                        ) {
+                            if (easyActionLoading) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Find easy cards to suspend")
+                            }
+                        }
+                        easyActionNote?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+                        }
+                    }
                     when (val current = state) {
                         ScreenState.NotConnected -> Text("Connect to AnkiDroid to read your collection locally. No AnkiWeb or internet connection is used.")
                         ScreenState.Denied -> Text("AnkiDroid database permission was not granted.")
@@ -278,14 +393,20 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                             val chosen = selectedDecks(current.data, selectedIds)
                             if (selectedIds.isEmpty()) {
                                 Text("No decks selected yet. Choose one or more decks to begin.")
-                            } else if (chosen.isEmpty()) {
+                            } else if (chosen.isEmpty() || visibleDecks.isEmpty()) {
                                 Text("The selected decks are no longer available. Choose your decks again.")
                             } else {
-                                val newTotal = chosen.sumOf { it.newCards }
-                                val studiedTotal = chosen.sumOf { it.studied }
-                                val allTotal = chosen.sumOf { it.totalCards }
+                                // Hide selected parent decks when their subdecks are present; the subject list
+                                // should contain the actual subdecks, not an empty parent row.
+                                val visibleDecks = chosen.filterNot { deck ->
+                                    selectedIds.contains(deck.id) &&
+                                        current.data.decks.any { it.name.startsWith("${deck.name}::") }
+                                }.filter { it.totalCards > 0 }
+                                val newTotal = visibleDecks.sumOf { it.newCards }
+                                val studiedTotal = visibleDecks.sumOf { it.studied }
+                                val allTotal = visibleDecks.sumOf { it.totalCards }
                                 val keptPercent = if (allTotal > 0) studiedTotal * 100.0 / allTotal else 0.0
-                                val startedSubjects = chosen.filter {
+                                val startedSubjects = visibleDecks.filter {
                                     it.totalCards > 0 && it.studied > 0
                                 }
                                 val averageKeptPerStartedSubject =
@@ -318,8 +439,8 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
                                 }
                                 if (separateSubdecks) {
-                                    chosen.forEach { deck ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    visibleDecks.forEach { deck ->
+                                        AppCard(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                             Text(deck.name, style = MaterialTheme.typography.titleSmall)
                                             val noLongerNew = deck.studied + deck.suspended
                                             val progress = if (deck.totalCards > 0) noLongerNew.toFloat() / deck.totalCards else 0f
@@ -351,7 +472,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                         StatChip("New", newTotal.toString(), Modifier.weight(1f))
                                         StatChip("Studied & kept", studiedTotal.toString(), Modifier.weight(1f))
                                     }
-                                    Text("${selectedIds.size} selected deck(s)", style = MaterialTheme.typography.bodySmall)
+                                    Text("${visibleDecks.size} subdeck(s) shown", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                             Text("Suspended cards are excluded. Counts update when you return to this tab or refresh.", style = MaterialTheme.typography.bodySmall)
@@ -381,6 +502,114 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showEasyPreview) {
+        AlertDialog(
+            onDismissRequest = { showEasyPreview = false },
+            title = { Text("Review easy cards") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${easyCards.size} cards match the rule in The Daughter and its subdecks.")
+                    Text(
+                        "Only checked cards will be considered. Each one will be checked again before suspension.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (easyCards.isEmpty()) {
+                        Text("No unsuspended cards currently match: prop:reps=1.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(easyCards, key = { it.cardId }) { card ->
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Checkbox(
+                                        checked = card.cardId in selectedEasyCardIds,
+                                        onCheckedChange = { checked ->
+                                            selectedEasyCardIds = if (checked) {
+                                                selectedEasyCardIds + card.cardId
+                                            } else {
+                                                selectedEasyCardIds - card.cardId
+                                            }
+                                        }
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(card.deckName, style = MaterialTheme.typography.labelMedium)
+                                        Text(card.questionPreview, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text("${selectedEasyCardIds.size} selected", style = MaterialTheme.typography.labelMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = selectedEasyCardIds.isNotEmpty(),
+                    onClick = {
+                        showEasyPreview = false
+                        showSuspendConfirm = true
+                    }
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEasyPreview = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showSuspendConfirm) {
+        val countToSuspend = selectedEasyCardIds.size
+        AlertDialog(
+            onDismissRequest = { showSuspendConfirm = false },
+            title = { Text("Confirm suspension") },
+            text = {
+                Text(
+                    "Suspend exactly $countToSuspend selected cards? Rounds will re-check that each card still has exactly 1 repetition and is not already suspended. Cards that no longer match will be skipped."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val idsToSuspend = selectedEasyCardIds
+                        showSuspendConfirm = false
+                        easyActionLoading = true
+                        easyActionNote = null
+                        scope.launch {
+                            var result: SuspendResult? = null
+                            try {
+                                result = withContext(Dispatchers.IO) {
+                                    suspendEasyCards(context, idsToSuspend)
+                                }
+                                val refreshed = withContext(Dispatchers.IO) { readAnkiData(context) }
+                                AnkiDataCache.data = refreshed
+                                availableDecks = refreshed.decks
+                                state = ScreenState.Ready(refreshed)
+                                snapshotNote = saveDailySnapshot(prefs, refreshed, selectedIds)
+                                easyActionNote =
+                                    "Suspended ${result.suspended} card(s); ${result.skipped} skipped or not applied."
+                            } catch (e: Exception) {
+                                easyActionNote = if (result == null) {
+                                    "No suspension was confirmed: ${e.message ?: "AnkiDroid operation failed"}"
+                                } else {
+                                    "Suspended ${result.suspended} card(s), but the refresh failed. Reopen Anki and refresh to verify the counts."
+                                }
+                            } finally {
+                                easyActionLoading = false
+                            }
+                        }
+                    }
+                ) { Text("Suspend $countToSuspend cards") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSuspendConfirm = false }) { Text("Go back") }
+            }
+        )
     }
 
     if (showDeckDialog) {
