@@ -45,6 +45,8 @@ import com.studytracker.residency.R
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.GroupState
+import com.studytracker.residency.domain.Jalali
+import com.studytracker.residency.domain.NextExamReadiness
 import com.studytracker.residency.domain.BookPageProgress
 import com.studytracker.residency.domain.BookPagePosition
 import com.studytracker.residency.domain.ThemeMode
@@ -93,6 +95,23 @@ internal fun ProgressContent(ui: ProgressUi, onOpenSettings: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
             ) {
                 if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
+                item(key = "study-timeline") {
+                    AppCard {
+                        SectionHeader("Study plan timeline")
+                        ProgressChart(
+                            baseline = ui.chartBaseline,
+                            studied = ui.chartStudied,
+                            mockDays = ui.chartMockDays,
+                            todayDay = ui.chartTodayDay,
+                            dayLabel = { day -> ui.chartDayLabels.getOrNull(day - 1) ?: "Day $day" }
+                        )
+                    }
+                }
+                ui.nextExamReadiness?.let { readiness ->
+                    item(key = "next-exam-readiness") {
+                        AppCard { NextExamReadinessSummary(readiness) }
+                    }
+                }
                 if (ui.roundSummaries.isNotEmpty()) {
                     item(key = "round-report") {
                         AppCard {
@@ -133,6 +152,79 @@ internal fun ProgressContent(ui: ProgressUi, onOpenSettings: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NextExamReadinessSummary(readiness: NextExamReadiness) {
+    val colors = LocalAppColors.current
+    SectionHeader("Next exam readiness")
+    Text(
+        readiness.exam.subjects,
+        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content)
+    )
+    Text(
+        "${Jalali.formatShort(readiness.exam.date)} · " +
+            if (readiness.daysUntil == 0) "Today" else "in ${readiness.daysUntil} days",
+        style = AppText.caption,
+        color = colors.muted
+    )
+    if (readiness.unmatched) {
+        Text(
+            "I couldn't match this exam's subject description to your configured books. Check the exam subject names or book aliases.",
+            style = AppText.caption,
+            color = colors.bad
+        )
+        return
+    }
+    readiness.books.forEach { book ->
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(book.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(
+                    if (book.pages != null) "${book.readPages} / ${book.pages}" else "${book.readPages} read",
+                    style = AppText.caption,
+                    color = colors.muted
+                )
+            }
+            if (book.pages != null && book.pages > 0) {
+                ThinProgressBar(
+                    progress = (book.readPages.toFloat() / book.pages).coerceIn(0f, 1f),
+                    color = colors.brand,
+                    contentDescription = "${book.name}: ${book.readPages} of ${book.pages} pages"
+                )
+            }
+            val status = when {
+                book.complete -> "Completed"
+                book.pages == null || book.pages <= 0 -> "Add this book's page count"
+                book.projectedCompletion == null -> "No reliable completion projection"
+                book.projectedCompletion.isAfter(readiness.exam.date) ->
+                    "At risk · projected ${Jalali.formatShort(book.projectedCompletion)}"
+                else -> "On track · projected ${Jalali.formatShort(book.projectedCompletion)}"
+            }
+            Text(
+                status,
+                style = AppText.caption,
+                color = when {
+                    book.complete -> colors.brand
+                    book.projectedCompletion != null && book.projectedCompletion.isAfter(readiness.exam.date) -> colors.bad
+                    else -> colors.muted
+                }
+            )
+        }
+    }
+    if (!readiness.projectionAvailable) {
+        Text(
+            "The schedule for this exam round is unavailable, so only logged book completion can be shown.",
+            style = AppText.caption,
+            color = colors.muted
+        )
+    } else if (readiness.projectionUsesDefaultSchedule) {
+        Text(
+            "This exam is in another round. Its projection uses the standard group allocation, not custom day boundaries from the active round.",
+            style = AppText.caption,
+            color = colors.muted
+        )
     }
 }
 
