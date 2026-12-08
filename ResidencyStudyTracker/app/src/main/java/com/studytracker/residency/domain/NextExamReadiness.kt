@@ -88,11 +88,17 @@ object NextExamReadinessCalculator {
             .distinct()
             .flatMap { group -> config.subjects.filter { it.group == group } }
         var cumulativeEnd = 0
+        var unknownPageCountBefore = false
         val plannedFinishByName = HashMap<String, LocalDate>()
         if (isPaceRound && baseline.isNotEmpty()) {
             for (book in orderedBooks) {
-                val pages = book.pages ?: continue
+                val pages = book.pages
+                if (pages == null || pages <= 0) {
+                    unknownPageCountBefore = true
+                    continue
+                }
                 cumulativeEnd += pages
+                if (unknownPageCountBefore) continue
                 val plannedDay = baseline.indexOfFirst { it + 0.0001 >= cumulativeEnd.toDouble() } + 1
                 if (plannedDay > 0 && plannedDay <= baseline.size) {
                     plannedFinishByName[book.name] = config.dateOf(plannedDay).plusDays(delayDays.toLong())
@@ -117,7 +123,7 @@ object NextExamReadinessCalculator {
             daysUntil = ChronoUnit.DAYS.between(today, next.date).toInt(),
             books = books,
             unmatched = false,
-            projectionAvailable = isPaceRound && books.any { it.projectedCompletion != null || it.complete }
+            projectionAvailable = isPaceRound
         )
     }
 
