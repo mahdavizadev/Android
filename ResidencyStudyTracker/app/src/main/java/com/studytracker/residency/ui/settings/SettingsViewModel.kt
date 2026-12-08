@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.ceil
 
 data class SegmentEditor(val draft: List<Segment>, val integrity: Integrity)
 
@@ -201,6 +202,77 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         repo.updateConfig(withSettings.copy(segments = PaceEngine.buildSegments(withSettings)))
         _draft.value = null
         _message.value = "Segments rebuilt from the baselines"
+    }
+
+    /**
+     * Speeds up the remaining Group C work by transferring its saved reading days
+     * to Group B. Only future days are moved; completed dates, today's assignment,
+     * round boundaries, mock dates and all study logs remain untouched.
+     */
+    fun accelerateGroupCForGroupB(targetPagesPerDay: Int) = act {
+        if (targetPagesPerDay < 1) {
+            _message.value = "Enter a Group C pace of at least 1 page per day"
+            return@act
+        }
+        val c = cfg()
+        val round = PaceEngine.paceRound(c)
+        val range = PaceEngine.roundDayRange(c)
+        if (round == null || range == null) {
+            _message.value = "Select a valid current pace round first"
+            return@act
+        }
+        val today = c.dayOf(container.today())
+        val bSegment = c.segments.firstOrNull { it.group == GroupId.B }
+        val cSegment = c.segments.firstOrNull { it.group == GroupId.C }
+        if (bSegment == null || cSegment == null ||
+            bSegment.toDay != cSegment.fromDay - 1 ||
+            today !in bSegment.fromDay..bSegment.toDay ||
+            cSegment.fromDay <= today
+        ) {
+            _message.value = "This adjustment is available while Group B is active and Group C is still ahead."
+            return@act
+        }
+        val loggedC = repo.log.first().asSequence()
+            .filter { it.date >= round.start && !it.date.isAfter(container.today()) }
+            .sumOf { dayLog ->
+                dayLog.entries.filter {
+                    PaceEngine.groupOfSubject(c, it.subject) == GroupId.C
+                }.sumOf { it.pages.coerceAtLeast(0) }
+            }
+        val remainingC = (PaceEngine.effectiveGroupTotal(c, GroupId.C) - loggedC).coerceAtLeast(0)
+        if (remainingC == 0) {
+            _message.value = "Group C has no remaining pages to schedule."
+            return@act
+        }
+        val mockDays = c.mockDates.map { c.dayOf(it) }.toSet()
+        val futureCReadingDays = (maxOf(today + 1, cSegment.fromDay)..cSegment.toDay)
+            .filter { it !in mockDays }
+        if (futureCReadingDays.isEmpty()) {
+            _message.value = "Group C has no future reading days available."
+            return@act
+        }
+        val requiredDays = ceil(remainingC.toDouble() / targetPagesPerDay)
+            .toInt().coerceIn(1, futureCReadingDays.size)
+        val newCStart = futureCReadingDays[futureCReadingDays.size - requiredDays]
+        if (newCStart <= today) {
+            _message.value = "That pace would move Group C into the past. Choose a slower pace."
+            return@act
+        }
+        val savedReadingDays = futureCReadingDays.size - requiredDays
+        if (savedReadingDays <= 0) {
+            _message.value = "That pace does not free any additional reading days for Group B."
+            return@act
+        }
+        val updatedSegments = c.segments.map { segment ->
+            when (segment.group) {
+                GroupId.B -> segment.copy(toDay = newCStart - 1)
+                GroupId.C -> segment.copy(fromDay = newCStart)
+                else -> segment
+            }
+        }
+        val updatedSettings = c.settings.copy(placeholderSegments = false)
+        repo.updateConfig(c.copy(settings = updatedSettings, segments = updatedSegments))
+        _message.value = "Group C is now planned at about $targetPagesPerDay pages/day. Group B gained $savedReadingDays reading days. Your logs and completed days were preserved."
     }
 
     // Manual segments
