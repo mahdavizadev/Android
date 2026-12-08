@@ -159,7 +159,7 @@ fun GroupSummary(state: GroupState, modifier: Modifier = Modifier) {
                 color = colors.muted
             )
             Text(
-                if (state.pagesLeft <= 0) "Group complete" else "Live pace ${formatFigure(state.livePace)}/day",
+                if (state.pagesLeft <= 0) "Group complete" else "Required pace from today (today included): ${formatFigure(state.livePace)}/day",
                 style = AppText.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = if (state.pagesLeft <= 0) colors.ok else colors.muted
             )
