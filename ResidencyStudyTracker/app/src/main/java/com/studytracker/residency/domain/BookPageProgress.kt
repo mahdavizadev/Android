@@ -1,5 +1,7 @@
 package com.studytracker.residency.domain
 
+import kotlin.math.roundToInt
+
 /**
  * A point on the user's ordered book/page sequence. cumulativePages is the
  * number of pages completed from the beginning of that sequence.
@@ -44,7 +46,7 @@ object BookPageProgressCalculator {
         if (missing != null) return BookPageProgress(0, null, null, missing)
 
         val totalPages = books.sumOf { it.pages ?: 0 }
-        val plannedCount = plannedPages.coerceAtLeast(0.0).toInt().coerceAtMost(totalPages)
+        val plannedCount = plannedPages.coerceAtLeast(0.0).roundToInt().coerceAtMost(totalPages)
         val planned = positionAt(books, plannedCount)
 
         val range = PaceEngine.roundDayRange(config)
