@@ -163,6 +163,27 @@ internal fun SubjectsSection(c: PlanConfig, vm: SettingsViewModel) {
     val colors = LocalAppColors.current
     var newSubject by remember { mutableStateOf("") }
     SettingsCard("Subjects") {
+        val booksWithPages = c.subjects.count { it.pages != null }
+        val allPageCountsSet = c.subjects.isNotEmpty() && booksWithPages == c.subjects.size
+        if (allPageCountsSet) {
+            Text("Confirmed total page count", style = MaterialTheme.typography.titleSmall, color = colors.muted)
+            Text(
+                "${c.subjects.sumOf { it.pages ?: 0 }} pages",
+                style = MaterialTheme.typography.headlineSmall
+            )
+        } else {
+            Text("Total page count not confirmed yet", style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (c.subjects.isEmpty()) {
+                    "Add your books to calculate a confirmed total."
+                } else {
+                    "$booksWithPages of ${c.subjects.size} books have page counts. The total will be confirmed when every book has a page count."
+                },
+                style = AppText.caption,
+                color = colors.muted
+            )
+        }
+        HorizontalDivider(color = colors.outline)
         Text(
             "Set the reading order inside each group with the arrows. This order controls the recommended book ranges and the default book selected when you log today's reading. Group order is managed separately under Groups.",
             style = AppText.caption, color = colors.muted
