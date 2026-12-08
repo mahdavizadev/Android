@@ -578,8 +578,8 @@ class PaceEngineTest {
 
         assertEquals(0, before.done)
         assertEquals(100, after.done)
-        assertEquals(5450, before.pagesLeft)
-        assertEquals(5350, after.pagesLeft)
+        // B's balance also includes any A carryover, so assert the saved-log delta.
+        assertEquals(100, before.pagesLeft - after.pagesLeft)
         assertTrue(after.livePace < before.livePace)
 
         val frozenBefore = PaceEngine.dayTarget(c, emptyList(), today) as DayTarget.Reading
