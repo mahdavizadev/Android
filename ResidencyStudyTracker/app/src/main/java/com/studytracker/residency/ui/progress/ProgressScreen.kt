@@ -215,7 +215,13 @@ private fun NextExamReadinessSummary(readiness: NextExamReadiness) {
     }
     if (!readiness.projectionAvailable) {
         Text(
-            "A schedule-based projection is available only when this exam belongs to the active pace round. Book completion counts are still shown.",
+            "The schedule for this exam round is unavailable, so only logged book completion can be shown.",
+            style = AppText.caption,
+            color = colors.muted
+        )
+    } else if (readiness.projectionUsesDefaultSchedule) {
+        Text(
+            "This exam is in another round. Its projection uses the standard group allocation, not custom day boundaries from the active round.",
             style = AppText.caption,
             color = colors.muted
         )
