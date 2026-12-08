@@ -164,17 +164,41 @@ internal fun SubjectsSection(c: PlanConfig, vm: SettingsViewModel) {
     var newSubject by remember { mutableStateOf("") }
     SettingsCard("Subjects") {
         Text(
-            "Change a subject's group at any time. Leave its page count empty when unknown.",
+            "Set the reading order inside each group with the arrows. This order controls the recommended book ranges and the default book selected when you log today's reading. Group order is managed separately under Groups.",
             style = AppText.caption, color = colors.muted
         )
         c.settings.groupOrder.forEach { g ->
             val list = c.subjects.filter { it.group == g }
             if (list.isNotEmpty()) {
                 Text("Group ${g.name}", style = MaterialTheme.typography.titleSmall, color = colors.group(g))
-                list.forEach { s ->
+                list.forEachIndexed { index, s ->
                     key(s.name) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${index + 1}. ${s.name}",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { vm.moveSubject(s.name, -1) },
+                                enabled = index > 0,
+                                modifier = Modifier
+                                    .heightIn(min = AppDimens.MinTouch)
+                                    .semantics { contentDescription = "Move ${s.name} earlier" }
+                            ) { Text("↑") }
+                            TextButton(
+                                onClick = { vm.moveSubject(s.name, 1) },
+                                enabled = index < list.lastIndex,
+                                modifier = Modifier
+                                    .heightIn(min = AppDimens.MinTouch)
+                                    .semantics { contentDescription = "Move ${s.name} later" }
+                            ) { Text("↓") }
+                        }
                         CommitField(
-                            label = s.name,
+                            label = "Pages",
                             current = s.pages?.toString() ?: "",
                             modifier = Modifier.fillMaxWidth(),
                             keyboard = KeyboardType.Number

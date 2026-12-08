@@ -15,6 +15,7 @@ import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.Settings
 import com.studytracker.residency.domain.ThemeMode
 import com.studytracker.residency.domain.ThemePalette
+import com.studytracker.residency.domain.moveSubjectWithinGroup
 import com.studytracker.residency.work.ReminderScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -246,6 +247,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setSubjectGroup(name: String, group: GroupId) = editConfig { c ->
         c.copy(subjects = c.subjects.map { if (it.name == name) it.copy(group = group) else it })
+    }
+
+    /** Move a book earlier/later within its assigned group without changing other groups. */
+    fun moveSubject(name: String, delta: Int) = act {
+        val c = cfg()
+        val reordered = moveSubjectWithinGroup(c.subjects, name, delta)
+        if (reordered != c.subjects) repo.updateConfig(c.copy(subjects = reordered))
     }
 
     fun addSubject(rawName: String) {
