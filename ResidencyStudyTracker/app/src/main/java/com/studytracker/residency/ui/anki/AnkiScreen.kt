@@ -176,7 +176,8 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
             // Re-read this exact note/card immediately before the write, guarding against changes
             // made after the fresh collection search (including moving the card to another deck).
             val noteUri = Uri.withAppendedPath(NOTES_URI, card.noteId.toString())
-            val cardUri = Uri.withAppendedPath(noteUri, card.cardOrd.toString())
+            val cardsUri = Uri.withAppendedPath(noteUri, "cards")
+            val cardUri = Uri.withAppendedPath(cardsUri, card.cardOrd.toString())
             val stillMatches = context.contentResolver.query(
                 cardUri, arrayOf("_id", "deck_id", "reps", "queue"), null, null, null
             )?.use { cursor ->
