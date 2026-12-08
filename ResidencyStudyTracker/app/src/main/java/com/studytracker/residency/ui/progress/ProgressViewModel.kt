@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.DayLog
+import com.studytracker.residency.domain.BookPageProgress
+import com.studytracker.residency.domain.BookPageProgressCalculator
 import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.GroupState
 import com.studytracker.residency.domain.PaceEngine
@@ -44,16 +46,10 @@ sealed interface ProgressUi {
         val title: String,
         val subtitle: String,
         val banner: BannerInfo?,
-        val anchor: LocalDate,
-        val baseline: List<Double>,
-        val studied: List<Double>,
-        val mockDays: List<Int>,
-        val todayDay: Int,
-        val ahead: Double,
-        val started: Boolean,
         val groups: List<GroupProgress>,
         val subjectGroups: List<SubjectGroup>,
-        val roundSummaries: List<RoundSummary>
+        val roundSummaries: List<RoundSummary>,
+        val bookProgress: BookPageProgress
     ) : ProgressUi
 }
 
@@ -80,11 +76,14 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
             val header = ScreenLogic.header(c, today)
             val n = c.dayOf(today)
             val baseline = PaceEngine.baselineCumulative(c)
-            val studied = PaceEngine.studiedCumulative(c, log)
             val range = PaceEngine.roundDayRange(c)
             val through = if (range == null || n < range.first) 0 else minOf(n, range.last)
-            val ahead = if (through >= 1) PaceEngine.aheadBehind(c, log, through) else 0.0
-            val todayDay = minOf(through, studied.size)
+            val bookProgress = BookPageProgressCalculator.calculate(
+                config = c,
+                log = log,
+                throughDay = through,
+                plannedPages = if (through >= 1) baseline[through - 1] else 0.0
+            )
 
             val byDate = log.associateBy { it.date }
             val groups = ScreenLogic.orderedGroupStates(c, log, today).map { st ->
@@ -141,16 +140,10 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
                 title = header.title,
                 subtitle = header.subtitle,
                 banner = ScreenLogic.banner(c, log, today),
-                anchor = c.settings.anchor,
-                baseline = baseline,
-                studied = studied,
-                mockDays = c.mockDates.map { c.dayOf(it) }.filter { it in 1..baseline.size }.distinct().sorted(),
-                todayDay = todayDay,
-                ahead = ahead,
-                started = through >= 1,
                 groups = groups,
                 subjectGroups = subjectGroups,
-                roundSummaries = roundSummaries
+                roundSummaries = roundSummaries,
+                bookProgress = bookProgress
             )
         } catch (e: Exception) {
             ProgressUi.Error(e.message ?: "The plan could not be evaluated")
