@@ -64,6 +64,7 @@ private const val KEY_DAILY_HISTORY = "daily_deck_history"
 private const val KEY_LAST_REFRESH = "last_refresh_at"
 private val CARDS_URI = Uri.parse("content://com.ichi2.anki.flashcards/cards")
 private val DECKS_URI = Uri.parse("content://com.ichi2.anki.flashcards/decks")
+private val NOTES_URI = Uri.parse("content://com.ichi2.anki.flashcards/notes")
 private val SCHEDULE_URI = Uri.parse("content://com.ichi2.anki.flashcards/schedule")
 private const val DAUGHTER_DECK = "The Daughter"
 private const val EASY_CARD_SEARCH = """deck:"The Daughter" -is:new -is:suspended prop:reps=1"""
@@ -171,12 +172,34 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
         .filter { it.cardId in selectedCardIds }
     var suspended = 0
     stillEligible.forEach { card ->
-        val values = ContentValues().apply {
-            put("note_id", card.noteId)
-            put("ord", card.cardOrd)
-            put("suspended", 1)
-        }
         try {
+            // Re-read this exact note/card immediately before the write, guarding against changes
+            // made after the fresh collection search (including moving the card to another deck).
+            val noteUri = Uri.withAppendedPath(NOTES_URI, card.noteId.toString())
+            val cardUri = Uri.withAppendedPath(noteUri, card.cardOrd.toString())
+            val stillMatches = context.contentResolver.query(
+                cardUri, arrayOf("_id", "deck_id", "reps", "queue"), null, null, null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) {
+                    false
+                } else {
+                    val currentDeckName = latestCollection.decks.firstOrNull {
+                        it.id == cursor.getLong(cursor.getColumnIndexOrThrow("deck_id"))
+                    }?.name
+                    cursor.getLong(cursor.getColumnIndexOrThrow("_id")) == card.cardId &&
+                        cursor.getInt(cursor.getColumnIndexOrThrow("reps")) == 1 &&
+                        cursor.getInt(cursor.getColumnIndexOrThrow("queue")) != -1 &&
+                        (currentDeckName == DAUGHTER_DECK ||
+                            currentDeckName?.startsWith("$DAUGHTER_DECK::") == true)
+                }
+            } ?: false
+            if (!stillMatches) return@forEach
+
+            val values = ContentValues().apply {
+                put("note_id", card.noteId)
+                put("ord", card.cardOrd)
+                put("suspended", 1)
+            }
             val updated = context.contentResolver.update(SCHEDULE_URI, values, null, null)
             if (updated > 0) suspended++
         } catch (_: Exception) {
