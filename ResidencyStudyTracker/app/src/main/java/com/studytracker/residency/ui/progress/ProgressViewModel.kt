@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.DayLog
+import com.studytracker.residency.domain.BookPageProgress
+import com.studytracker.residency.domain.BookPageProgressCalculator
 import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.GroupState
 import com.studytracker.residency.domain.PaceEngine
@@ -53,7 +55,8 @@ sealed interface ProgressUi {
         val started: Boolean,
         val groups: List<GroupProgress>,
         val subjectGroups: List<SubjectGroup>,
-        val roundSummaries: List<RoundSummary>
+        val roundSummaries: List<RoundSummary>,
+        val bookProgress: BookPageProgress
     ) : ProgressUi
 }
 
@@ -85,6 +88,12 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
             val through = if (range == null || n < range.first) 0 else minOf(n, range.last)
             val ahead = if (through >= 1) PaceEngine.aheadBehind(c, log, through) else 0.0
             val todayDay = minOf(through, studied.size)
+            val bookProgress = BookPageProgressCalculator.calculate(
+                config = c,
+                log = log,
+                throughDay = through,
+                plannedPages = if (through >= 1) baseline[through - 1] else 0.0
+            )
 
             val byDate = log.associateBy { it.date }
             val groups = ScreenLogic.orderedGroupStates(c, log, today).map { st ->
@@ -150,7 +159,8 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
                 started = through >= 1,
                 groups = groups,
                 subjectGroups = subjectGroups,
-                roundSummaries = roundSummaries
+                roundSummaries = roundSummaries,
+                bookProgress = bookProgress
             )
         } catch (e: Exception) {
             ProgressUi.Error(e.message ?: "The plan could not be evaluated")
