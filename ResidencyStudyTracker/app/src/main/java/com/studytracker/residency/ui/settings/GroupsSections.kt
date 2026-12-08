@@ -156,6 +156,30 @@ internal fun GroupsSection(c: PlanConfig, editor: SegmentEditor?, vm: SettingsVi
             }
         }
     }
+    var groupCPace by remember(c.settings.paceRoundId) {
+        mutableStateOf((c.groups.firstOrNull { it.id == GroupId.C }?.baselinePace ?: 100).toString())
+    }
+    SettingsCard("Help Group B catch up") {
+        Text(
+            "If Group B is behind, increase Group C's planned pages per day. Round days are not added: Group C gets fewer future reading days and Group B receives the days saved. Group A, completed days and study logs stay unchanged.",
+            style = AppText.caption,
+            color = colors.muted
+        )
+        OutlinedTextField(
+            value = groupCPace,
+            onValueChange = { groupCPace = it.filter(Char::isDigit).take(5) },
+            label = { Text("Group C pace (pages/day)") },
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = { vm.accelerateGroupCForGroupB(groupCPace.toIntOrNull() ?: 0) },
+            enabled = (groupCPace.toIntOrNull() ?: 0) > 0,
+            modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
+        ) { Text("Give saved days to Group B") }
+    }
+
 }
 
 @Composable
