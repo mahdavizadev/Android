@@ -6,6 +6,10 @@ on:
     paths:
       - "ResidencyStudyTracker/**"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    paths:
+      - "ResidencyStudyTracker/**"
+      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
