@@ -361,6 +361,28 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Commit the complete Groups section as one authoritative config update. */
+    fun saveGroups(groups: List<com.studytracker.residency.domain.GroupCfg>, groupOrder: List<GroupId>) = act {
+        val current = cfg()
+        require(groups.map { it.id }.toSet() == GroupId.entries.toSet()) { "All three groups must be present." }
+        require(groupOrder.toSet() == GroupId.entries.toSet()) { "Group order must include A, B and C exactly once." }
+        val settings = current.settings.copy(groupOrder = groupOrder, placeholderSegments = true)
+        val candidate = current.copy(settings = settings, groups = groups)
+        val rebuilt = candidate.copy(segments = PaceEngine.buildSegments(candidate.copy(segments = emptyList())))
+        repo.updateConfig(rebuilt)
+        _message.value = "Group settings confirmed. The central study schedule has been recalculated."
+    }
+
+    /** Commit all book edits together and rebuild automatic group segments from the new memberships. */
+    fun saveSubjects(subjects: List<com.studytracker.residency.domain.Subject>) = act {
+        val current = cfg()
+        require(subjects.map { it.name.lowercase() }.toSet().size == subjects.size) { "Book names must be unique." }
+        val candidate = current.copy(settings = current.settings.copy(placeholderSegments = true), subjects = subjects)
+        val rebuilt = candidate.copy(segments = PaceEngine.buildSegments(candidate.copy(segments = emptyList())))
+        repo.updateConfig(rebuilt)
+        _message.value = "Book changes confirmed. Group totals, pace and future schedule now use the updated book list."
+    }
+
     // Reminder
     fun setReminder(t: LocalTime?) = act {
         repo.updateSettings(cfg().settings.copy(reminder = t))
