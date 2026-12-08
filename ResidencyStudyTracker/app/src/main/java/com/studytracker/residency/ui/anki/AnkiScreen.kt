@@ -190,8 +190,7 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
                     cursor.getLong(cursor.getColumnIndexOrThrow("_id")) == card.cardId &&
                         cursor.getInt(cursor.getColumnIndexOrThrow("reps")) == 1 &&
                         cursor.getInt(cursor.getColumnIndexOrThrow("queue")) != -1 &&
-                        (currentDeckName == DAUGHTER_DECK ||
-                            currentDeckName?.startsWith("$DAUGHTER_DECK::") == true)
+                        currentDeckName == card.deckName
                 }
             } ?: false
             if (!stillMatches) return@forEach
