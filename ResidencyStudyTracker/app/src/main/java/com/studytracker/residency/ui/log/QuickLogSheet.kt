@@ -189,7 +189,7 @@ private fun DayPickerRow(
 @Composable
 private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel) {
     val colors = LocalAppColors.current
-    val errors = quickLogErrors(st)
+    val errors = vm.validationErrors()
     fun err(key: String) = if (st.showErrors) errors[key] else null
 
     SectionHeader("Subjects")
