@@ -38,6 +38,23 @@ class DailyGoalEngineTest {
         assertEquals(2700, progress.eligibleTotal)
     }
 
+    @Test fun reviewed_cards_still_count_as_work_after_being_suspended() {
+        // 250 cards were reviewed; 100 were then suspended. All 250 reviews remain credited,
+        // while only 150 reviewed cards remain in the kept/active pool.
+        val progress = DailyGoalEngine.liveLinkedAnkiProgress(
+            totalCards = 1000,
+            totalPages = 100,
+            pagesRead = 25,
+            studiedCards = 150,
+            suspendedCards = 100,
+            tomorrowPages = 0,
+            reviewedCards = 250
+        )
+        assertEquals(250, progress.studied)
+        assertEquals(0, progress.debt)
+        assertEquals(900, progress.eligibleTotal)
+    }
+
     @Test fun live_anki_progress_caps_pages_at_book_end_and_uses_remaining_cards() {
         val progress = DailyGoalEngine.liveLinkedAnkiProgress(
             totalCards = 3000,
