@@ -46,8 +46,11 @@ class DailyGoalEngineTest {
     }
 
     @Test fun linked_anki_is_capped_by_cards_not_yet_kept_or_suspended() {
-        val target = DailyGoalEngine.linkedAnkiTarget(100, 100, 80, 75, 20)
-        assertEquals(5, target.expected)
+        val target = DailyGoalEngine.linkedAnkiTarget(
+            totalCards = 100, totalPages = 100, recommendedPages = 80,
+            pagesAlreadyRead = 0, alreadyKept = 75, alreadySuspended = 20
+        )
+        assertEquals(4, target.expected)
         assertEquals(5, target.upperBound)
     }
 
