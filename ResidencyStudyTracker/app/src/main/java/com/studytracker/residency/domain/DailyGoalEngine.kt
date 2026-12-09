@@ -37,6 +37,17 @@ data class LinkedAnkiTarget(
     val remaining: Int
 )
 
+data class LinkedAnkiProgress(
+    val expectedByPage: Int,
+    val studied: Int,
+    val debt: Int,
+    val dueToday: Int,
+    val tomorrowLoad: Int,
+    val eligibleTotal: Int,
+    val pagesRead: Int,
+    val totalPages: Int
+)
+
 data class CompensationTarget(
     val subject: String?,
     val cards: Int,
@@ -63,6 +74,42 @@ data class DailyGoalPlan(
 
 object DailyGoalEngine {
     private fun safeDays(days: Int) = days.coerceAtLeast(1)
+
+    /**
+     * Cumulative book-linked progress. Expected cards follow cumulative pages read, not
+     * the remaining-page ratio. Tomorrow's load includes today's live debt.
+     */
+    fun liveLinkedAnkiProgress(
+        totalCards: Int,
+        totalPages: Int,
+        pagesRead: Int,
+        studiedCards: Int,
+        suspendedCards: Int,
+        tomorrowPages: Int
+    ): LinkedAnkiProgress {
+        val pages = totalPages.coerceAtLeast(0)
+        val eligible = (totalCards.coerceAtLeast(0) - suspendedCards.coerceAtLeast(0)).coerceAtLeast(0)
+        val studied = studiedCards.coerceIn(0, eligible)
+        fun expectedAt(page: Int): Int {
+            if (pages <= 0) return 0
+            val bounded = page.coerceIn(0, pages)
+            return ceil(eligible.toDouble() * bounded / pages).toInt().coerceIn(0, eligible)
+        }
+        val expected = expectedAt(pagesRead)
+        val debt = (expected - studied).coerceAtLeast(0)
+        val tomorrowExpected = expectedAt(pagesRead.coerceAtLeast(0) + tomorrowPages.coerceAtLeast(0))
+        val tomorrowLoad = (tomorrowExpected - studied).coerceAtLeast(0)
+        return LinkedAnkiProgress(
+            expectedByPage = expected,
+            studied = studied,
+            debt = debt,
+            dueToday = debt,
+            tomorrowLoad = tomorrowLoad,
+            eligibleTotal = eligible,
+            pagesRead = pagesRead.coerceIn(0, pages),
+            totalPages = pages
+        )
+    }
 
     /**
      * Page-linked Anki target that keeps card progress on track to finish with the book.

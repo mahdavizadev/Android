@@ -6,6 +6,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DailyGoalEngineTest {
+    @Test fun live_anki_progress_uses_cumulative_page_ratio_and_reports_debt_and_tomorrow_load() {
+        val progress = DailyGoalEngine.liveLinkedAnkiProgress(
+            totalCards = 3000,
+            totalPages = 300,
+            pagesRead = 100,
+            studiedCards = 800,
+            suspendedCards = 0,
+            tomorrowPages = 200
+        )
+        assertEquals(1000, progress.expectedByPage)
+        assertEquals(800, progress.studied)
+        assertEquals(200, progress.debt)
+        assertEquals(200, progress.dueToday)
+        assertEquals(2200, progress.tomorrowLoad)
+        assertEquals(3000, progress.eligibleTotal)
+    }
+
+    @Test fun live_anki_progress_excludes_suspended_cards_from_expected_total() {
+        val progress = DailyGoalEngine.liveLinkedAnkiProgress(
+            totalCards = 3000,
+            totalPages = 300,
+            pagesRead = 100,
+            studiedCards = 800,
+            suspendedCards = 300,
+            tomorrowPages = 200
+        )
+        assertEquals(900, progress.expectedByPage)
+        assertEquals(100, progress.debt)
+        assertEquals(1900, progress.tomorrowLoad)
+        assertEquals(2700, progress.eligibleTotal)
+    }
+
+    @Test fun live_anki_progress_caps_pages_at_book_end_and_uses_remaining_cards() {
+        val progress = DailyGoalEngine.liveLinkedAnkiProgress(
+            totalCards = 3000,
+            totalPages = 300,
+            pagesRead = 250,
+            studiedCards = 2200,
+            suspendedCards = 0,
+            tomorrowPages = 100
+        )
+        assertEquals(2500, progress.expectedByPage)
+        assertEquals(300, progress.debt)
+        assertEquals(800, progress.tomorrowLoad)
+    }
+
     @Test fun linked_anki_target_uses_remaining_cards_and_remaining_pages() {
         val target = DailyGoalEngine.linkedAnkiTarget(
             totalCards = 1200, totalPages = 600, recommendedPages = 100,

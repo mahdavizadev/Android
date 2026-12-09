@@ -62,16 +62,18 @@ object StudyPlanSurfaceUpdater {
         val config = withTimeoutOrNull(10_000) { container.repo.config.first() } ?: return
         val log = withTimeoutOrNull(10_000) { container.repo.log.first() } ?: emptyList()
         val snapshot = TodayPlanCalculator.snapshot(config, log, container.today())
+        val tomorrowSnapshot = TodayPlanCalculator.snapshot(config, log, container.today().plusDays(1))
 
         withContext(Dispatchers.Main) {
             TodayPlanWidgetReceiver.render(app, snapshot)
-            updateQuietNotification(app, snapshot, config, log)
+            updateQuietNotification(app, snapshot, tomorrowSnapshot, config, log)
         }
     }
 
     private fun updateQuietNotification(
         context: Context,
         snapshot: TodayPlanSnapshot,
+        tomorrowSnapshot: TodayPlanSnapshot,
         config: com.studytracker.residency.domain.PlanConfig,
         log: List<com.studytracker.residency.domain.DayLog>
     ) {
@@ -112,38 +114,40 @@ object StudyPlanSurfaceUpdater {
                 plannedSubjects = snapshot.books.map { it.subject },
                 loggedPagesBySubject = loggedPagesBySubject
             )
-            val linkedTargets = activeBookSubjects.mapNotNull { bookName ->
+            val linkedProgress = activeBookSubjects.mapNotNull { bookName ->
                 val subject = config.subjects.firstOrNull { it.name.equals(bookName, ignoreCase = true) }
                 val mapped = ankiProgress.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
                 val totalPages = subject?.pages ?: 0
-                val loggedPages = loggedPagesBySubject[bookName]
-                val plannedPages = snapshot.books.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
-                    ?.let { (it.toPage - it.fromPage + 1).coerceAtLeast(0) }
-                val relevantPages = loggedPages ?: plannedPages ?: 0
-                val roundRange = PaceEngine.roundDayRange(config)
-                val pagesAlreadyRead = if (roundRange == null) 0 else log.asSequence()
-                    .filter { config.dayOf(it.date) in roundRange.first..snapshot.dayNumber }
-                    .sumOf { day ->
-                        day.entries.sumOf { entry ->
-                            if (PaceEngine.resolveSubject(config, entry.subject)?.name
-                                    ?.equals(bookName, ignoreCase = true) == true
-                            ) entry.pages.coerceAtLeast(0) else 0
+                if (mapped != null && totalPages > 0) {
+                    val roundRange = PaceEngine.roundDayRange(config)
+                    val pagesRead = if (roundRange == null) 0 else log.asSequence()
+                        .filter { config.dayOf(it.date) in roundRange.first..snapshot.dayNumber }
+                        .sumOf { day ->
+                            day.entries.sumOf { entry ->
+                                if (PaceEngine.resolveSubject(config, entry.subject)?.name
+                                        ?.equals(bookName, ignoreCase = true) == true
+                                ) entry.pages.coerceAtLeast(0) else 0
+                            }
                         }
-                    }
-                if (mapped != null && totalPages > 0 && relevantPages > 0) {
-                    DailyGoalEngine.linkedAnkiTarget(
+                    val tomorrowPages = tomorrowSnapshot.books
+                        .filter { it.subject.equals(bookName, ignoreCase = true) }
+                        .sumOf { (it.toPage - it.fromPage + 1).coerceAtLeast(0) }
+                    DailyGoalEngine.liveLinkedAnkiProgress(
                         totalCards = mapped.totalCards,
                         totalPages = totalPages,
-                        recommendedPages = relevantPages,
-                        pagesAlreadyRead = pagesAlreadyRead,
-                        alreadyKept = mapped.keptCards,
-                        alreadySuspended = mapped.suspendedCards
+                        pagesRead = pagesRead,
+                        studiedCards = mapped.keptCards,
+                        suspendedCards = mapped.suspendedCards,
+                        tomorrowPages = tomorrowPages
                     )
                 } else null
             }
-            if (linkedTargets.isNotEmpty()) {
-                val expected = linkedTargets.sumOf { it.expected }
-                contentLines += "Anki: ~${expected} cards"
+            if (linkedProgress.isNotEmpty()) {
+                val expected = linkedProgress.sumOf { it.expectedByPage }
+                val studied = linkedProgress.sumOf { it.studied }
+                val debt = linkedProgress.sumOf { it.debt }
+                val tomorrow = linkedProgress.sumOf { it.tomorrowLoad }
+                contentLines += "Anki: expected $expected · kept $studied · debt $debt · tomorrow $tomorrow"
             }
 
             val range = PaceEngine.roundDayRange(config)

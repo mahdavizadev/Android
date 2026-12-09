@@ -7,7 +7,7 @@ import com.studytracker.residency.domain.CompensationTarget
 import com.studytracker.residency.domain.DailyGoalEngine
 import com.studytracker.residency.domain.DailyGoalSettings
 import com.studytracker.residency.domain.DailyTask
-import com.studytracker.residency.domain.LinkedAnkiTarget
+import com.studytracker.residency.domain.LinkedAnkiProgress
 import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.DayTarget
 import com.studytracker.residency.domain.Exam
@@ -60,7 +60,7 @@ sealed interface TodayUi {
         val todayPages: Int,
         val blockMinutes: Int,
         val dailyGoalSettings: DailyGoalSettings = DailyGoalSettings(),
-        val linkedAnki: LinkedAnkiTarget? = null,
+        val linkedAnki: LinkedAnkiProgress? = null,
         val compensation: CompensationTarget? = null,
         val activeAnkiBooks: List<String> = emptyList()
     ) : TodayUi
@@ -202,7 +202,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             val currentBook = activeBooks.firstOrNull()
-            val linkedTargets = activeBooks.mapNotNull { book ->
+            val linkedProgresses = activeBooks.mapNotNull { book ->
                 val subject = c.subjects.firstOrNull { it.name.equals(book.subject, ignoreCase = true) }
                 val mapped = ankiProgress.firstOrNull { it.subject.equals(book.subject, ignoreCase = true) }
                 val totalPages = subject?.pages ?: 0
@@ -217,22 +217,29 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                                 ) entry.pages.coerceAtLeast(0) else 0
                             }
                         }
-                    DailyGoalEngine.linkedAnkiTarget(
+                    val tomorrowPages = tomorrowPlan.first
+                        .filter { it.subject.equals(book.subject, ignoreCase = true) }
+                        .sumOf { (it.toPage - it.fromPage + 1).coerceAtLeast(0) }
+                    DailyGoalEngine.liveLinkedAnkiProgress(
                         totalCards = mapped.totalCards,
                         totalPages = totalPages,
-                        recommendedPages = (book.toPage - book.fromPage + 1).coerceAtLeast(0),
-                        pagesAlreadyRead = pagesAlreadyRead,
-                        alreadyKept = mapped.keptCards,
-                        alreadySuspended = mapped.suspendedCards
+                        pagesRead = pagesAlreadyRead,
+                        studiedCards = mapped.keptCards,
+                        suspendedCards = mapped.suspendedCards,
+                        tomorrowPages = tomorrowPages
                     )
                 } else null
             }
-            val linkedAnki = linkedTargets.takeIf { it.isNotEmpty() }?.let { targets ->
-                LinkedAnkiTarget(
-                    expected = targets.sumOf { it.expected },
-                    lowerBound = targets.sumOf { it.lowerBound },
-                    upperBound = targets.sumOf { it.upperBound },
-                    remaining = targets.sumOf { it.remaining }
+            val linkedAnki = linkedProgresses.takeIf { it.isNotEmpty() }?.let { values ->
+                LinkedAnkiProgress(
+                    expectedByPage = values.sumOf { it.expectedByPage },
+                    studied = values.sumOf { it.studied },
+                    debt = values.sumOf { it.debt },
+                    dueToday = values.sumOf { it.dueToday },
+                    tomorrowLoad = values.sumOf { it.tomorrowLoad },
+                    eligibleTotal = values.sumOf { it.eligibleTotal },
+                    pagesRead = values.sumOf { it.pagesRead },
+                    totalPages = values.sumOf { it.totalPages }
                 )
             }
             val remainingStudyDays = if (range == null) 0 else
