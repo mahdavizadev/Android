@@ -145,7 +145,7 @@ object StudyPlanSurfaceUpdater {
             }
         }
 
-        val content = contentLines.joinToString("\\n").ifBlank { "No active daily tasks configured." }
+        val content = contentLines.joinToString("\n").ifBlank { "No active daily tasks configured." }
 
         val open = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
