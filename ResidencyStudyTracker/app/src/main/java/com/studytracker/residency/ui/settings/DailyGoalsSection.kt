@@ -88,7 +88,7 @@ object DailyGoalPreferencesStore {
 
     fun loadDeckMappings(context: Context): Map<Long, String> {
         val entries = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getStringSet(DECK_MAPPINGS, emptySet()).orEmpty()
+            .getStringSet(DECK_MAPPINGS, mutableSetOf<String>()).orEmpty()
         return entries.mapNotNull { item ->
             val split = item.split("\t", limit = 2)
             val id = split.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
