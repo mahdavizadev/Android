@@ -17,7 +17,7 @@
 - [x] Add a quiet, low-importance, ongoing notification showing today's progress and next reading assignment.
 - [x] Refresh both surfaces after Room-backed plan/log writes and on app launch.
 - [x] Add a 15-minute background refresh as a fallback for date changes and missed broadcasts.
-- [ ] Verify GitHub Actions unit tests and APK build.
+- [x] GitHub Actions unit tests and signed release APK build passed for the implementation.
 - [ ] User to review/merge the pull request, install the resulting APK, and add the widget from the Android launcher.
 
 ## Compatibility
