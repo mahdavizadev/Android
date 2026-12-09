@@ -226,6 +226,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                         pagesRead = pagesAlreadyRead,
                         studiedCards = mapped.keptCards,
                         suspendedCards = mapped.suspendedCards,
+                        reviewedCards = mapped.reviewedCards,
                         tomorrowPages = tomorrowPages
                     )
                 } else null
