@@ -65,11 +65,16 @@ object StudyPlanSurfaceUpdater {
 
         withContext(Dispatchers.Main) {
             TodayPlanWidgetReceiver.render(app, snapshot)
-            updateQuietNotification(app, snapshot)
+            updateQuietNotification(app, snapshot, config, log)
         }
     }
 
-    private fun updateQuietNotification(context: Context, snapshot: TodayPlanSnapshot) {
+    private fun updateQuietNotification(
+        context: Context,
+        snapshot: TodayPlanSnapshot,
+        config: com.studytracker.residency.domain.PlanConfig,
+        log: List<com.studytracker.residency.domain.DayLog>
+    ) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
