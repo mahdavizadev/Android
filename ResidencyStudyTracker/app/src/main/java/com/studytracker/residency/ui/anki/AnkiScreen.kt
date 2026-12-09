@@ -74,7 +74,7 @@ private val SCHEDULE_URI = Uri.parse("content://com.ichi2.anki.flashcards/schedu
 private const val DAUGHTER_DECK = "The Daughter"
 private const val EASY_CARD_SEARCH = """deck:"The Daughter" -is:new -is:suspended prop:reps=1"""
 
-private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int, val suspended: Int, val totalCards: Int)
+private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int, val reviewed: Int, val suspended: Int, val totalCards: Int)
 private data class AnkiData(val decks: List<DeckProgress>)
 private data class EasyCardCandidate(
     val cardId: Long,
@@ -161,6 +161,7 @@ private fun readAnkiData(context: Context): AnkiData {
 
     val counts = mutableMapOf<Long, Pair<Int, Int>>()
     val suspendedCounts = mutableMapOf<Long, Int>()
+    val reviewedCounts = mutableMapOf<Long, Int>()
     val totals = mutableMapOf<Long, Int>()
     context.contentResolver.query(CARDS_URI, arrayOf("deck_id", "reps", "queue"), null, null, null)
         ?.use { c ->
@@ -170,6 +171,7 @@ private fun readAnkiData(context: Context): AnkiData {
             while (c.moveToNext()) {
                 val id = c.getLong(deck)
                 totals[id] = (totals[id] ?: 0) + 1
+                if (c.getLong(reps) > 0L) reviewedCounts[id] = (reviewedCounts[id] ?: 0) + 1
                 if (c.getInt(queue) == -1) {
                     suspendedCounts[id] = (suspendedCounts[id] ?: 0) + 1
                     continue
@@ -182,7 +184,7 @@ private fun readAnkiData(context: Context): AnkiData {
 
     return AnkiData(names.map { (id, name) ->
         val count = counts[id] ?: (0 to 0)
-        DeckProgress(id, name, count.first, count.second, suspendedCounts[id] ?: 0, totals[id] ?: 0)
+        DeckProgress(id, name, count.first, count.second, reviewedCounts[id] ?: 0, suspendedCounts[id] ?: 0, totals[id] ?: 0)
     }.sortedBy { it.name.lowercase() })
 }
 
@@ -415,7 +417,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
             scope.launch {
                 state = try {
                     val data = withContext(Dispatchers.IO) { readAnkiData(context) }
-                    DailyGoalPreferencesStore.saveDeckSnapshot(context, data.decks.map { DeckCardSnapshot(it.id, it.name, it.totalCards, it.studied, it.suspended) })
+                    DailyGoalPreferencesStore.saveDeckSnapshot(context, data.decks.map { DeckCardSnapshot(it.id, it.name, it.totalCards, it.studied, it.suspended, it.reviewed) })
                     AnkiDataCache.data = data
                     availableDecks = data.decks
                     val planConfig = (context.applicationContext as? ResidencyApp)?.container?.repo?.config?.first()
