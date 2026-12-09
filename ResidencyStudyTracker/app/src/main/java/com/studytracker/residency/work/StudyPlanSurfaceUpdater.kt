@@ -120,11 +120,22 @@ object StudyPlanSurfaceUpdater {
                 val plannedPages = snapshot.books.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
                     ?.let { (it.toPage - it.fromPage + 1).coerceAtLeast(0) }
                 val relevantPages = loggedPages ?: plannedPages ?: 0
+                val roundRange = PaceEngine.roundDayRange(config)
+                val pagesAlreadyRead = if (roundRange == null) 0 else log.asSequence()
+                    .filter { config.dayOf(it.date) in roundRange.first..snapshot.dayNumber }
+                    .sumOf { day ->
+                        day.entries.sumOf { entry ->
+                            if (PaceEngine.resolveSubject(config, entry.subject)?.name
+                                    ?.equals(bookName, ignoreCase = true) == true
+                            ) entry.pages.coerceAtLeast(0) else 0
+                        }
+                    }
                 if (mapped != null && totalPages > 0 && relevantPages > 0) {
                     DailyGoalEngine.linkedAnkiTarget(
                         totalCards = mapped.totalCards,
                         totalPages = totalPages,
                         recommendedPages = relevantPages,
+                        pagesAlreadyRead = pagesAlreadyRead,
                         alreadyKept = mapped.keptCards,
                         alreadySuspended = mapped.suspendedCards
                     )

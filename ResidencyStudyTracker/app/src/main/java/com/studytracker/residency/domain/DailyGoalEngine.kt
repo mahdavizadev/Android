@@ -64,25 +64,37 @@ data class DailyGoalPlan(
 object DailyGoalEngine {
     private fun safeDays(days: Int) = days.coerceAtLeast(1)
 
-    /** Page-linked Anki estimate. The band communicates that page/card density is approximate. */
+    /**
+     * Page-linked Anki target that keeps card progress on track to finish with the book.
+     *
+     * The estimate uses only cards still needing work and pages still unread in the current
+     * round. If Anki is behind, the remaining cards are spread over fewer remaining pages and
+     * today's target rises. If Anki is ahead, it falls. Once the final page is reached, every
+     * outstanding linked card becomes due so the book cannot finish with Anki work left behind.
+     */
     fun linkedAnkiTarget(
         totalCards: Int,
         totalPages: Int,
         recommendedPages: Int,
+        pagesAlreadyRead: Int,
         alreadyKept: Int,
         alreadySuspended: Int
     ): LinkedAnkiTarget {
-        val cards = totalCards.coerceAtLeast(0)
         val pages = totalPages.coerceAtLeast(0)
         val pagesToday = recommendedPages.coerceAtLeast(0)
-        val remaining = (cards - alreadyKept.coerceAtLeast(0) - alreadySuspended.coerceAtLeast(0)).coerceAtLeast(0)
-        if (cards == 0 || pages == 0 || pagesToday == 0 || remaining == 0) {
-            return LinkedAnkiTarget(0, 0, 0, remaining)
-        }
-        val raw = cards.toDouble() * pagesToday / pages
-        val expected = ceil(raw).toInt().coerceAtMost(remaining)
-        val lower = (raw * 0.8).roundToInt().coerceAtLeast(0).coerceAtMost(remaining)
-        val upper = ceil(raw * 1.2).toInt().coerceAtMost(remaining)
+        val pagesRemaining = (pages - pagesAlreadyRead.coerceAtLeast(0)).coerceAtLeast(0)
+        val remaining = (totalCards.coerceAtLeast(0) -
+            alreadyKept.coerceAtLeast(0) - alreadySuspended.coerceAtLeast(0)).coerceAtLeast(0)
+        if (remaining == 0 || pages == 0) return LinkedAnkiTarget(0, 0, 0, remaining)
+
+        // Reaching the final page is the hard deadline for all remaining linked cards.
+        if (pagesRemaining == 0) return LinkedAnkiTarget(remaining, remaining, remaining, remaining)
+        if (pagesToday == 0) return LinkedAnkiTarget(0, 0, 0, remaining)
+
+        val raw = remaining.toDouble() * minOf(pagesToday, pagesRemaining) / pagesRemaining
+        val expected = ceil(raw).toInt().coerceIn(0, remaining)
+        val lower = (raw * 0.8).roundToInt().coerceIn(0, remaining)
+        val upper = ceil(raw * 1.2).toInt().coerceIn(0, remaining)
         return LinkedAnkiTarget(expected, minOf(lower, expected), maxOf(upper, expected), remaining)
     }
 

@@ -207,10 +207,21 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 val mapped = ankiProgress.firstOrNull { it.subject.equals(book.subject, ignoreCase = true) }
                 val totalPages = subject?.pages ?: 0
                 if (mapped != null && totalPages > 0) {
+                    val roundRange = PaceEngine.roundDayRange(c)
+                    val pagesAlreadyRead = if (roundRange == null) 0 else log.asSequence()
+                        .filter { c.dayOf(it.date) in roundRange.first..n }
+                        .sumOf { day ->
+                            day.entries.sumOf { entry ->
+                                if (PaceEngine.resolveSubject(c, entry.subject)?.name
+                                        ?.equals(book.subject, ignoreCase = true) == true
+                                ) entry.pages.coerceAtLeast(0) else 0
+                            }
+                        }
                     DailyGoalEngine.linkedAnkiTarget(
                         totalCards = mapped.totalCards,
                         totalPages = totalPages,
                         recommendedPages = (book.toPage - book.fromPage + 1).coerceAtLeast(0),
+                        pagesAlreadyRead = pagesAlreadyRead,
                         alreadyKept = mapped.keptCards,
                         alreadySuspended = mapped.suspendedCards
                     )
