@@ -6,15 +6,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DailyGoalEngineTest {
-    @Test fun linked_anki_estimate_tracks_page_target_and_excludes_finished_cards() {
+    @Test fun linked_anki_target_uses_remaining_cards_and_remaining_pages() {
         val target = DailyGoalEngine.linkedAnkiTarget(
             totalCards = 1200, totalPages = 600, recommendedPages = 100,
-            alreadyKept = 300, alreadySuspended = 100
+            pagesAlreadyRead = 0, alreadyKept = 300, alreadySuspended = 100
         )
-        assertEquals(200, target.expected)
-        assertEquals(160, target.lowerBound)
-        assertEquals(240, target.upperBound)
+        assertEquals(134, target.expected)
+        assertEquals(107, target.lowerBound)
+        assertEquals(160, target.upperBound)
         assertEquals(800, target.remaining)
+    }
+
+    @Test fun linked_anki_catches_up_when_card_progress_lags_behind_reading() {
+        val target = DailyGoalEngine.linkedAnkiTarget(
+            totalCards = 1000, totalPages = 1000, recommendedPages = 50,
+            pagesAlreadyRead = 500, alreadyKept = 200, alreadySuspended = 0
+        )
+        // 800 cards remain for 500 unread pages: 80 cards for the next 50 pages.
+        assertEquals(80, target.expected)
+        assertEquals(800, target.remaining)
+    }
+
+    @Test fun linked_anki_target_drops_when_cards_are_ahead_of_reading() {
+        val target = DailyGoalEngine.linkedAnkiTarget(
+            totalCards = 1000, totalPages = 1000, recommendedPages = 50,
+            pagesAlreadyRead = 500, alreadyKept = 700, alreadySuspended = 100
+        )
+        assertEquals(20, target.expected)
+        assertEquals(200, target.remaining)
+    }
+
+    @Test fun finishing_the_book_requires_all_remaining_linked_cards() {
+        val target = DailyGoalEngine.linkedAnkiTarget(
+            totalCards = 1000, totalPages = 1000, recommendedPages = 0,
+            pagesAlreadyRead = 1000, alreadyKept = 600, alreadySuspended = 100
+        )
+        assertEquals(300, target.expected)
+        assertEquals(300, target.remaining)
     }
 
     @Test fun linked_anki_is_capped_by_cards_not_yet_kept_or_suspended() {
