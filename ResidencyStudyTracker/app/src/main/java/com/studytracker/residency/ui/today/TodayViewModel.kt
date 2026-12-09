@@ -126,11 +126,6 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi.Loading)
 
 
-    /**
-     * Converts tomorrow's calculated target into consecutive page ranges.
-     * Logged page counts are treated as sequential pages from page 1. Unfinished
-     * earlier-group books are listed before the active group's books.
-     */
     private fun buildTomorrowBooks(
         c: PlanConfig,
         log: List<DayLog>,
@@ -138,37 +133,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         target: DayTarget.Reading,
         alreadyReadToday: Int = 0,
         includeTargetDay: Boolean = false
-    ): Pair<List<BookReadingRange>, String?> {
-        val roundRange = PaceEngine.roundDayRange(c) ?: return emptyList<BookReadingRange>() to null
-        val order = c.settings.groupOrder
-        val activeIndex = order.indexOf(target.group).let { if (it < 0) order.size else it }
-        val orderedGroups = order.take(activeIndex + 1)
-        val throughDay = if (includeTargetDay) targetDay else targetDay - 1
-        val roundLogs = log.filter { c.dayOf(it.date) in roundRange.first..throughDay }
-        var remaining = (target.pages - alreadyReadToday).roundToInt().coerceAtLeast(0)
-        val ranges = mutableListOf<BookReadingRange>()
-
-        for (group in orderedGroups) {
-            for (book in c.subjects.filter { it.group == group }) {
-                if (remaining <= 0) return ranges to null
-                val total = book.pages ?: return ranges to book.name
-                val completed = roundLogs.sumOf { day ->
-                    day.entries.sumOf { entry ->
-                        val resolved = PaceEngine.resolveSubject(c, entry.subject)
-                        if (resolved?.name?.trim()?.equals(book.name.trim(), ignoreCase = true) == true) {
-                            entry.pages.coerceAtLeast(0)
-                        } else 0
-                    }
-                }
-                val left = (total - completed).coerceAtLeast(0)
-                if (left == 0) continue
-                val take = minOf(left, remaining)
-                ranges += BookReadingRange(book.name, group, completed + 1, completed + take)
-                remaining -= take
-            }
-        }
-        return ranges to null
-    }
+    ): Pair<List<BookReadingRange>, String?> =
+        TodayPlanCalculator.bookRanges(c, log, targetDay, target, alreadyReadToday, includeTargetDay)
 
     private fun build(c: PlanConfig, log: List<DayLog>, today: LocalDate): TodayUi {
         return try {
