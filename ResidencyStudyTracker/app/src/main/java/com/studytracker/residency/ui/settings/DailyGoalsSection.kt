@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.studytracker.residency.data.AppContainer
+import com.studytracker.residency.domain.AnkiBookProgress
 import com.studytracker.residency.domain.DailyGoalSettings
 import com.studytracker.residency.domain.DailyTask
 import com.studytracker.residency.domain.PlanConfig
@@ -25,12 +26,24 @@ import com.studytracker.residency.ui.components.AppCard
 import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** Small local preference store: goal choices are independent of the historical study log. */
+data class DeckCardSnapshot(
+    val id: Long,
+    val name: String,
+    val total: Int,
+    val kept: Int,
+    val suspended: Int
+)
+
+/** Small local store: goal choices, deck mapping and last Anki snapshot stay on-device. */
 object DailyGoalPreferencesStore {
     private const val PREFS = "daily_goal_preferences"
     private const val ENABLED = "enabled_tasks"
     private const val COMPENSATION = "compensation_subjects"
+    private const val DECK_MAPPINGS = "deck_mappings"
+    private const val DECK_SNAPSHOT = "deck_snapshot"
     private const val SEP = "\u001F"
 
     fun load(context: Context): DailyGoalSettings {
@@ -49,14 +62,65 @@ object DailyGoalPreferencesStore {
             .putString(COMPENSATION, settings.compensationSubjects.joinToString(SEP))
             .apply()
     }
+
+    fun loadDeckMappings(context: Context): Map<Long, String> {
+        val entries = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(DECK_MAPPINGS, emptySet()).orEmpty()
+        return entries.mapNotNull { item ->
+            val split = item.split("\\t", limit = 2)
+            val id = split.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+            val subject = split.getOrNull(1)?.trim().orEmpty()
+            if (subject.isBlank()) null else id to subject
+        }.toMap()
+    }
+
+    fun saveDeckMappings(context: Context, mappings: Map<Long, String>) {
+        val encoded = mappings.mapNotNull { (id, subject) ->
+            subject.trim().takeIf { it.isNotBlank() }?.let { "$id\\t$it" }
+        }.toSet()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet(DECK_MAPPINGS, encoded).apply()
+    }
+
+    fun saveDeckSnapshot(context: Context, decks: List<DeckCardSnapshot>) {
+        val json = JSONArray()
+        decks.forEach { deck ->
+            json.put(JSONObject().put("id", deck.id).put("name", deck.name)
+                .put("total", deck.total).put("kept", deck.kept).put("suspended", deck.suspended))
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(DECK_SNAPSHOT, json.toString()).apply()
+    }
+
+    fun loadMappedAnkiProgress(context: Context): List<AnkiBookProgress> {
+        val mappings = loadDeckMappings(context)
+        if (mappings.isEmpty()) return emptyList()
+        val json = runCatching {
+            JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(DECK_SNAPSHOT, "[]").orEmpty())
+        }.getOrNull() ?: return emptyList()
+        data class Counts(var total: Int = 0, var kept: Int = 0, var suspended: Int = 0)
+        val counts = linkedMapOf<String, Counts>()
+        for (i in 0 until json.length()) {
+            val item = json.optJSONObject(i) ?: continue
+            val id = item.optLong("id", -1L)
+            val subject = mappings[id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val row = counts.getOrPut(subject.lowercase()) { Counts() }
+            row.total += item.optInt("total").coerceAtLeast(0)
+            row.kept += item.optInt("kept").coerceAtLeast(0)
+            row.suspended += item.optInt("suspended").coerceAtLeast(0)
+        }
+        return counts.map { (key, value) ->
+            val name = mappings.values.firstOrNull { it.equals(key, ignoreCase = true) } ?: key
+            AnkiBookProgress(name, value.total, value.kept, value.suspended)
+        }
+    }
 }
 
 @Composable
 fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
     val colors = LocalAppColors.current
-    var settings by remember {
-        mutableStateOf(DailyGoalPreferencesStore.load(container.appContext))
-    }
+    var settings by remember { mutableStateOf(DailyGoalPreferencesStore.load(container.appContext)) }
     fun update(next: DailyGoalSettings) {
         settings = next
         DailyGoalPreferencesStore.save(container.appContext, next)
@@ -66,43 +130,32 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
         SectionHeader("Active daily goals")
         Text(
             "Changes apply from today onward. Existing study logs are not rewritten.",
-            style = AppText.caption,
-            color = colors.muted
+            style = AppText.caption, color = colors.muted
         )
         GoalToggle(
             title = "Main book reading",
             description = "Uses the live page target from your current round.",
             checked = DailyTask.MAIN_BOOK in settings.enabled,
-            onCheckedChange = { checked ->
-                update(settings.copy(enabled = settings.enabled.toggle(DailyTask.MAIN_BOOK, checked)))
-            }
+            onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.MAIN_BOOK, it))) }
         )
         GoalToggle(
             title = "Anki",
             description = "Combines page-linked cards for the current book with compensation from previously studied books.",
             checked = DailyTask.ANKI in settings.enabled,
-            onCheckedChange = { checked ->
-                update(settings.copy(enabled = settings.enabled.toggle(DailyTask.ANKI, checked)))
-            }
+            onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.ANKI, it))) }
         )
         val futureRound = config.settings.paceRoundId > 1
         GoalToggle(
             title = "Rapid Review",
             description = if (futureRound) "Reserved for a later review round." else "Available after the current first round.",
-            checked = DailyTask.RAPID_REVIEW in settings.enabled,
-            enabled = futureRound,
-            onCheckedChange = { checked ->
-                update(settings.copy(enabled = settings.enabled.toggle(DailyTask.RAPID_REVIEW, checked)))
-            }
+            checked = DailyTask.RAPID_REVIEW in settings.enabled, enabled = futureRound,
+            onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.RAPID_REVIEW, it))) }
         )
         GoalToggle(
             title = "Tests",
             description = if (futureRound) "Question-practice target for a later round." else "Available after the current first round.",
-            checked = DailyTask.TEST in settings.enabled,
-            enabled = futureRound,
-            onCheckedChange = { checked ->
-                update(settings.copy(enabled = settings.enabled.toggle(DailyTask.TEST, checked)))
-            }
+            checked = DailyTask.TEST in settings.enabled, enabled = futureRound,
+            onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.TEST, it))) }
         )
     }
 
@@ -110,23 +163,16 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
         SectionHeader("Anki compensation subjects")
         Text(
             "Select books already studied in this round. Their remaining eligible cards are spread over the remaining days. The current reading book is excluded automatically; kept and suspended cards are never counted again.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.muted
+            style = MaterialTheme.typography.bodySmall, color = colors.muted
         )
         config.subjects.forEach { subject ->
             val selected = settings.compensationSubjects.any { it.equals(subject.name, ignoreCase = true) }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Checkbox(
-                    checked = selected,
-                    onCheckedChange = { checked ->
-                        val next = if (checked) settings.compensationSubjects + subject.name
-                        else settings.compensationSubjects.filterNot { it.equals(subject.name, ignoreCase = true) }
-                        update(settings.copy(compensationSubjects = next))
-                    }
-                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = selected, onCheckedChange = { checked ->
+                    val next = if (checked) settings.compensationSubjects + subject.name
+                    else settings.compensationSubjects.filterNot { it.equals(subject.name, ignoreCase = true) }
+                    update(settings.copy(compensationSubjects = next))
+                })
                 Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                     Text(subject.name, style = MaterialTheme.typography.bodyMedium)
                     Text("Group ${subject.group.name}", style = AppText.caption, color = colors.muted)
@@ -134,14 +180,21 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
             }
         }
     }
+
+    val mappings = DailyGoalPreferencesStore.loadDeckMappings(container.appContext)
+    val mappedCount = mappings.size
+    AppCard {
+        SectionHeader("Anki subdeck mapping")
+        Text(
+            "$mappedCount subdeck(s) mapped. Open the Anki tab → Map subdecks to books to assign each subdeck once.",
+            style = AppText.caption, color = colors.muted
+        )
+    }
 }
 
 @Composable
 private fun GoalToggle(
-    title: String,
-    description: String,
-    checked: Boolean,
-    enabled: Boolean = true,
+    title: String, description: String, checked: Boolean, enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = LocalAppColors.current
