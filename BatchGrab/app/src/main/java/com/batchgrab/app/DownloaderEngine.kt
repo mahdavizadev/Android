@@ -21,8 +21,9 @@ class DownloaderEngine(private val context: Context) {
 
     fun inspect(rawUrl: String): VideoInfo {
         val url = validateUrl(rawUrl)
-        val request = YoutubeDLRequest(url).addOption("--no-playlist")
-        return YoutubeDL.getInstance().getInfo(request)
+        return YoutubeDL.getInstance().getInfo(
+            YoutubeDLRequest(url).addOption("--no-playlist")
+        )
     }
 
     fun download(
@@ -34,28 +35,27 @@ class DownloaderEngine(private val context: Context) {
         val url = validateUrl(rawUrl)
         val startedAt = System.currentTimeMillis()
         val outputTemplate = File(context.cacheDir, "batchgrab_%(id)s.%(ext)s").absolutePath
-        val formatSelector = if (maxHeight == null) {
+        val selector = if (maxHeight == null) {
             "bestvideo*+bestaudio/best"
         } else {
             "bestvideo[height<=$maxHeight]+bestaudio/best[height<=$maxHeight]/best"
         }
-
         val request = YoutubeDLRequest(url)
             .addOption("--no-playlist")
             .addOption("--no-part")
-            .addOption("-f", formatSelector)
+            .addOption("-f", selector)
             .addOption("-o", outputTemplate)
 
-        val processId = "batchgrab-download"
         val response = YoutubeDL.getInstance().execute(
             request,
-            processId,
-            callback = { progress, eta, line -> onProgress(progress, eta, line) }
+            "batchgrab-download",
+            callback = { percent, eta, line -> onProgress(percent, eta, line) }
         )
         if (response.exitCode != 0) {
-            throw IllegalStateException(response.err.ifBlank { response.out }.ifBlank {
-                "yt-dlp exited with code \${response.exitCode}"
-            })
+            val details = response.err.ifBlank { response.out }
+            throw IllegalStateException(
+                details.ifBlank { "yt-dlp exited with code " + response.exitCode }
+            )
         }
 
         val downloadedFile = context.cacheDir.listFiles()
@@ -72,11 +72,9 @@ class DownloaderEngine(private val context: Context) {
     }
 
     fun updateYtDlp(): String {
-        val result = YoutubeDL.getInstance().updateYoutubeDL(
-            context,
-            YoutubeDL.UpdateChannel.STABLE
-        )
-        return when (result) {
+        return when (
+            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+        ) {
             YoutubeDL.UpdateStatus.DONE -> "yt-dlp was updated successfully."
             YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is already up to date."
             else -> "yt-dlp update finished."
@@ -99,7 +97,10 @@ class DownloaderEngine(private val context: Context) {
     private fun publishToDownloads(source: File, originalTitle: String): String {
         val extension = source.extension.lowercase(Locale.ROOT).ifBlank { "mp4" }
         val safeTitle = originalTitle
-            .replace(Regex("[\\\\/:*?\\\\"<>|\\\\p{Cntrl}]"), "_")
+            .map { character ->
+                if (character.isLetterOrDigit() || character in " ._-()") character else '_'
+            }
+            .joinToString("")
             .trim()
             .take(100)
             .ifBlank { "BatchGrab video" }
@@ -111,7 +112,7 @@ class DownloaderEngine(private val context: Context) {
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(
                 MediaStore.MediaColumns.RELATIVE_PATH,
-                "\${Environment.DIRECTORY_DOWNLOADS}/BatchGrab"
+                Environment.DIRECTORY_DOWNLOADS + "/BatchGrab"
             )
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
