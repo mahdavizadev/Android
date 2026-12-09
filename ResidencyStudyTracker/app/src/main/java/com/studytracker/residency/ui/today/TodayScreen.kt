@@ -206,6 +206,12 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
         if (DailyTask.ANKI in settings.enabled) {
             HorizontalDivider(color = colors.outline)
             SectionHeader("Anki")
+            if (ui.activeAnkiBooks.isNotEmpty()) {
+                Text(
+                    "Book-linked task: ${ui.activeAnkiBooks.joinToString(" · ")}",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
             val linked = ui.linkedAnki
             if (linked != null && linked.expected > 0) {
                 Text(
