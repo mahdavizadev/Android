@@ -21,7 +21,7 @@ internal suspend fun refreshAnkiSnapshot(context: Context) {
             while (cursor.moveToNext()) deckNames[cursor.getLong(id)] = cursor.getString(name)
         } ?: throw IllegalStateException("AnkiDroid did not return deck data.")
 
-    data class Counts(var total: Int = 0, var kept: Int = 0, var suspended: Int = 0)
+    data class Counts(var total: Int = 0, var kept: Int = 0, var suspended: Int = 0, var reviewed: Int = 0)
     val counts = mutableMapOf<Long, Counts>()
     val cardsUri = Uri.parse("content://com.ichi2.anki.flashcards/cards")
     resolver.query(cardsUri, arrayOf("deck_id", "reps", "queue"), null, null, null)
@@ -33,6 +33,8 @@ internal suspend fun refreshAnkiSnapshot(context: Context) {
                 val id = cursor.getLong(deck)
                 val row = counts.getOrPut(id) { Counts() }
                 row.total++
+                val hasBeenReviewed = cursor.getLong(reps) > 0L
+                if (hasBeenReviewed) row.reviewed++
                 when {
                     cursor.getInt(queue) == -1 -> row.suspended++
                     cursor.getLong(reps) > 0L -> row.kept++
@@ -42,7 +44,7 @@ internal suspend fun refreshAnkiSnapshot(context: Context) {
 
     val snapshot = deckNames.map { (id, name) ->
         val row = counts[id] ?: Counts()
-        DeckCardSnapshot(id, name, row.total, row.kept, row.suspended)
+        DeckCardSnapshot(id, name, row.total, row.kept, row.suspended, row.reviewed)
     }
     DailyGoalPreferencesStore.saveDeckSnapshot(context.applicationContext, snapshot)
     StudyPlanSurfaceUpdater.refreshNow(context.applicationContext)

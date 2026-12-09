@@ -38,7 +38,8 @@ data class DeckCardSnapshot(
     val name: String,
     val total: Int,
     val kept: Int,
-    val suspended: Int
+    val suspended: Int,
+    val reviewed: Int = kept
 )
 
 /** Small local store: goal choices, deck mapping and last Anki snapshot stay on-device. */
@@ -114,7 +115,7 @@ object DailyGoalPreferencesStore {
         val json = JSONArray()
         decks.forEach { deck ->
             json.put(JSONObject().put("id", deck.id).put("name", deck.name)
-                .put("total", deck.total).put("kept", deck.kept).put("suspended", deck.suspended))
+                .put("total", deck.total).put("kept", deck.kept).put("suspended", deck.suspended).put("reviewed", deck.reviewed))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(DECK_SNAPSHOT, json.toString()).apply()
@@ -130,7 +131,7 @@ object DailyGoalPreferencesStore {
             JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(DECK_SNAPSHOT, "[]").orEmpty())
         }.getOrNull() ?: return emptyList()
-        data class Counts(var total: Int = 0, var kept: Int = 0, var suspended: Int = 0)
+        data class Counts(var total: Int = 0, var kept: Int = 0, var suspended: Int = 0, var reviewed: Int = 0)
         val counts = linkedMapOf<String, Counts>()
         for (i in 0 until json.length()) {
             val item = json.optJSONObject(i) ?: continue
@@ -140,10 +141,11 @@ object DailyGoalPreferencesStore {
             row.total += item.optInt("total").coerceAtLeast(0)
             row.kept += item.optInt("kept").coerceAtLeast(0)
             row.suspended += item.optInt("suspended").coerceAtLeast(0)
+            row.reviewed += item.optInt("reviewed", item.optInt("kept")).coerceAtLeast(0)
         }
         return counts.map { (key, value) ->
             val name = mappings.values.firstOrNull { it.equals(key, ignoreCase = true) } ?: key
-            AnkiBookProgress(name, value.total, value.kept, value.suspended)
+            AnkiBookProgress(name, value.total, value.kept, value.suspended, value.reviewed)
         }
     }
 }
