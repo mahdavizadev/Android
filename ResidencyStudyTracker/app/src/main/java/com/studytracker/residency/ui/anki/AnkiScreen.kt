@@ -311,7 +311,7 @@ private fun loadSavedSnapshot(prefs: android.content.SharedPreferences): AnkiDat
         val name = latest.optString("name").takeIf { it.isNotBlank() } ?: continue
         decks += DeckProgress(
             id, name, latest.optInt("new"), latest.optInt("studied"),
-            latest.optInt("suspended"), latest.optInt("total")
+            latest.optInt("reviewed", latest.optInt("studied")), latest.optInt("suspended"), latest.optInt("total")
         )
     }
     return decks.takeIf { it.isNotEmpty() }?.let { AnkiData(it.sortedBy { d -> d.name.lowercase() }) }
