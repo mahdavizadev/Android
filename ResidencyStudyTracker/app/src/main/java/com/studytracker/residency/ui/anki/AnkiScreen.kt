@@ -268,6 +268,22 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
     return SuspendResult(suspended, selectedCardIds.size - suspended)
 }
 
+/**
+ * Shared entry points for the single Today refresh action. The preview count is only
+ * informational; suspension always performs a fresh search and revalidates each card.
+ */
+internal fun countEasyCardsForSuspension(context: Context): Int {
+    val latestCollection = readAnkiData(context)
+    return findEasyCards(context, latestCollection).size
+}
+
+internal fun suspendAllEasyCardsMatchingRule(context: Context): Pair<Int, Int> {
+    val latestCollection = readAnkiData(context)
+    val ids = findEasyCards(context, latestCollection).map { it.cardId }.toSet()
+    val result = suspendEasyCards(context, ids)
+    return result.suspended to result.skipped
+}
+
 private fun selectedDecks(data: AnkiData, selectedIds: Set<Long>): List<DeckProgress> {
     val selectedNames = data.decks.filter { it.id in selectedIds }.map { it.name }
     val effectiveNames = selectedNames.filter { name ->
@@ -524,21 +540,6 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                     showMappingDialog = true
                                 }
                             }) { Text("Review deck → book mapping") }
-                        }
-                    }
-                    if (state is ScreenState.Ready) {
-                        OutlinedButton(
-                            onClick = findEasyCardsAction,
-                            enabled = !easyActionLoading && !loading
-                        ) {
-                            if (easyActionLoading) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else {
-                                Text("Preview cards to suspend")
-                            }
-                        }
-                        easyActionNote?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
                         }
                     }
                     when (val current = state) {
