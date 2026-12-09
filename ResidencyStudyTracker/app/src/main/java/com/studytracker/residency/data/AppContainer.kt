@@ -17,7 +17,7 @@ class AppContainer(context: Context, val today: () -> java.time.LocalDate = { ja
     val appContext: Context = context.applicationContext
 
     private val database: PlanDatabase = PlanDatabase.create(appContext)
-    private val store = RoomPlanRepository(database)
+    private val store = RoomPlanRepository(database, appContext)
     val repo: PlanRepository = store
 
     suspend fun hasPlan(): Boolean = withContext(Dispatchers.IO) { store.hasPlan() }
