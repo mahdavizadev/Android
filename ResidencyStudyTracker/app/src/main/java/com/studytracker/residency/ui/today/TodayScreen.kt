@@ -262,6 +262,26 @@ private fun Recommendations(ui: TodayUi.Ready) {
                 }
             }
         )
+        if (ui.tomorrowBooks.isNotEmpty() || ui.tomorrowMissingBook != null) {
+            HorizontalDivider(color = colors.outline)
+            SectionHeader("Tomorrow's book order")
+            ui.tomorrowBooks.forEach { book ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GroupBadge(book.group)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(book.subject, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                        Text("Pages ${book.fromPage}–${book.toPage}", style = AppText.caption, color = colors.muted)
+                    }
+                }
+            }
+            ui.tomorrowMissingBook?.let {
+                Text("Page count needed for $it. Add it in Settings → Subjects.", style = AppText.caption, color = colors.bad)
+            }
+        }
     }
 }
 
