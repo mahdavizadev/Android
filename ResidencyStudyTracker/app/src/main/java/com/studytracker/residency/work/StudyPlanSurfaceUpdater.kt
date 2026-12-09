@@ -108,7 +108,6 @@ object StudyPlanSurfaceUpdater {
             .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setOngoing(true)
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }
