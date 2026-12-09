@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -16,8 +14,8 @@ android {
         applicationId = "com.batchgrab.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -34,7 +32,7 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("stableDebug")
             isMinifyEnabled = false
-            buildConfigField("String", "BUILD_COMMIT", "\"$buildCommit\"")
+            buildConfigField("String", "BUILD_COMMIT", "\\"$buildCommit\\"")
         }
         release { isMinifyEnabled = false }
     }
@@ -55,5 +53,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
