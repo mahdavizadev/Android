@@ -61,7 +61,8 @@ sealed interface TodayUi {
         val blockMinutes: Int,
         val dailyGoalSettings: DailyGoalSettings = DailyGoalSettings(),
         val linkedAnki: LinkedAnkiTarget? = null,
-        val compensation: CompensationTarget? = null
+        val compensation: CompensationTarget? = null,
+        val activeAnkiBooks: List<String> = emptyList()
     ) : TodayUi
 }
 
@@ -276,7 +277,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 blockMinutes = c.settings.blockMinutes,
                 dailyGoalSettings = goalSettings,
                 linkedAnki = linkedAnki,
-                compensation = compensation
+                compensation = compensation,
+                activeAnkiBooks = activeBookSubjects
             )
         } catch (e: Exception) {
             TodayUi.Error(e.message ?: "The plan could not be evaluated")
