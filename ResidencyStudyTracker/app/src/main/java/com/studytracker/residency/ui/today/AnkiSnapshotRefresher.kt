@@ -10,7 +10,7 @@ import com.studytracker.residency.work.StudyPlanSurfaceUpdater
  * Reads the current AnkiDroid collection locally and publishes one consistent snapshot
  * to Today, the widget and the quiet notification.
  */
-internal fun refreshAnkiSnapshot(context: Context) {
+internal suspend fun refreshAnkiSnapshot(context: Context) {
     val resolver = context.contentResolver
     val deckNames = linkedMapOf<Long, String>()
     val decksUri = Uri.parse("content://com.ichi2.anki.flashcards/decks")
