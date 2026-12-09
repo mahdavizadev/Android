@@ -93,14 +93,15 @@ object DailyGoalEngine {
      */
     fun compensationTarget(
         selectedSubjects: List<String>,
-        currentBook: String?,
+        currentBook: String? = null,
         progress: List<AnkiBookProgress>,
+        currentBooks: Set<String> = emptySet(),
         remainingDays: Int
     ): CompensationTarget {
-        val current = currentBook?.trim()?.lowercase()
+        val current = (currentBooks + listOfNotNull(currentBook)).map { it.trim().lowercase() }.toSet()
         val selected = selectedSubjects.map { it.trim() }.filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
-            .filterNot { it.lowercase() == current }
+            .filterNot { it.lowercase() in current }
         val byName = progress.associateBy { it.subject.trim().lowercase() }
         val eligible = selected.mapNotNull { byName[it.lowercase()] }
             .filter { it.eligibleRemaining > 0 }
@@ -109,15 +110,8 @@ object DailyGoalEngine {
         if (eligible.isEmpty()) return CompensationTarget(null, 0, 0, days)
 
         val daily = ceil(total.toDouble() / days).toInt().coerceAtLeast(1)
-        var capacity = daily
-        var first: String? = null
-        for (book in eligible) {
-            if (capacity <= 0) break
-            if (first == null) first = book.subject
-            capacity -= book.eligibleRemaining
-        }
         val firstBook = eligible.first()
-        return CompensationTarget(firstBook.subject, minOf(daily, total), total, days)
+        return CompensationTarget(firstBook.subject, minOf(daily, firstBook.eligibleRemaining), total, days)
     }
 
     /** Recompute tomorrow onward from the live remaining workload and remaining days. */
