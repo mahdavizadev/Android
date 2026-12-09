@@ -175,8 +175,9 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             val tomorrowPlan = (tomorrowTarget as? DayTarget.Reading)?.let {
                 buildTomorrowBooks(c, log, n + 1, it)
             } ?: (emptyList<BookReadingRange>() to null)
-            val currentBook = todayPlan.first.firstOrNull() ?: tomorrowPlan.first.firstOrNull()
-            val linkedAnki = currentBook?.let { book ->
+            val currentPlanBooks = if (todayPlan.first.isNotEmpty()) todayPlan.first else tomorrowPlan.first
+            val currentBook = currentPlanBooks.firstOrNull()
+            val linkedTargets = currentPlanBooks.mapNotNull { book ->
                 val subject = c.subjects.firstOrNull { it.name.equals(book.subject, ignoreCase = true) }
                 val mapped = ankiProgress.firstOrNull { it.subject.equals(book.subject, ignoreCase = true) }
                 val totalPages = subject?.pages ?: 0
@@ -190,15 +191,22 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                     )
                 } else null
             }
+            val linkedAnki = linkedTargets.takeIf { it.isNotEmpty() }?.let { targets ->
+                LinkedAnkiTarget(
+                    expected = targets.sumOf { it.expected },
+                    lowerBound = targets.sumOf { it.lowerBound },
+                    upperBound = targets.sumOf { it.upperBound },
+                    remaining = targets.sumOf { it.remaining }
+                )
+            }
             val remainingStudyDays = if (range == null) 0 else
                 (maxOf(n, range.first)..range.last).count { !PaceEngine.isMock(c, it) }
-            val compensation = if (DailyTask.ANKI in goalSettings.enabled) {
+            val compensation = if (inside && DailyTask.ANKI in goalSettings.enabled) {
                 DailyGoalEngine.compensationTarget(
                     selectedSubjects = goalSettings.compensationSubjects,
                     currentBook = currentBook?.subject,
                     progress = ankiProgress,
-                    currentBooks = (todayPlan.first.map { it.subject } +
-                        if (todayPlan.first.isEmpty()) tomorrowPlan.first.map { it.subject } else emptyList()).toSet(),
+                    currentBooks = currentPlanBooks.map { it.subject }.toSet(),
                     remainingDays = remainingStudyDays
                 )
             } else null
