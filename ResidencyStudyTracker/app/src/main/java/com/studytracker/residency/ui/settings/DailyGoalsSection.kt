@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -202,6 +203,27 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
                 Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                     Text(subject.name, style = MaterialTheme.typography.bodyMedium)
                     Text("Group ${subject.group.name}", style = AppText.caption, color = colors.muted)
+                }
+                if (selected) {
+                    val position = settings.compensationSubjects.indexOfFirst { it.equals(subject.name, ignoreCase = true) }
+                    TextButton(
+                        enabled = position > 0,
+                        onClick = {
+                            val order = settings.compensationSubjects.toMutableList()
+                            val value = order.removeAt(position)
+                            order.add(position - 1, value)
+                            update(settings.copy(compensationSubjects = order))
+                        }
+                    ) { Text("↑") }
+                    TextButton(
+                        enabled = position >= 0 && position < settings.compensationSubjects.lastIndex,
+                        onClick = {
+                            val order = settings.compensationSubjects.toMutableList()
+                            val value = order.removeAt(position)
+                            order.add(position + 1, value)
+                            update(settings.copy(compensationSubjects = order))
+                        }
+                    ) { Text("↓") }
                 }
             }
         }
