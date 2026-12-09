@@ -71,9 +71,9 @@ import com.studytracker.residency.ui.theme.LocalAppColors
 import com.studytracker.residency.ui.theme.groupTintColor
 import java.time.LocalDate
 
-@Composable
 private const val ANKI_READ_PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
 
+@Composable
 fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
