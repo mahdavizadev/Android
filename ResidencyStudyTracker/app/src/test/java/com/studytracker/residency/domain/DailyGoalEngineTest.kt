@@ -52,6 +52,23 @@ class DailyGoalEngineTest {
         assertEquals(20, target.cards)
     }
 
+    @Test fun compensation_excludes_every_book_in_todays_plan_and_never_crosses_book_order() {
+        val target = DailyGoalEngine.compensationTarget(
+            selectedSubjects = listOf("Cardiology", "Pulmonology", "Nephrology"),
+            currentBook = null,
+            progress = listOf(
+                AnkiBookProgress("Cardiology", 100, 0, 0),
+                AnkiBookProgress("Pulmonology", 100, 0, 0),
+                AnkiBookProgress("Nephrology", 5, 0, 0)
+            ),
+            currentBooks = setOf("Cardiology", "Pulmonology"),
+            remainingDays = 10
+        )
+        assertEquals("Nephrology", target.subject)
+        assertEquals(1, target.cards)
+        assertEquals(5, target.totalEligibleRemaining)
+    }
+
     @Test fun every_future_target_rebalances_from_remaining_work_and_days() {
         assertEquals(25, DailyGoalEngine.futureDailyTarget(100, 4))
         assertEquals(34, DailyGoalEngine.futureDailyTarget(100, 3))
