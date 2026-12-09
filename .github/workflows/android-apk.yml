@@ -102,7 +102,7 @@ jobs:
         if: ${{ env.HAS_SIGNING_KEY == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Rounds-v2.2-apk
+          name: Rounds-v2.3-apk
           path: ResidencyStudyTracker/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
@@ -111,7 +111,7 @@ jobs:
         if: ${{ env.HAS_SIGNING_KEY != 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Rounds-v2.2-debug-apk
+          name: Rounds-v2.3-debug-apk
           path: ResidencyStudyTracker/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
