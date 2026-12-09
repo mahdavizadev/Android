@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -51,6 +53,8 @@ import com.studytracker.residency.domain.GroupState
 import com.studytracker.residency.domain.Institute
 import com.studytracker.residency.domain.ThemeMode
 import com.studytracker.residency.ui.appViewModel
+import com.studytracker.residency.ui.anki.countEasyCardsForSuspension
+import com.studytracker.residency.ui.anki.suspendAllEasyCardsMatchingRule
 import com.studytracker.residency.ui.common.GroupSummary
 import com.studytracker.residency.ui.common.LoadingState
 import com.studytracker.residency.ui.common.ScreenBanner
@@ -80,22 +84,38 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var refreshMessage by remember { mutableStateOf<String?>(null) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scope.launch {
+    var pendingSuspensionCount by remember { mutableStateOf(0) }
+    var showSuspensionConfirm by remember { mutableStateOf(false) }
+
+    // One shared workflow is used by both the Today button and pull-to-refresh.
+    // First preview the count, then ask once before applying the existing suspension rule.
+    val runAnkiRefresh: () -> Unit = {
+        scope.launch {
             refreshing = true
-            try { withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) }; refreshMessage = "Anki data refreshed." }
-            catch (e: Exception) { refreshMessage = e.message ?: "Could not refresh AnkiDroid data." }
-            finally { refreshing = false }
+            refreshMessage = null
+            try {
+                val count = withContext(Dispatchers.IO) { countEasyCardsForSuspension(context) }
+                if (count > 0) {
+                    pendingSuspensionCount = count
+                    showSuspensionConfirm = true
+                } else {
+                    withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) }
+                    refreshMessage = "Anki refreshed. No cards matched the suspension rule."
+                }
+            } catch (e: Exception) {
+                refreshMessage = e.message ?: "Could not read AnkiDroid or check the suspension rule."
+            } finally {
+                refreshing = false
+            }
         }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runAnkiRefresh()
+        else refreshMessage = "AnkiDroid database permission was not granted."
     }
     val refreshAnki: () -> Unit = {
         if (context.checkSelfPermission(ANKI_READ_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            scope.launch {
-                refreshing = true
-                try { withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) }; refreshMessage = "Anki data refreshed." }
-                catch (e: Exception) { refreshMessage = e.message ?: "Could not refresh AnkiDroid data." }
-                finally { refreshing = false }
-            }
+            runAnkiRefresh()
         } else permissionLauncher.launch(ANKI_READ_PERMISSION)
     }
     val vm = appViewModel(container) { TodayViewModel(it) }
@@ -112,6 +132,43 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
         isRefreshingAnki = refreshing,
         ankiRefreshMessage = refreshMessage
     )
+
+    if (showSuspensionConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSuspensionConfirm = false },
+            title = { Text("Confirm easy-card suspension") },
+            text = {
+                Text(
+                    "$pendingSuspensionCount cards currently match the existing rule: The Daughter and its subdecks, exactly 1 repetition, and not already suspended. Round will re-check every card immediately before suspending it; cards that no longer match will be skipped."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSuspensionConfirm = false
+                        scope.launch {
+                            refreshing = true
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    val counts = suspendAllEasyCardsMatchingRule(context)
+                                    refreshAnkiSnapshot(context)
+                                    counts
+                                }
+                                refreshMessage = "Suspended ${result.first} card(s); ${result.second} skipped. Anki and Round are refreshed."
+                            } catch (e: Exception) {
+                                refreshMessage = e.message ?: "Suspension or Anki refresh failed."
+                            } finally {
+                                refreshing = false
+                            }
+                        }
+                    }
+                ) { Text("Suspend & refresh") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSuspensionConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     if (showSheet) {
         val date = (ui as? TodayUi.Ready)?.today ?: container.today()
@@ -265,8 +322,6 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
                     color = if (linked.debt > 0) colors.bad else colors.ok
                 )
                 Text("Tomorrow current-book load: ${linked.tomorrowLoad} cards", style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = onRefreshAnki, enabled = !isRefreshingAnki) { Text(if (isRefreshingAnki) "Refreshing…" else "Refresh Anki now") }
-                ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
             } else {
                 Text(
                     "Current-book estimate unavailable. Map its Anki subdeck(s) to the book in Anki → Map subdecks to books.",
@@ -274,6 +329,14 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
                     color = colors.muted
                 )
             }
+            Button(
+                onClick = onRefreshAnki,
+                enabled = !isRefreshingAnki,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isRefreshingAnki) "Checking Anki…" else "Suspend easy cards & refresh")
+            }
+            ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
             val compensation = ui.compensation
             if (compensation != null && compensation.cards > 0 && compensation.subject != null) {
                 Text(
