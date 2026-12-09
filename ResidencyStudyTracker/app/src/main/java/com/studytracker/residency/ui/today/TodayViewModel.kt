@@ -201,9 +201,17 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             }
             val remainingStudyDays = if (range == null) 0 else
                 (maxOf(n, range.first)..range.last).count { !PaceEngine.isMock(c, it) }
+            val studiedThisRound = if (range == null) emptySet() else log.asSequence()
+                .filter { c.dayOf(it.date) in range.first until n }
+                .flatMap { it.entries.asSequence() }
+                .filter { it.pages > 0 }
+                .mapNotNull { PaceEngine.resolveSubject(c, it.subject)?.name?.lowercase() }
+                .toSet()
+            val eligibleCompensationSubjects = goalSettings.compensationSubjects
+                .filter { it.trim().lowercase() in studiedThisRound }
             val compensation = if (inside && remainingStudyDays > 0 && DailyTask.ANKI in goalSettings.enabled) {
                 DailyGoalEngine.compensationTarget(
-                    selectedSubjects = goalSettings.compensationSubjects,
+                    selectedSubjects = eligibleCompensationSubjects,
                     currentBook = currentBook?.subject,
                     progress = ankiProgress,
                     currentBooks = currentPlanBooks.map { it.subject }.toSet(),
