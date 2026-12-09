@@ -201,7 +201,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             }
             val remainingStudyDays = if (range == null) 0 else
                 (maxOf(n, range.first)..range.last).count { !PaceEngine.isMock(c, it) }
-            val compensation = if (inside && DailyTask.ANKI in goalSettings.enabled) {
+            val compensation = if (inside && remainingStudyDays > 0 && DailyTask.ANKI in goalSettings.enabled) {
                 DailyGoalEngine.compensationTarget(
                     selectedSubjects = goalSettings.compensationSubjects,
                     currentBook = currentBook?.subject,
