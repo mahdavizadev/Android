@@ -78,10 +78,12 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+    var refreshMessage by remember { mutableStateOf<String?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scope.launch {
             refreshing = true
-            try { withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) } }
+            try { withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) }; refreshMessage = "Anki data refreshed." }
+            catch (e: Exception) { refreshMessage = e.message ?: "Could not refresh AnkiDroid data." }
             finally { refreshing = false }
         }
     }
@@ -89,7 +91,8 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
         if (context.checkSelfPermission(ANKI_READ_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             scope.launch {
                 refreshing = true
-                try { withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) } }
+                try { withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) }; refreshMessage = "Anki data refreshed." }
+                catch (e: Exception) { refreshMessage = e.message ?: "Could not refresh AnkiDroid data." }
                 finally { refreshing = false }
             }
         } else permissionLauncher.launch(ANKI_READ_PERMISSION)
@@ -105,7 +108,8 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
         onLogToday = { selectedBook = null; showSheet = true },
         onLogBook = { selectedBook = it; showSheet = true },
         onRefreshAnki = refreshAnki,
-        isRefreshingAnki = refreshing
+        isRefreshingAnki = refreshing,
+        ankiRefreshMessage = refreshMessage
     )
 
     if (showSheet) {
@@ -128,7 +132,8 @@ internal fun TodayContent(
     onLogToday: () -> Unit,
     onLogBook: (BookReadingRange) -> Unit = {},
     onRefreshAnki: () -> Unit = {},
-    isRefreshingAnki: Boolean = false
+    isRefreshingAnki: Boolean = false,
+    ankiRefreshMessage: String? = null
 ) {
     val colors = LocalAppColors.current
     var showMore by rememberSaveable { mutableStateOf(false) }
@@ -153,7 +158,7 @@ internal fun TodayContent(
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
-                    item(key = "daily-goals") { DailyGoalsCard(ui, onRefreshAnki, isRefreshingAnki) }
+                    item(key = "daily-goals") { DailyGoalsCard(ui, onRefreshAnki, isRefreshingAnki, ankiRefreshMessage) }
                     item(key = "more-toggle") {
                         TextButton(
                             onClick = { showMore = !showMore },
@@ -213,7 +218,7 @@ internal fun TodayContent(
 
 
 @Composable
-private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, isRefreshingAnki: Boolean = false) {
+private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, isRefreshingAnki: Boolean = false, ankiRefreshMessage: String? = null) {
     val colors = LocalAppColors.current
     val settings = ui.dailyGoalSettings
     val isMock = ui.target is DayTarget.MockDay
@@ -258,7 +263,8 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
                     color = if (linked.debt > 0) colors.bad else colors.ok
                 )
                 Text("Tomorrow current-book load: ${linked.tomorrowLoad} cards", style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = onRefreshAnki) { Text(if (isRefreshingAnki) "Refreshing…" else "Refresh Anki now") }
+                TextButton(onClick = onRefreshAnki, enabled = !isRefreshingAnki) { Text(if (isRefreshingAnki) "Refreshing…" else "Refresh Anki now") }
+                ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
             } else {
                 Text(
                     "Current-book estimate unavailable. Map its Anki subdeck(s) to the book in Anki → Map subdecks to books.",
