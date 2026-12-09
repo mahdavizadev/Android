@@ -1,0 +1,85 @@
+package com.studytracker.residency.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DailyGoalEngineTest {
+    @Test fun linked_anki_estimate_tracks_page_target_and_excludes_finished_cards() {
+        val target = DailyGoalEngine.linkedAnkiTarget(
+            totalCards = 1200, totalPages = 600, recommendedPages = 100,
+            alreadyKept = 300, alreadySuspended = 100
+        )
+        assertEquals(200, target.expected)
+        assertEquals(160, target.lowerBound)
+        assertEquals(240, target.upperBound)
+        assertEquals(800, target.remaining)
+    }
+
+    @Test fun linked_anki_is_capped_by_cards_not_yet_kept_or_suspended() {
+        val target = DailyGoalEngine.linkedAnkiTarget(100, 100, 80, 75, 20)
+        assertEquals(5, target.expected)
+        assertEquals(5, target.upperBound)
+    }
+
+    @Test fun compensation_excludes_current_book_and_terminal_cards() {
+        val target = DailyGoalEngine.compensationTarget(
+            selectedSubjects = listOf("Cardiology", "Pulmonology"),
+            currentBook = "Cardiology",
+            progress = listOf(
+                AnkiBookProgress("Cardiology", 500, 100, 0),
+                AnkiBookProgress("Pulmonology", 400, 100, 100)
+            ),
+            remainingDays = 10
+        )
+        assertEquals("Pulmonology", target.subject)
+        assertEquals(20, target.cards)
+        assertEquals(200, target.totalEligibleRemaining)
+    }
+
+    @Test fun compensation_obeys_selected_subject_order() {
+        val target = DailyGoalEngine.compensationTarget(
+            selectedSubjects = listOf("Nephrology", "Pulmonology"),
+            currentBook = "Cardiology",
+            progress = listOf(
+                AnkiBookProgress("Pulmonology", 100, 0, 0),
+                AnkiBookProgress("Nephrology", 100, 0, 0)
+            ),
+            remainingDays = 10
+        )
+        assertEquals("Nephrology", target.subject)
+        assertEquals(20, target.cards)
+    }
+
+    @Test fun every_future_target_rebalances_from_remaining_work_and_days() {
+        assertEquals(25, DailyGoalEngine.futureDailyTarget(100, 4))
+        assertEquals(34, DailyGoalEngine.futureDailyTarget(100, 3))
+        assertEquals(0, DailyGoalEngine.futureDailyTarget(0, 3))
+    }
+
+    @Test fun mock_day_requires_only_mock_and_extra_work_remains_visible() {
+        val plan = DailyGoalEngine.completion(
+            settings = DailyGoalSettings(setOf(DailyTask.MAIN_BOOK, DailyTask.ANKI)),
+            isMockDay = true, mockCompleted = true,
+            mainBookTarget = 100, mainBookDone = 0,
+            ankiTarget = 50, ankiDone = 10
+        )
+        assertTrue(plan.dayComplete)
+        assertEquals(2, plan.goals.size)
+        assertTrue(plan.goals.all { it.completion == GoalCompletion.OPTIONAL })
+    }
+
+    @Test fun ordinary_day_is_complete_only_when_all_enabled_goals_are_met() {
+        val partial = DailyGoalEngine.completion(
+            DailyGoalSettings(setOf(DailyTask.MAIN_BOOK, DailyTask.ANKI)),
+            false, false, 100, 100, 50, 49
+        )
+        assertFalse(partial.dayComplete)
+        val complete = DailyGoalEngine.completion(
+            DailyGoalSettings(setOf(DailyTask.MAIN_BOOK, DailyTask.ANKI)),
+            false, false, 100, 120, 50, 60
+        )
+        assertTrue(complete.dayComplete)
+    }
+}
