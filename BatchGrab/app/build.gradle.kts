@@ -32,7 +32,7 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("stableDebug")
             isMinifyEnabled = false
-            buildConfigField("String", "BUILD_COMMIT", "\\"$buildCommit\\"")
+            buildConfigField("String", "BUILD_COMMIT", "\"$buildCommit\"")
         }
         release { isMinifyEnabled = false }
     }
