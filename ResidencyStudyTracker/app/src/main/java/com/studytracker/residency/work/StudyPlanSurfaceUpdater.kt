@@ -88,12 +88,7 @@ object StudyPlanSurfaceUpdater {
         when (val target = snapshot.target) {
             is DayTarget.Reading -> {
                 if (DailyTask.MAIN_BOOK in goalSettings.enabled) {
-                    val next = snapshot.books.firstOrNull()?.let {
-                        "${it.subject} · pages ${it.fromPage}–${it.toPage}"
-                    } ?: snapshot.missingBook?.let { "Page count needed: $it" }
-                    contentLines += "Reading: ${target.pages.roundToInt()} pages · ${snapshot.pagesRead} done · ${snapshot.remainingPages} left"
-                    if (next != null) contentLines += next
-                    if (snapshot.books.size > 1) contentLines += "+ ${snapshot.books.size - 1} more reading assignments"
+                    contentLines += "Reading: ${snapshot.pagesRead}/${target.pages.roundToInt()} pages · ${snapshot.remainingPages} left"
                 }
             }
             is DayTarget.MockDay -> contentLines += "Mock exam ${target.n} · reading target paused"
@@ -117,9 +112,6 @@ object StudyPlanSurfaceUpdater {
                 plannedSubjects = snapshot.books.map { it.subject },
                 loggedPagesBySubject = loggedPagesBySubject
             )
-            if (loggedPagesBySubject.isNotEmpty()) {
-                contentLines += "Actually logged: " + loggedPagesBySubject.entries.joinToString(" · ") { "${it.key} ${it.value} pages" }
-            }
             val linkedTargets = activeBookSubjects.mapNotNull { bookName ->
                 val subject = config.subjects.firstOrNull { it.name.equals(bookName, ignoreCase = true) }
                 val mapped = ankiProgress.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
@@ -140,9 +132,7 @@ object StudyPlanSurfaceUpdater {
             }
             if (linkedTargets.isNotEmpty()) {
                 val expected = linkedTargets.sumOf { it.expected }
-                val low = linkedTargets.sumOf { it.lowerBound }
-                val high = linkedTargets.sumOf { it.upperBound }
-                contentLines += "Anki for ${if (loggedPagesBySubject.isNotEmpty()) "logged book(s)" else "planned book(s)"}: ~${expected} cards (${low}–${high})"
+                contentLines += "Anki: ~${expected} cards"
             }
 
             val range = PaceEngine.roundDayRange(config)
@@ -163,12 +153,10 @@ object StudyPlanSurfaceUpdater {
                     remainingDays = remainingDays
                 )
                 if (compensation.cards > 0 && compensation.subject != null) {
-                    contentLines += "Anki compensation: ${compensation.cards} cards · ${compensation.subject}"
+                    contentLines += "Extra Anki: ${compensation.cards} cards"
                 }
             }
-            if (contentLines.none { it.startsWith("Anki ") }) {
-                contentLines += "Anki: no mapped target for today's tasks"
-            }
+
         }
 
         val content = contentLines.joinToString("\n").ifBlank { "No active daily tasks configured." }
