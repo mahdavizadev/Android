@@ -67,7 +67,7 @@ object DailyGoalPreferencesStore {
         val entries = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getStringSet(DECK_MAPPINGS, emptySet()).orEmpty()
         return entries.mapNotNull { item ->
-            val split = item.split("\\t", limit = 2)
+            val split = item.split("\t", limit = 2)
             val id = split.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
             val subject = split.getOrNull(1)?.trim().orEmpty()
             if (subject.isBlank()) null else id to subject
@@ -76,7 +76,7 @@ object DailyGoalPreferencesStore {
 
     fun saveDeckMappings(context: Context, mappings: Map<Long, String>) {
         val encoded = mappings.mapNotNull { (id, subject) ->
-            subject.trim().takeIf { it.isNotBlank() }?.let { "$id\\t$it" }
+            subject.trim().takeIf { it.isNotBlank() }?.let { "$id\t$it" }
         }.toSet()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet(DECK_MAPPINGS, encoded).apply()
