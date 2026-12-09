@@ -69,6 +69,23 @@ class DailyGoalEngineTest {
         assertEquals(5, target.totalEligibleRemaining)
     }
 
+    @Test fun actually_logged_book_overrides_suggested_order_for_todays_tasks() {
+        assertEquals(
+            listOf("Endocrine"),
+            DailyGoalEngine.activeBookSubjects(
+                plannedSubjects = listOf("Pulmonology", "Cardiology"),
+                loggedPagesBySubject = mapOf("Endocrine" to 45)
+            )
+        )
+        assertEquals(
+            listOf("Pulmonology", "Cardiology"),
+            DailyGoalEngine.activeBookSubjects(
+                plannedSubjects = listOf("Pulmonology", "Cardiology"),
+                loggedPagesBySubject = emptyMap()
+            )
+        )
+    }
+
     @Test fun every_future_target_rebalances_from_remaining_work_and_days() {
         assertEquals(25, DailyGoalEngine.futureDailyTarget(100, 4))
         assertEquals(34, DailyGoalEngine.futureDailyTarget(100, 3))
