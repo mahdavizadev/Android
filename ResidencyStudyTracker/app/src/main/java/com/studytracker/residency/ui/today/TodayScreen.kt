@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +36,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.studytracker.residency.R
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.DayTarget
@@ -65,7 +70,28 @@ import com.studytracker.residency.ui.theme.groupTintColor
 import java.time.LocalDate
 
 @Composable
+private const val ANKI_READ_PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
+
 fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch {
+            refreshing = true
+            try { withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) } }
+            finally { refreshing = false }
+        }
+    }
+    val refreshAnki: () -> Unit = {
+        if (context.checkSelfPermission(ANKI_READ_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            scope.launch {
+                refreshing = true
+                try { withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) } }
+                finally { refreshing = false }
+            }
+        } else permissionLauncher.launch(ANKI_READ_PERMISSION)
+    }
     val vm = appViewModel(container) { TodayViewModel(it) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     var showSheet by rememberSaveable { mutableStateOf(false) }
@@ -75,7 +101,9 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
         ui = ui,
         onOpenSettings = onOpenSettings,
         onLogToday = { selectedBook = null; showSheet = true },
-        onLogBook = { selectedBook = it; showSheet = true }
+        onLogBook = { selectedBook = it; showSheet = true },
+        onRefreshAnki = refreshAnki,
+        isRefreshingAnki = refreshing
     )
 
     if (showSheet) {
@@ -96,7 +124,9 @@ internal fun TodayContent(
     ui: TodayUi,
     onOpenSettings: () -> Unit,
     onLogToday: () -> Unit,
-    onLogBook: (BookReadingRange) -> Unit = {}
+    onLogBook: (BookReadingRange) -> Unit = {},
+    onRefreshAnki: () -> Unit = {},
+    isRefreshingAnki: Boolean = false
 ) {
     val colors = LocalAppColors.current
     var showMore by rememberSaveable { mutableStateOf(false) }
@@ -113,6 +143,7 @@ internal fun TodayContent(
                 EmptyState(title = "Something went wrong", message = ui.message)
             }
             is TodayUi.Ready -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                PullToRefreshBox(isRefreshing = isRefreshingAnki, onRefresh = onRefreshAnki, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
@@ -120,7 +151,7 @@ internal fun TodayContent(
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
-                    item(key = "daily-goals") { DailyGoalsCard(ui) }
+                    item(key = "daily-goals") { DailyGoalsCard(ui, onRefreshAnki, isRefreshingAnki) }
                     item(key = "more-toggle") {
                         TextButton(
                             onClick = { showMore = !showMore },
@@ -163,6 +194,7 @@ internal fun TodayContent(
                         }
                     }
                 }
+                }
                 ExtendedFloatingActionButton(
                     onClick = onLogToday,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
@@ -179,7 +211,7 @@ internal fun TodayContent(
 
 
 @Composable
-private fun DailyGoalsCard(ui: TodayUi.Ready) {
+private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, isRefreshingAnki: Boolean = false) {
     val colors = LocalAppColors.current
     val settings = ui.dailyGoalSettings
     val isMock = ui.target is DayTarget.MockDay
@@ -213,11 +245,18 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
                 )
             }
             val linked = ui.linkedAnki
-            if (linked != null && linked.expected > 0) {
+            if (linked != null && linked.eligibleTotal > 0) {
                 Text(
-                    "Current-book cards: about ${linked.expected} (usual range ${linked.lowerBound}–${linked.upperBound}).",
-                    style = MaterialTheme.typography.bodyMedium
+                    "Expected by logged page: ${linked.expectedByPage} / ${linked.eligibleTotal} cards",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                 )
+                Text(
+                    "Studied & kept: ${linked.studied} · Debt due today: ${linked.debt}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (linked.debt > 0) colors.bad else colors.ok
+                )
+                Text("Tomorrow current-book load: ${linked.tomorrowLoad} cards", style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = onRefreshAnki) { Text(if (isRefreshingAnki) "Refreshing…" else "Refresh Anki now") }
             } else {
                 Text(
                     "Current-book estimate unavailable. Map its Anki subdeck(s) to the book in Anki → Map subdecks to books.",
