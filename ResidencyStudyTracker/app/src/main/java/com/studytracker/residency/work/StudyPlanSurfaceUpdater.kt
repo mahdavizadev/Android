@@ -103,15 +103,33 @@ object StudyPlanSurfaceUpdater {
         }
 
         if (DailyTask.ANKI in goalSettings.enabled) {
-            val linkedTargets = snapshot.books.mapNotNull { book ->
-                val subject = config.subjects.firstOrNull { it.name.equals(book.subject, ignoreCase = true) }
-                val mapped = ankiProgress.firstOrNull { it.subject.equals(book.subject, ignoreCase = true) }
+            val todayDate = config.dateOf(snapshot.dayNumber)
+            val loggedPagesBySubject = log.asSequence()
+                .filter { it.date == todayDate }
+                .flatMap { it.entries.asSequence() }
+                .filter { it.pages > 0 }
+                .mapNotNull { entry ->
+                    PaceEngine.resolveSubject(config, entry.subject)?.name?.let { it to entry.pages }
+                }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, pages) -> pages.sum() }
+            val activeBookSubjects = DailyGoalEngine.activeBookSubjects(
+                plannedSubjects = snapshot.books.map { it.subject },
+                loggedPagesBySubject = loggedPagesBySubject
+            )
+            val linkedTargets = activeBookSubjects.mapNotNull { bookName ->
+                val subject = config.subjects.firstOrNull { it.name.equals(bookName, ignoreCase = true) }
+                val mapped = ankiProgress.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
                 val totalPages = subject?.pages ?: 0
-                if (mapped != null && totalPages > 0) {
+                val loggedPages = loggedPagesBySubject[bookName]
+                val plannedPages = snapshot.books.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
+                    ?.let { (it.toPage - it.fromPage + 1).coerceAtLeast(0) }
+                val relevantPages = loggedPages ?: plannedPages ?: 0
+                if (mapped != null && totalPages > 0 && relevantPages > 0) {
                     DailyGoalEngine.linkedAnkiTarget(
                         totalCards = mapped.totalCards,
                         totalPages = totalPages,
-                        recommendedPages = (book.toPage - book.fromPage + 1).coerceAtLeast(0),
+                        recommendedPages = relevantPages,
                         alreadyKept = mapped.keptCards,
                         alreadySuspended = mapped.suspendedCards
                     )
@@ -137,7 +155,7 @@ object StudyPlanSurfaceUpdater {
                     .count { !PaceEngine.isMock(config, it) }
                 val compensation = DailyGoalEngine.compensationTarget(
                     selectedSubjects = eligibleSubjects,
-                    currentBooks = snapshot.books.map { it.subject }.toSet(),
+                    currentBooks = activeBookSubjects.toSet(),
                     progress = ankiProgress,
                     remainingDays = remainingDays
                 )
