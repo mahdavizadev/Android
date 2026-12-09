@@ -16,6 +16,10 @@ import com.studytracker.residency.MainActivity
 import com.studytracker.residency.R
 import com.studytracker.residency.ResidencyApp
 import com.studytracker.residency.domain.DayTarget
+import com.studytracker.residency.domain.DailyGoalEngine
+import com.studytracker.residency.domain.DailyTask
+import com.studytracker.residency.domain.PaceEngine
+import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.components.formatFigure
 import com.studytracker.residency.ui.today.TodayPlanCalculator
 import com.studytracker.residency.ui.today.TodayPlanSnapshot
@@ -28,6 +32,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /**
  * Keeps the widget and quiet status notification as projections of the same Room-backed plan.
@@ -60,11 +65,16 @@ object StudyPlanSurfaceUpdater {
 
         withContext(Dispatchers.Main) {
             TodayPlanWidgetReceiver.render(app, snapshot)
-            updateQuietNotification(app, snapshot)
+            updateQuietNotification(app, snapshot, config, log)
         }
     }
 
-    private fun updateQuietNotification(context: Context, snapshot: TodayPlanSnapshot) {
+    private fun updateQuietNotification(
+        context: Context,
+        snapshot: TodayPlanSnapshot,
+        config: com.studytracker.residency.domain.PlanConfig,
+        log: List<com.studytracker.residency.domain.DayLog>
+    ) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -72,23 +82,84 @@ object StudyPlanSurfaceUpdater {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         ensureQuietChannel(context, manager)
 
-        val content = when (val target = snapshot.target) {
+        val goalSettings = DailyGoalPreferencesStore.load(context)
+        val ankiProgress = DailyGoalPreferencesStore.loadMappedAnkiProgress(context)
+        val contentLines = mutableListOf<String>()
+        when (val target = snapshot.target) {
             is DayTarget.Reading -> {
-                val next = snapshot.books.firstOrNull()?.let {
-                    "Next: ${it.subject} · pages ${it.fromPage}–${it.toPage}"
-                } ?: snapshot.missingBook?.let { "Page count needed: $it" }
-                buildString {
-                    append("${formatFigure(snapshot.pagesRead.toDouble(), 0)} / ${formatFigure(target.pages, 0)} pages")
-                    append(" · ${snapshot.progressPercent}% · ${snapshot.remainingPages} left")
-                    if (next != null) append("\n").append(next)
-                    if (snapshot.books.size > 1) append("\n+ ${snapshot.books.size - 1} more reading assignments")
+                if (DailyTask.MAIN_BOOK in goalSettings.enabled) {
+                    contentLines += "Reading: ${snapshot.pagesRead}/${target.pages.roundToInt()} pages · ${snapshot.remainingPages} left"
                 }
             }
-            is DayTarget.MockDay -> "Mock ${target.n} · no reading target today."
-            is DayTarget.Buffer -> "Group ${target.group.name} finished · ${target.daysLeft} buffer days."
-            is DayTarget.Overrun -> "Group ${target.group.name} · ${target.pagesMissing} pages overdue."
-            DayTarget.Outside -> "No scheduled reading target today."
+            is DayTarget.MockDay -> contentLines += "Mock exam ${target.n} · reading target paused"
+            is DayTarget.Buffer -> contentLines += "Group ${target.group.name} finished · ${target.daysLeft} buffer days"
+            is DayTarget.Overrun -> contentLines += "Group ${target.group.name} · ${target.pagesMissing} pages overdue"
+            DayTarget.Outside -> contentLines += "No scheduled reading target today"
         }
+
+        if (DailyTask.ANKI in goalSettings.enabled) {
+            val todayDate = config.dateOf(snapshot.dayNumber)
+            val loggedPagesBySubject = log.asSequence()
+                .filter { it.date == todayDate }
+                .flatMap { it.entries.asSequence() }
+                .filter { it.pages > 0 }
+                .mapNotNull { entry ->
+                    PaceEngine.resolveSubject(config, entry.subject)?.name?.let { it to entry.pages }
+                }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, pages) -> pages.sum() }
+            val activeBookSubjects = DailyGoalEngine.activeBookSubjects(
+                plannedSubjects = snapshot.books.map { it.subject },
+                loggedPagesBySubject = loggedPagesBySubject
+            )
+            val linkedTargets = activeBookSubjects.mapNotNull { bookName ->
+                val subject = config.subjects.firstOrNull { it.name.equals(bookName, ignoreCase = true) }
+                val mapped = ankiProgress.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
+                val totalPages = subject?.pages ?: 0
+                val loggedPages = loggedPagesBySubject[bookName]
+                val plannedPages = snapshot.books.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
+                    ?.let { (it.toPage - it.fromPage + 1).coerceAtLeast(0) }
+                val relevantPages = loggedPages ?: plannedPages ?: 0
+                if (mapped != null && totalPages > 0 && relevantPages > 0) {
+                    DailyGoalEngine.linkedAnkiTarget(
+                        totalCards = mapped.totalCards,
+                        totalPages = totalPages,
+                        recommendedPages = relevantPages,
+                        alreadyKept = mapped.keptCards,
+                        alreadySuspended = mapped.suspendedCards
+                    )
+                } else null
+            }
+            if (linkedTargets.isNotEmpty()) {
+                val expected = linkedTargets.sumOf { it.expected }
+                contentLines += "Anki: ~${expected} cards"
+            }
+
+            val range = PaceEngine.roundDayRange(config)
+            if (range != null && snapshot.dayNumber in range) {
+                val studiedEarlier = log.asSequence()
+                    .filter { config.dayOf(it.date) in range.first until snapshot.dayNumber }
+                    .flatMap { it.entries.asSequence() }
+                    .filter { it.pages > 0 }
+                    .mapNotNull { PaceEngine.resolveSubject(config, it.subject)?.name?.lowercase() }
+                    .toSet()
+                val eligibleSubjects = goalSettings.compensationSubjects.filter { it.trim().lowercase() in studiedEarlier }
+                val remainingDays = (maxOf(snapshot.dayNumber, range.first)..range.last)
+                    .count { !PaceEngine.isMock(config, it) }
+                val compensation = DailyGoalEngine.compensationTarget(
+                    selectedSubjects = eligibleSubjects,
+                    currentBooks = activeBookSubjects.toSet(),
+                    progress = ankiProgress,
+                    remainingDays = remainingDays
+                )
+                if (compensation.cards > 0 && compensation.subject != null) {
+                    contentLines += "Extra Anki: ${compensation.cards} cards"
+                }
+            }
+
+        }
+
+        val content = contentLines.joinToString("\n").ifBlank { "No active daily tasks configured." }
 
         val open = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

@@ -61,7 +61,8 @@ sealed interface TodayUi {
         val blockMinutes: Int,
         val dailyGoalSettings: DailyGoalSettings = DailyGoalSettings(),
         val linkedAnki: LinkedAnkiTarget? = null,
-        val compensation: CompensationTarget? = null
+        val compensation: CompensationTarget? = null,
+        val activeAnkiBooks: List<String> = emptyList()
     ) : TodayUi
 }
 
@@ -176,8 +177,32 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 buildTomorrowBooks(c, log, n + 1, it)
             } ?: (emptyList<BookReadingRange>() to null)
             val currentPlanBooks = if (todayPlan.first.isNotEmpty()) todayPlan.first else tomorrowPlan.first
-            val currentBook = currentPlanBooks.firstOrNull()
-            val linkedTargets = currentPlanBooks.mapNotNull { book ->
+            // If the user studies a different book from the suggested order, that actual log
+            // becomes today's book-linked Anki task. Do not double-assign it to compensation.
+            val loggedPagesBySubject = log.asSequence()
+                .filter { it.date == today }
+                .flatMap { it.entries.asSequence() }
+                .filter { it.pages > 0 }
+                .mapNotNull { entry ->
+                    PaceEngine.resolveSubject(c, entry.subject)?.name?.let { it to entry.pages }
+                }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, pages) -> pages.sum() }
+            val activeBookSubjects = DailyGoalEngine.activeBookSubjects(
+                plannedSubjects = currentPlanBooks.map { it.subject },
+                loggedPagesBySubject = loggedPagesBySubject
+            )
+            val activeBooks = activeBookSubjects.mapNotNull { name ->
+                val subject = c.subjects.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return@mapNotNull null
+                val loggedPages = loggedPagesBySubject[name]
+                if (loggedPages != null) {
+                    BookReadingRange(name, subject.group, 1, loggedPages.coerceAtLeast(1))
+                } else {
+                    currentPlanBooks.firstOrNull { it.subject.equals(name, ignoreCase = true) }
+                }
+            }
+            val currentBook = activeBooks.firstOrNull()
+            val linkedTargets = activeBooks.mapNotNull { book ->
                 val subject = c.subjects.firstOrNull { it.name.equals(book.subject, ignoreCase = true) }
                 val mapped = ankiProgress.firstOrNull { it.subject.equals(book.subject, ignoreCase = true) }
                 val totalPages = subject?.pages ?: 0
@@ -214,7 +239,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                     selectedSubjects = eligibleCompensationSubjects,
                     currentBook = currentBook?.subject,
                     progress = ankiProgress,
-                    currentBooks = currentPlanBooks.map { it.subject }.toSet(),
+                    currentBooks = activeBooks.map { it.subject }.toSet(),
                     remainingDays = remainingStudyDays
                 )
             } else null
@@ -252,7 +277,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 blockMinutes = c.settings.blockMinutes,
                 dailyGoalSettings = goalSettings,
                 linkedAnki = linkedAnki,
-                compensation = compensation
+                compensation = compensation,
+                activeAnkiBooks = activeBookSubjects
             )
         } catch (e: Exception) {
             TodayUi.Error(e.message ?: "The plan could not be evaluated")

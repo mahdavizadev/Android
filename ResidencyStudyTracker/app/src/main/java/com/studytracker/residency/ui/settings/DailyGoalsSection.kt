@@ -27,6 +27,7 @@ import com.studytracker.residency.ui.components.AppCard
 import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
+import com.studytracker.residency.work.StudyPlanSurfaceUpdater
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,6 +85,7 @@ object DailyGoalPreferencesStore {
             .apply()
         settingsState.value = settings
         settingsInitialized = true
+        StudyPlanSurfaceUpdater.refresh(context)
     }
 
     fun loadDeckMappings(context: Context): Map<Long, String> {
@@ -105,6 +107,7 @@ object DailyGoalPreferencesStore {
             .putStringSet(DECK_MAPPINGS, encoded).apply()
         ankiState.value = loadMappedAnkiProgress(context)
         ankiInitialized = true
+        StudyPlanSurfaceUpdater.refresh(context)
     }
 
     fun saveDeckSnapshot(context: Context, decks: List<DeckCardSnapshot>) {
@@ -117,6 +120,7 @@ object DailyGoalPreferencesStore {
             .putString(DECK_SNAPSHOT, json.toString()).apply()
         ankiState.value = loadMappedAnkiProgress(context)
         ankiInitialized = true
+        StudyPlanSurfaceUpdater.refresh(context)
     }
 
     fun loadMappedAnkiProgress(context: Context): List<AnkiBookProgress> {

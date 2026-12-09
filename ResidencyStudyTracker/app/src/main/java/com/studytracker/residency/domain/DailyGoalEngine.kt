@@ -114,6 +114,26 @@ object DailyGoalEngine {
         return CompensationTarget(firstBook.subject, minOf(daily, firstBook.eligibleRemaining), total, days)
     }
 
+    /**
+     * A user's actual positive-page log takes precedence over the suggested book sequence.
+     * If no book has been logged yet, use the planned books as the provisional task.
+     */
+    fun activeBookSubjects(
+        plannedSubjects: List<String>,
+        loggedPagesBySubject: Map<String, Int>
+    ): List<String> {
+        val actuallyStudied = loggedPagesBySubject.entries
+            .filter { it.value > 0 }
+            .map { it.key.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+        return actuallyStudied.ifEmpty {
+            plannedSubjects.map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { it.lowercase() }
+        }
+    }
+
     /** Recompute tomorrow onward from the live remaining workload and remaining days. */
     fun futureDailyTarget(remainingWork: Int, remainingDays: Int): Int =
         if (remainingWork <= 0) 0 else ceil(remainingWork.toDouble() / safeDays(remainingDays)).toInt()

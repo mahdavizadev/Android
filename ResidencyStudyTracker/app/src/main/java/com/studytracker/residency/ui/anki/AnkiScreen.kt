@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.studytracker.residency.ResidencyApp
 import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.settings.DeckCardSnapshot
 import com.studytracker.residency.ui.components.AppCard
@@ -53,6 +54,7 @@ import com.studytracker.residency.ui.components.ThinProgressBar
 import com.studytracker.residency.ui.theme.LocalAppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -362,6 +364,8 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
     var recentActivityError by remember { mutableStateOf<String?>(null) }
     var showMappingDialog by remember { mutableStateOf(false) }
     var mappingDraft by remember { mutableStateOf(DailyGoalPreferencesStore.loadDeckMappings(context)) }
+    var availableBookNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var bookAliases by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     val findEasyCardsAction: () -> Unit = {
         if (context.checkSelfPermission(ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -398,6 +402,24 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                     DailyGoalPreferencesStore.saveDeckSnapshot(context, data.decks.map { DeckCardSnapshot(it.id, it.name, it.totalCards, it.studied, it.suspended) })
                     AnkiDataCache.data = data
                     availableDecks = data.decks
+                    val planConfig = (context.applicationContext as? ResidencyApp)?.container?.repo?.config?.first()
+                    if (planConfig != null) {
+                        availableBookNames = planConfig.subjects.map { it.name }
+                        bookAliases = planConfig.aliases
+                        val leaves = data.decks.filterNot { deck ->
+                            data.decks.any { it.name.startsWith("${deck.name}::") }
+                        }
+                        val existing = DailyGoalPreferencesStore.loadDeckMappings(context)
+                        val inferred = leaves.mapNotNull { deck ->
+                            if (existing[deck.id].isNullOrBlank()) {
+                                AnkiDeckBookMatcher.inferBook(deck.name, availableBookNames, bookAliases)
+                                    ?.let { deck.id to it }
+                            } else null
+                        }.toMap()
+                        if (inferred.isNotEmpty()) {
+                            DailyGoalPreferencesStore.saveDeckMappings(context, existing + inferred)
+                        }
+                    }
                     val validIds = selectedIds.intersect(data.decks.map { it.id }.toSet())
                     val recentResult = runCatching { readRecentActivity(context, data, validIds, recentWindowMinutes) }
                     recentActivity = recentResult.getOrDefault(emptyList())
@@ -481,9 +503,27 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                             }
                             OutlinedButton(onClick = {
                                 availableDecks = (state as ScreenState.Ready).data.decks
-                                mappingDraft = DailyGoalPreferencesStore.loadDeckMappings(context)
-                                showMappingDialog = true
-                            }) { Text("Map subdecks to books") }
+                                scope.launch {
+                                    val planConfig = (context.applicationContext as? ResidencyApp)?.container?.repo?.config?.first()
+                                    availableBookNames = planConfig?.subjects?.map { it.name }.orEmpty()
+                                    bookAliases = planConfig?.aliases.orEmpty()
+                                    val leaves = availableDecks.filterNot { deck ->
+                                        availableDecks.any { it.name.startsWith("${deck.name}::") }
+                                    }
+                                    val existing = DailyGoalPreferencesStore.loadDeckMappings(context)
+                                    val inferred = leaves.mapNotNull { deck ->
+                                        if (existing[deck.id].isNullOrBlank()) {
+                                            AnkiDeckBookMatcher.inferBook(deck.name, availableBookNames, bookAliases)
+                                                ?.let { deck.id to it }
+                                        } else null
+                                    }.toMap()
+                                    mappingDraft = existing + inferred
+                                    if (inferred.isNotEmpty()) {
+                                        DailyGoalPreferencesStore.saveDeckMappings(context, mappingDraft)
+                                    }
+                                    showMappingDialog = true
+                                }
+                            }) { Text("Review deck → book mapping") }
                         }
                     }
                     if (state is ScreenState.Ready) {
@@ -675,44 +715,87 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
         val leafDecks = availableDecks.filterNot { deck ->
             availableDecks.any { it.name.startsWith("${deck.name}::") }
         }
+        val invalidMappings = leafDecks.mapNotNull { deck ->
+            val value = mappingDraft[deck.id].orEmpty().trim()
+            if (value.isNotEmpty() &&
+                AnkiDeckBookMatcher.resolveBookName(value, availableBookNames, bookAliases) == null
+            ) deck to value else null
+        }
+        val unmatchedDecks = leafDecks.filter { mappingDraft[it.id].isNullOrBlank() }
         AlertDialog(
             onDismissRequest = { showMappingDialog = false },
-            title = { Text("Map Anki subdecks to books") },
+            title = { Text("Review Anki deck → book mapping") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Assign each leaf subdeck to its book. Multiple subdecks may map to the same book. Save once; the mapping is reused for future daily goals.",
+                        "Round has matched deck names to your configured books automatically where the naming is clear. Check each suggestion. You can leave unrelated decks blank.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (availableBookNames.isEmpty()) {
+                        Text(
+                            "No configured books were found. Add your books in Settings → Subjects before mapping.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        Text(
+                            "${leafDecks.size - unmatchedDecks.size} of ${leafDecks.size} leaf decks mapped · ${unmatchedDecks.size} unmatched",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(leafDecks, key = { it.id }) { deck ->
+                            val value = mappingDraft[deck.id].orEmpty()
+                            val invalid = value.isNotBlank() &&
+                                AnkiDeckBookMatcher.resolveBookName(value, availableBookNames, bookAliases) == null
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(deck.name, style = MaterialTheme.typography.labelMedium)
                                 OutlinedTextField(
-                                    value = mappingDraft[deck.id].orEmpty(),
-                                    onValueChange = { value ->
+                                    value = value,
+                                    onValueChange = { next ->
                                         mappingDraft = mappingDraft.toMutableMap().apply {
-                                            if (value.isBlank()) remove(deck.id) else put(deck.id, value)
+                                            if (next.isBlank()) remove(deck.id) else put(deck.id, next)
                                         }
                                     },
-                                    label = { Text("Book name") },
+                                    label = { Text("Configured book name") },
                                     singleLine = true,
+                                    isError = invalid,
+                                    supportingText = if (invalid) {
+                                        { Text("No book named “$value” exists in Settings → Subjects.") }
+                                    } else {
+                                        { Text("Use one of: ${availableBookNames.joinToString(", ")}") }
+                                    },
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
                     }
-                    Text("${mappingDraft.size} subdeck(s) mapped", style = MaterialTheme.typography.labelMedium)
+                    if (invalidMappings.isNotEmpty()) {
+                        Text(
+                            "${invalidMappings.size} invalid mapping(s). Correct or clear them before saving.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    DailyGoalPreferencesStore.saveDeckMappings(context, mappingDraft)
-                    showMappingDialog = false
-                }) { Text("Save mapping") }
+                TextButton(
+                    enabled = availableBookNames.isNotEmpty() && invalidMappings.isEmpty(),
+                    onClick = {
+                        val validIds = leafDecks.map { it.id }.toSet()
+                        val canonical = mappingDraft.filterKeys { it in validIds }.mapNotNull { (id, value) ->
+                            AnkiDeckBookMatcher.resolveBookName(value, availableBookNames, bookAliases)
+                                ?.let { id to it }
+                        }.toMap()
+                        DailyGoalPreferencesStore.saveDeckMappings(context, canonical)
+                        mappingDraft = canonical
+                        showMappingDialog = false
+                    }
+                ) { Text("Save verified mappings") }
             },
             dismissButton = {
                 TextButton(onClick = { showMappingDialog = false }) { Text("Cancel") }

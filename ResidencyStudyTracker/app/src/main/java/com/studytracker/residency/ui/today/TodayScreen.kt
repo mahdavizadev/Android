@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,7 @@ internal fun TodayContent(
     onLogBook: (BookReadingRange) -> Unit = {}
 ) {
     val colors = LocalAppColors.current
+    var showMore by rememberSaveable { mutableStateOf(false) }
     ResponsiveContent {
         val ready = ui as? TodayUi.Ready
         AppTopBar(
@@ -118,35 +120,45 @@ internal fun TodayContent(
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
-                    item(key = "recommendations") { Recommendations(ui) }
                     item(key = "daily-goals") { DailyGoalsCard(ui) }
-                    ui.yesterday?.let { y ->
-                        item(key = "yesterday") {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Yesterday: ${y.pages} pages", style = MaterialTheme.typography.bodyMedium)
-                                val vs = y.vsTarget
-                                if (vs == null) {
-                                    Text("mock day", style = AppText.caption, color = colors.muted)
-                                } else {
-                                    Text(
-                                        "${formatFigure(vs, 0, signed = true)} vs target",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = if (vs >= 0) colors.ok else colors.bad
-                                    )
+                    item(key = "more-toggle") {
+                        TextButton(
+                            onClick = { showMore = !showMore },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (showMore) "Less" else "More · recommendations, history & groups")
+                        }
+                    }
+                    if (showMore) {
+                        item(key = "recommendations") { Recommendations(ui) }
+                        ui.yesterday?.let { y ->
+                            item(key = "yesterday") {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Yesterday: ${y.pages} pages", style = MaterialTheme.typography.bodyMedium)
+                                    val vs = y.vsTarget
+                                    if (vs == null) {
+                                        Text("mock day", style = AppText.caption, color = colors.muted)
+                                    } else {
+                                        Text(
+                                            "${formatFigure(vs, 0, signed = true)} vs target",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (vs >= 0) colors.ok else colors.bad
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    item(key = "groups") {
-                        AppCard(verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)) {
-                            SectionHeader("Groups")
-                            ui.groups.forEachIndexed { i, g ->
-                                if (i > 0) HorizontalDivider(color = colors.outline)
-                                GroupSummary(g)
+                        item(key = "groups") {
+                            AppCard(verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)) {
+                                SectionHeader("Groups")
+                                ui.groups.forEachIndexed { i, g ->
+                                    if (i > 0) HorizontalDivider(color = colors.outline)
+                                    GroupSummary(g)
+                                }
                             }
                         }
                     }
@@ -194,6 +206,12 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
         if (DailyTask.ANKI in settings.enabled) {
             HorizontalDivider(color = colors.outline)
             SectionHeader("Anki")
+            if (ui.activeAnkiBooks.isNotEmpty()) {
+                Text(
+                    "Book-linked task: ${ui.activeAnkiBooks.joinToString(" · ")}",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
             val linked = ui.linkedAnki
             if (linked != null && linked.expected > 0) {
                 Text(
@@ -250,6 +268,26 @@ private fun Recommendations(ui: TodayUi.Ready) {
                 }
             }
         )
+        if (ui.tomorrowBooks.isNotEmpty() || ui.tomorrowMissingBook != null) {
+            HorizontalDivider(color = colors.outline)
+            SectionHeader("Tomorrow's book order")
+            ui.tomorrowBooks.forEach { book ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GroupBadge(book.group)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(book.subject, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                        Text("Pages ${book.fromPage}–${book.toPage}", style = AppText.caption, color = colors.muted)
+                    }
+                }
+            }
+            ui.tomorrowMissingBook?.let {
+                Text("Page count needed for $it. Add it in Settings → Subjects.", style = AppText.caption, color = colors.bad)
+            }
+        }
     }
 }
 
@@ -318,20 +356,8 @@ private fun Hero(ui: TodayUi.Ready, onLogBook: (BookReadingRange) -> Unit) {
                 value = t.pages,
                 modifier = Modifier.fillMaxWidth(),
                 caption = "pages to read today",
-                fontSize = 72.sp
+                fontSize = 52.sp
             )
-            Text(
-                "${formatFigure(t.perBlock, 1)} pages per ${ui.blockMinutes} min",
-                style = AppText.caption,
-                color = colors.muted
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.Space)) {
-                StatChip("Pages left", formatFigure(t.pagesLeft.toDouble()), Modifier.weight(1f))
-                StatChip("Reading days left", t.daysLeft.toString(), Modifier.weight(1f))
-            }
-            if (ui.todayPages > 0) {
-                Text("Logged today: ${ui.todayPages} pages", style = MaterialTheme.typography.bodyMedium)
-            }
             if (ui.todayBooks.isNotEmpty() || ui.todayMissingBook != null) {
                 HorizontalDivider(modifier = Modifier.padding(top = 2.dp), color = colors.outline.copy(alpha = 0.75f))
                 SectionHeader("Today's suggested reading · tap to log")
@@ -355,42 +381,7 @@ private fun Hero(ui: TodayUi.Ready, onLogBook: (BookReadingRange) -> Unit) {
                     }
                 }
             }
-            if (ui.tomorrowBooks.isNotEmpty() || ui.tomorrowMissingBook != null) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = colors.outline.copy(alpha = 0.75f)
-                )
-                SectionHeader("Tomorrow's book order")
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ui.tomorrowBooks.forEach { book ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            GroupBadge(book.group)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    book.subject,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                                )
-                                Text(
-                                    "Pages ${book.fromPage}–${book.toPage}",
-                                    style = AppText.caption,
-                                    color = colors.muted
-                                )
-                            }
-                        }
-                    }
-                    if (ui.tomorrowMissingBook != null) {
-                        Text(
-                            "Page count needed for ${ui.tomorrowMissingBook}. Add it in Settings → Subjects to complete the plan.",
-                            style = AppText.caption,
-                            color = colors.bad
-                        )
-                    }
-                }
-            }
+
         }
         is DayTarget.MockDay -> AppCard {
             Text("Mock exam day", style = MaterialTheme.typography.titleLarge)

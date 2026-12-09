@@ -69,6 +69,31 @@ class DailyGoalEngineTest {
         assertEquals(5, target.totalEligibleRemaining)
     }
 
+    @Test fun actually_logged_book_overrides_suggested_order_for_todays_tasks() {
+        val active = DailyGoalEngine.activeBookSubjects(
+            plannedSubjects = listOf("Pulmonology", "Cardiology"),
+            loggedPagesBySubject = mapOf("Endocrine" to 45)
+        )
+        assertEquals(listOf("Endocrine"), active)
+        val compensation = DailyGoalEngine.compensationTarget(
+            selectedSubjects = listOf("Pulmonology", "Endocrine"),
+            currentBooks = active.toSet(),
+            progress = listOf(
+                AnkiBookProgress("Pulmonology", 100, 0, 0),
+                AnkiBookProgress("Endocrine", 100, 0, 0)
+            ),
+            remainingDays = 10
+        )
+        assertEquals("Pulmonology", compensation.subject)
+        assertEquals(
+            listOf("Pulmonology", "Cardiology"),
+            DailyGoalEngine.activeBookSubjects(
+                plannedSubjects = listOf("Pulmonology", "Cardiology"),
+                loggedPagesBySubject = emptyMap()
+            )
+        )
+    }
+
     @Test fun every_future_target_rebalances_from_remaining_work_and_days() {
         assertEquals(25, DailyGoalEngine.futureDailyTarget(100, 4))
         assertEquals(34, DailyGoalEngine.futureDailyTarget(100, 3))
