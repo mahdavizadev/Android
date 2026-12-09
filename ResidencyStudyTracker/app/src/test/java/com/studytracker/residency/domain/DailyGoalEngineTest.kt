@@ -70,13 +70,21 @@ class DailyGoalEngineTest {
     }
 
     @Test fun actually_logged_book_overrides_suggested_order_for_todays_tasks() {
-        assertEquals(
-            listOf("Endocrine"),
-            DailyGoalEngine.activeBookSubjects(
-                plannedSubjects = listOf("Pulmonology", "Cardiology"),
-                loggedPagesBySubject = mapOf("Endocrine" to 45)
-            )
+        val active = DailyGoalEngine.activeBookSubjects(
+            plannedSubjects = listOf("Pulmonology", "Cardiology"),
+            loggedPagesBySubject = mapOf("Endocrine" to 45)
         )
+        assertEquals(listOf("Endocrine"), active)
+        val compensation = DailyGoalEngine.compensationTarget(
+            selectedSubjects = listOf("Pulmonology", "Endocrine"),
+            currentBooks = active.toSet(),
+            progress = listOf(
+                AnkiBookProgress("Pulmonology", 100, 0, 0),
+                AnkiBookProgress("Endocrine", 100, 0, 0)
+            ),
+            remainingDays = 10
+        )
+        assertEquals("Pulmonology", compensation.subject)
         assertEquals(
             listOf("Pulmonology", "Cardiology"),
             DailyGoalEngine.activeBookSubjects(
