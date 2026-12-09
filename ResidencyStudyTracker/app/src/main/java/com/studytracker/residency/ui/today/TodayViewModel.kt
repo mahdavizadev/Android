@@ -130,7 +130,13 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    val ui: StateFlow<TodayUi> = combine(repo.config, repo.log, _today) { c, log, t -> build(c, log, t) }
+    val ui: StateFlow<TodayUi> = combine(
+        repo.config,
+        repo.log,
+        _today,
+        DailyGoalPreferencesStore.observeSettings(container.appContext),
+        DailyGoalPreferencesStore.observeAnkiProgress(container.appContext)
+    ) { c, log, t, goals, anki -> build(c, log, t, goals, anki) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi.Loading)
 
@@ -145,7 +151,13 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
     ): Pair<List<BookReadingRange>, String?> =
         TodayPlanCalculator.bookRanges(c, log, targetDay, target, alreadyReadToday, includeTargetDay)
 
-    private fun build(c: PlanConfig, log: List<DayLog>, today: LocalDate): TodayUi {
+    private fun build(
+        c: PlanConfig,
+        log: List<DayLog>,
+        today: LocalDate,
+        goalSettings: DailyGoalSettings,
+        ankiProgress: List<com.studytracker.residency.domain.AnkiBookProgress>
+    ): TodayUi {
         return try {
             val header = ScreenLogic.header(c, today)
             val n = c.dayOf(today)
@@ -163,8 +175,6 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             val tomorrowPlan = (tomorrowTarget as? DayTarget.Reading)?.let {
                 buildTomorrowBooks(c, log, n + 1, it)
             } ?: (emptyList<BookReadingRange>() to null)
-            val goalSettings = DailyGoalPreferencesStore.load(container.appContext)
-            val ankiProgress = DailyGoalPreferencesStore.loadMappedAnkiProgress(container.appContext)
             val currentBook = todayPlan.first.firstOrNull() ?: tomorrowPlan.first.firstOrNull()
             val linkedAnki = currentBook?.let { book ->
                 val subject = c.subjects.firstOrNull { it.name.equals(book.subject, ignoreCase = true) }
