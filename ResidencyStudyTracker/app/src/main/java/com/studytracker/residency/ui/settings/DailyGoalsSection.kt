@@ -28,6 +28,8 @@ import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 data class DeckCardSnapshot(
     val id: Long,
@@ -45,6 +47,24 @@ object DailyGoalPreferencesStore {
     private const val DECK_MAPPINGS = "deck_mappings"
     private const val DECK_SNAPSHOT = "deck_snapshot"
     private const val SEP = "\u001F"
+    private val settingsState = MutableStateFlow(DailyGoalSettings())
+    private val ankiState = MutableStateFlow<List<AnkiBookProgress>>(emptyList())
+    @Volatile private var settingsInitialized = false
+    @Volatile private var ankiInitialized = false
+
+    fun observeSettings(context: Context): StateFlow<DailyGoalSettings> {
+        if (!settingsInitialized) synchronized(this) {
+            if (!settingsInitialized) { settingsState.value = load(context); settingsInitialized = true }
+        }
+        return settingsState
+    }
+
+    fun observeAnkiProgress(context: Context): StateFlow<List<AnkiBookProgress>> {
+        if (!ankiInitialized) synchronized(this) {
+            if (!ankiInitialized) { ankiState.value = loadMappedAnkiProgress(context); ankiInitialized = true }
+        }
+        return ankiState
+    }
 
     fun load(context: Context): DailyGoalSettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -61,6 +81,8 @@ object DailyGoalPreferencesStore {
             .putString(ENABLED, settings.enabled.joinToString(",") { it.name })
             .putString(COMPENSATION, settings.compensationSubjects.joinToString(SEP))
             .apply()
+        settingsState.value = settings
+        settingsInitialized = true
     }
 
     fun loadDeckMappings(context: Context): Map<Long, String> {
@@ -80,6 +102,8 @@ object DailyGoalPreferencesStore {
         }.toSet()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet(DECK_MAPPINGS, encoded).apply()
+        ankiState.value = loadMappedAnkiProgress(context)
+        ankiInitialized = true
     }
 
     fun saveDeckSnapshot(context: Context, decks: List<DeckCardSnapshot>) {
@@ -90,6 +114,8 @@ object DailyGoalPreferencesStore {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(DECK_SNAPSHOT, json.toString()).apply()
+        ankiState.value = loadMappedAnkiProgress(context)
+        ankiInitialized = true
     }
 
     fun loadMappedAnkiProgress(context: Context): List<AnkiBookProgress> {
