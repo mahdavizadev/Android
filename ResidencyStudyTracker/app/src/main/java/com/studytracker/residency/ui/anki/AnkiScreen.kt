@@ -23,6 +23,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
+import com.studytracker.residency.ui.settings.DeckCardSnapshot
 import com.studytracker.residency.ui.components.AppCard
 import com.studytracker.residency.ui.components.AppTopBar
 import com.studytracker.residency.ui.components.ResponsiveContent
@@ -357,6 +360,8 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
     var recentWindowMinutes by remember { mutableStateOf(60) }
     var recentActivity by remember { mutableStateOf<List<RecentDeckActivity>>(emptyList()) }
     var recentActivityError by remember { mutableStateOf<String?>(null) }
+    var showMappingDialog by remember { mutableStateOf(false) }
+    var mappingDraft by remember { mutableStateOf(DailyGoalPreferencesStore.loadDeckMappings(context)) }
 
     val findEasyCardsAction: () -> Unit = {
         if (context.checkSelfPermission(ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -390,6 +395,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
             scope.launch {
                 state = try {
                     val data = withContext(Dispatchers.IO) { readAnkiData(context) }
+                    DailyGoalPreferencesStore.saveDeckSnapshot(context, data.decks.map { DeckCardSnapshot(it.id, it.name, it.totalCards, it.studied, it.suspended) })
                     AnkiDataCache.data = data
                     availableDecks = data.decks
                     val validIds = selectedIds.intersect(data.decks.map { it.id }.toSet())
@@ -473,6 +479,11 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                             OutlinedButton(onClick = { availableDecks = (state as ScreenState.Ready).data.decks; showDeckDialog = true }) {
                                 Text("Choose decks")
                             }
+                            OutlinedButton(onClick = {
+                                availableDecks = (state as ScreenState.Ready).data.decks
+                                mappingDraft = DailyGoalPreferencesStore.loadDeckMappings(context)
+                                showMappingDialog = true
+                            }) { Text("Map subdecks to books") }
                         }
                     }
                     if (state is ScreenState.Ready) {
@@ -660,6 +671,55 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
         }
     }
 
+    if (showMappingDialog) {
+        val leafDecks = availableDecks.filterNot { deck ->
+            availableDecks.any { it.name.startsWith("${deck.name}::") }
+        }
+        AlertDialog(
+            onDismissRequest = { showMappingDialog = false },
+            title = { Text("Map Anki subdecks to books") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Assign each leaf subdeck to its book. Multiple subdecks may map to the same book. Save once; the mapping is reused for future daily goals.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(leafDecks, key = { it.id }) { deck ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(deck.name, style = MaterialTheme.typography.labelMedium)
+                                OutlinedTextField(
+                                    value = mappingDraft[deck.id].orEmpty(),
+                                    onValueChange = { value ->
+                                        mappingDraft = mappingDraft.toMutableMap().apply {
+                                            if (value.isBlank()) remove(deck.id) else put(deck.id, value)
+                                        }
+                                    },
+                                    label = { Text("Book name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                    Text("${mappingDraft.size} subdeck(s) mapped", style = MaterialTheme.typography.labelMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    DailyGoalPreferencesStore.saveDeckMappings(context, mappingDraft)
+                    showMappingDialog = false
+                }) { Text("Save mapping") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMappingDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showEasyPreview) {
         AlertDialog(
             onDismissRequest = { showEasyPreview = false },
@@ -743,6 +803,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                     suspendEasyCards(context, idsToSuspend)
                                 }
                                 val refreshed = withContext(Dispatchers.IO) { readAnkiData(context) }
+                                DailyGoalPreferencesStore.saveDeckSnapshot(context, refreshed.decks.map { DeckCardSnapshot(it.id, it.name, it.totalCards, it.studied, it.suspended) })
                                 AnkiDataCache.data = refreshed
                                 availableDecks = refreshed.decks
                                 state = ScreenState.Ready(refreshed)

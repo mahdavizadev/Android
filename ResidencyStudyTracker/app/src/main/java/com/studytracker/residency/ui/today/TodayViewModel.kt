@@ -3,6 +3,11 @@ package com.studytracker.residency.ui.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.studytracker.residency.data.AppContainer
+import com.studytracker.residency.domain.CompensationTarget
+import com.studytracker.residency.domain.DailyGoalEngine
+import com.studytracker.residency.domain.DailyGoalSettings
+import com.studytracker.residency.domain.DailyTask
+import com.studytracker.residency.domain.LinkedAnkiTarget
 import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.DayTarget
 import com.studytracker.residency.domain.Exam
@@ -12,6 +17,7 @@ import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
 import com.studytracker.residency.domain.Segment
+import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.common.BannerInfo
 import com.studytracker.residency.ui.common.ScreenLogic
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +58,10 @@ sealed interface TodayUi {
         val mockExam: Exam?,
         val yesterday: Yesterday?,
         val todayPages: Int,
-        val blockMinutes: Int
+        val blockMinutes: Int,
+        val dailyGoalSettings: DailyGoalSettings = DailyGoalSettings(),
+        val linkedAnki: LinkedAnkiTarget? = null,
+        val compensation: CompensationTarget? = null
     ) : TodayUi
 }
 
@@ -121,7 +130,13 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    val ui: StateFlow<TodayUi> = combine(repo.config, repo.log, _today) { c, log, t -> build(c, log, t) }
+    val ui: StateFlow<TodayUi> = combine(
+        repo.config,
+        repo.log,
+        _today,
+        DailyGoalPreferencesStore.observeSettings(container.appContext),
+        DailyGoalPreferencesStore.observeAnkiProgress(container.appContext)
+    ) { c, log, t, goals, anki -> build(c, log, t, goals, anki) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi.Loading)
 
@@ -136,7 +151,13 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
     ): Pair<List<BookReadingRange>, String?> =
         TodayPlanCalculator.bookRanges(c, log, targetDay, target, alreadyReadToday, includeTargetDay)
 
-    private fun build(c: PlanConfig, log: List<DayLog>, today: LocalDate): TodayUi {
+    private fun build(
+        c: PlanConfig,
+        log: List<DayLog>,
+        today: LocalDate,
+        goalSettings: DailyGoalSettings,
+        ankiProgress: List<com.studytracker.residency.domain.AnkiBookProgress>
+    ): TodayUi {
         return try {
             val header = ScreenLogic.header(c, today)
             val n = c.dayOf(today)
@@ -154,6 +175,49 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
             val tomorrowPlan = (tomorrowTarget as? DayTarget.Reading)?.let {
                 buildTomorrowBooks(c, log, n + 1, it)
             } ?: (emptyList<BookReadingRange>() to null)
+            val currentPlanBooks = if (todayPlan.first.isNotEmpty()) todayPlan.first else tomorrowPlan.first
+            val currentBook = currentPlanBooks.firstOrNull()
+            val linkedTargets = currentPlanBooks.mapNotNull { book ->
+                val subject = c.subjects.firstOrNull { it.name.equals(book.subject, ignoreCase = true) }
+                val mapped = ankiProgress.firstOrNull { it.subject.equals(book.subject, ignoreCase = true) }
+                val totalPages = subject?.pages ?: 0
+                if (mapped != null && totalPages > 0) {
+                    DailyGoalEngine.linkedAnkiTarget(
+                        totalCards = mapped.totalCards,
+                        totalPages = totalPages,
+                        recommendedPages = (book.toPage - book.fromPage + 1).coerceAtLeast(0),
+                        alreadyKept = mapped.keptCards,
+                        alreadySuspended = mapped.suspendedCards
+                    )
+                } else null
+            }
+            val linkedAnki = linkedTargets.takeIf { it.isNotEmpty() }?.let { targets ->
+                LinkedAnkiTarget(
+                    expected = targets.sumOf { it.expected },
+                    lowerBound = targets.sumOf { it.lowerBound },
+                    upperBound = targets.sumOf { it.upperBound },
+                    remaining = targets.sumOf { it.remaining }
+                )
+            }
+            val remainingStudyDays = if (range == null) 0 else
+                (maxOf(n, range.first)..range.last).count { !PaceEngine.isMock(c, it) }
+            val studiedThisRound = if (range == null) emptySet() else log.asSequence()
+                .filter { c.dayOf(it.date) in range.first until n }
+                .flatMap { it.entries.asSequence() }
+                .filter { it.pages > 0 }
+                .mapNotNull { PaceEngine.resolveSubject(c, it.subject)?.name?.lowercase() }
+                .toSet()
+            val eligibleCompensationSubjects = goalSettings.compensationSubjects
+                .filter { it.trim().lowercase() in studiedThisRound }
+            val compensation = if (inside && remainingStudyDays > 0 && DailyTask.ANKI in goalSettings.enabled) {
+                DailyGoalEngine.compensationTarget(
+                    selectedSubjects = eligibleCompensationSubjects,
+                    currentBook = currentBook?.subject,
+                    progress = ankiProgress,
+                    currentBooks = currentPlanBooks.map { it.subject }.toSet(),
+                    remainingDays = remainingStudyDays
+                )
+            } else null
             val ahead = if (inside) PaceEngine.aheadBehind(c, log, n) else 0.0
             val round = PaceEngine.paceRound(c)
             val outsideNote = when {
@@ -185,7 +249,10 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 yesterday = yesterday,
                 todayPages = todayPages,
                 ahead = ahead,
-                blockMinutes = c.settings.blockMinutes
+                blockMinutes = c.settings.blockMinutes,
+                dailyGoalSettings = goalSettings,
+                linkedAnki = linkedAnki,
+                compensation = compensation
             )
         } catch (e: Exception) {
             TodayUi.Error(e.message ?: "The plan could not be evaluated")

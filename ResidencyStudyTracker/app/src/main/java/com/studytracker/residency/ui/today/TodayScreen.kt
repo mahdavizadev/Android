@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.studytracker.residency.R
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.DayTarget
+import com.studytracker.residency.domain.DailyTask
 import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.GroupState
 import com.studytracker.residency.domain.Institute
@@ -118,6 +119,7 @@ internal fun TodayContent(
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
                     item(key = "recommendations") { Recommendations(ui) }
+                    item(key = "daily-goals") { DailyGoalsCard(ui) }
                     ui.yesterday?.let { y ->
                         item(key = "yesterday") {
                             Row(
@@ -163,6 +165,65 @@ internal fun TodayContent(
     }
 }
 
+
+@Composable
+private fun DailyGoalsCard(ui: TodayUi.Ready) {
+    val colors = LocalAppColors.current
+    val settings = ui.dailyGoalSettings
+    val isMock = ui.target is DayTarget.MockDay
+    if (settings.enabled.isEmpty() && !isMock) return
+    AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader("Daily goals")
+        if (isMock) {
+            Text(
+                "Today's mock is the required goal. Reading and Anki are optional extra work.",
+                style = AppText.caption,
+                color = colors.muted
+            )
+        }
+        if (DailyTask.MAIN_BOOK in settings.enabled) {
+            val reading = ui.target as? DayTarget.Reading
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Main book", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    reading?.let { "${formatFigure(it.pages, 0)} pages" } ?: if (isMock) "Optional" else "No target",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
+        }
+        if (DailyTask.ANKI in settings.enabled) {
+            HorizontalDivider(color = colors.outline)
+            SectionHeader("Anki")
+            val linked = ui.linkedAnki
+            if (linked != null && linked.expected > 0) {
+                Text(
+                    "Current-book cards: about ${linked.expected} (usual range ${linked.lowerBound}–${linked.upperBound}).",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            } else {
+                Text(
+                    "Current-book estimate unavailable. Map its Anki subdeck(s) to the book in Anki → Map subdecks to books.",
+                    style = AppText.caption,
+                    color = colors.muted
+                )
+            }
+            val compensation = ui.compensation
+            if (compensation != null && compensation.cards > 0 && compensation.subject != null) {
+                Text(
+                    "Compensation: ${compensation.cards} cards · ${compensation.subject}",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+                Text(
+                    "${compensation.totalEligibleRemaining} eligible cards across ${compensation.remainingDays} remaining study days.",
+                    style = AppText.caption,
+                    color = colors.muted
+                )
+            } else {
+                Text("No remaining eligible compensation cards in the selected subjects.", style = AppText.caption, color = colors.muted)
+            }
+        }
+    }
+}
 
 @Composable
 private fun Recommendations(ui: TodayUi.Ready) {
