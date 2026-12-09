@@ -117,6 +117,9 @@ object StudyPlanSurfaceUpdater {
                 plannedSubjects = snapshot.books.map { it.subject },
                 loggedPagesBySubject = loggedPagesBySubject
             )
+            if (loggedPagesBySubject.isNotEmpty()) {
+                contentLines += "Actually logged: " + loggedPagesBySubject.entries.joinToString(" · ") { "${it.key} ${it.value} pages" }
+            }
             val linkedTargets = activeBookSubjects.mapNotNull { bookName ->
                 val subject = config.subjects.firstOrNull { it.name.equals(bookName, ignoreCase = true) }
                 val mapped = ankiProgress.firstOrNull { it.subject.equals(bookName, ignoreCase = true) }
@@ -139,7 +142,7 @@ object StudyPlanSurfaceUpdater {
                 val expected = linkedTargets.sumOf { it.expected }
                 val low = linkedTargets.sumOf { it.lowerBound }
                 val high = linkedTargets.sumOf { it.upperBound }
-                contentLines += "Anki for today's books: ~${expected} cards (${low}–${high})"
+                contentLines += "Anki for ${if (loggedPagesBySubject.isNotEmpty()) "logged book(s)" else "planned book(s)"}: ~${expected} cards (${low}–${high})"
             }
 
             val range = PaceEngine.roundDayRange(config)
