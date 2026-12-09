@@ -26,9 +26,9 @@ internal object AnkiDeckBookMatcher {
             val score = variants.maxOfOrNull { variant ->
                 val padded = " $variant "
                 when {
-                    segments.any { it == variant } -> 1_000 + variant.length
-                    segments.any { " $it ".contains(padded) } -> 700 + variant.length
-                    " $wholeDeck ".contains(padded) -> 500 + variant.length
+                    segments.any { it == variant } -> 1_000
+                    segments.any { " $it ".contains(padded) } -> 700
+                    " $wholeDeck ".contains(padded) -> 500
                     else -> 0
                 }
             } ?: 0
