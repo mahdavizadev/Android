@@ -39,6 +39,14 @@ internal object AnkiDeckBookMatcher {
         return winners.singleOrNull()?.first
     }
 
+    fun resolveBookName(value: String, bookNames: List<String>, aliases: Map<String, String> = emptyMap()): String? {
+        val normalized = normalize(value)
+        if (normalized.isBlank()) return null
+        bookNames.firstOrNull { normalize(it) == normalized }?.let { return it }
+        val canonical = aliases.entries.firstOrNull { normalize(it.key) == normalized }?.value
+        return canonical?.let { target -> bookNames.firstOrNull { it.equals(target, ignoreCase = true) } }
+    }
+
     private fun normalize(value: String): String =
         value.lowercase(Locale.ROOT)
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
