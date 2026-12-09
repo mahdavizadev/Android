@@ -24,7 +24,9 @@ data class AnkiBookProgress(
     val subject: String,
     val totalCards: Int,
     val keptCards: Int,
-    val suspendedCards: Int
+    val suspendedCards: Int,
+    /** All cards with at least one review, including cards suspended afterwards. */
+    val reviewedCards: Int = keptCards
 ) {
     val eligibleRemaining: Int
         get() = (totalCards - keptCards.coerceAtLeast(0) - suspendedCards.coerceAtLeast(0)).coerceAtLeast(0)
@@ -85,11 +87,14 @@ object DailyGoalEngine {
         pagesRead: Int,
         studiedCards: Int,
         suspendedCards: Int,
-        tomorrowPages: Int
+        tomorrowPages: Int,
+        reviewedCards: Int = studiedCards
     ): LinkedAnkiProgress {
         val pages = totalPages.coerceAtLeast(0)
         val eligible = (totalCards.coerceAtLeast(0) - suspendedCards.coerceAtLeast(0)).coerceAtLeast(0)
-        val studied = studiedCards.coerceIn(0, eligible)
+        // Review work is permanent credit: suspending a reviewed card removes it from
+        // the future eligible pool, but must not erase the review already completed.
+        val studied = reviewedCards.coerceIn(0, totalCards.coerceAtLeast(0))
         fun expectedAt(page: Int): Int {
             if (pages <= 0) return 0
             val bounded = page.coerceIn(0, pages)
