@@ -66,13 +66,14 @@ object StudyPlanSurfaceUpdater {
 
         withContext(Dispatchers.Main) {
             TodayPlanWidgetReceiver.render(app, snapshot)
-            updateQuietNotification(app, snapshot, config, log)
+            updateQuietNotification(app, snapshot, tomorrowSnapshot, config, log)
         }
     }
 
     private fun updateQuietNotification(
         context: Context,
         snapshot: TodayPlanSnapshot,
+        tomorrowSnapshot: TodayPlanSnapshot,
         config: com.studytracker.residency.domain.PlanConfig,
         log: List<com.studytracker.residency.domain.DayLog>
     ) {
