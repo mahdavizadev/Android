@@ -197,6 +197,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                     selectedSubjects = goalSettings.compensationSubjects,
                     currentBook = currentBook?.subject,
                     progress = ankiProgress,
+                    currentBooks = (todayPlan.first.map { it.subject } +
+                        if (todayPlan.first.isEmpty()) tomorrowPlan.first.map { it.subject } else emptyList()).toSet(),
                     remainingDays = remainingStudyDays
                 )
             } else null
