@@ -67,7 +67,7 @@ data class RoundEntity(
 @Entity(tableName = "plan_mocks")
 data class MockDateEntity(
     @PrimaryKey val date: String,
-    val excludedDays: Double = 1.0
+    @ColumnInfo(defaultValue = "1.0") val excludedDays: Double = 1.0
 )
 
 @Serializable
