@@ -39,7 +39,7 @@ class AnkiPaceTest {
         t.advance(7_000)
         assertEquals(2.0, t.state().cardRemainingSeconds, 0.01)
         t.onSnapshot(7_000, snap(1001, 199, 0))
-        assertEquals(9.0, t.state().cardRemainingSeconds, 0.01)
+        assertEquals(893.0 / 99, t.state().cardRemainingSeconds, 0.01) // adaptive next-card budget after 7s
     }
 
     @Test fun reviewAnswerResetsTimerButDoesNotCount() {
