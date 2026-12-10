@@ -63,6 +63,13 @@
 - [ ] Run unit tests and verify the signed release APK for the exact PR commit.
 - [ ] User to review and merge; do not merge automatically.
 
+## Current change — binary Rapid Review and Tests daily goals
+- [x] Treat Rapid Review and Tests as independent binary tasks (Done / Not yet), not page or question budgets.
+- [x] Add separate persistent daily-log fields and Today indicators, shown only when each task is enabled in Settings.
+- [x] Add Room migration 6 → 7 with false defaults; preserve existing logs and backup compatibility.
+- [ ] Run unit tests and verify the signed release APK for the exact commit.
+- [ ] User to review and merge; do not merge automatically.
+
 ## Current change — log and track the daily Anki compensation goal
 - [x] Add a dedicated compensation-card count to the daily log when the Anki daily goal is enabled; reuse the existing persisted day-log Anki count field, so no Room schema migration is needed.
 - [x] Show compensation as its own animated daily progress bar, separate from book-linked Anki progress, using the current live compensation target.
