@@ -164,7 +164,7 @@ internal fun MocksSection(c: PlanConfig, vm: SettingsViewModel) {
                 TextButton(
                     onClick = { vm.setMockExclusion(d, if ((c.mockDayExclusions[d] ?: 1.0) >= 0.75) 0.5 else 1.0) },
                     modifier = Modifier.heightIn(min = AppDimens.MinTouch)
-                ) { Text("Exclude ${if ((c.mockDayExclusions[d] ?: 1.0) >= 0.75) "1" else "0.5"} day") }
+                ) { Text("${if ((c.mockDayExclusions[d] ?: 1.0) >= 0.75) "1" else "0.5"} day excluded") }
                 TextButton(
                     onClick = { vm.removeMock(d) },
                     modifier = Modifier
