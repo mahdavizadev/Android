@@ -38,3 +38,11 @@
 - [x] Preserve the mock-day `excludedDays` column and values in the Room entity/model mappings.
 - [x] Keep the 5 → 6 migration that adds the column with a safe default for older installs.
 - [ ] Verify unit tests and signed APK build; user to install over the existing app without clearing data.
+
+
+## Combined latest baseline — preserve mock-day weights and Anki timer
+- [x] Start from current `main`, retaining the Room v6 schema/migration and the last-page reading log.
+- [x] Restore per-mock exclusion choices (0.5 or 1.0 day) and weighted pace calculations.
+- [x] Restore the latest Anki pace monitor, batch/per-card timer controls, and instant answer detection.
+- [x] Keep the timer launch control on Today and its configuration in the Anki tab.
+- [ ] Run the full Android unit tests and signed APK build before delivery.
