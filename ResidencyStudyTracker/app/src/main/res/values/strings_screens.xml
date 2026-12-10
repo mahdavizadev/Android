@@ -8,4 +8,7 @@
     <string name="notif_buffer">Group %1$s is finished early. Buffer: %2$d days.</string>
     <string name="notif_overrun">Group %1$s is overrun: %2$d pages are missing.</string>
     <string name="notif_generic">Time to log your study today.</string>
+    <string name="today_widget_description">Today\'s reading plan, page ranges and live progress</string>
+    <string name="today_widget_channel_name">Today\'s study plan</string>
+    <string name="today_widget_channel_desc">A quiet, continuously updated summary of today\'s reading plan</string>
 </resources>

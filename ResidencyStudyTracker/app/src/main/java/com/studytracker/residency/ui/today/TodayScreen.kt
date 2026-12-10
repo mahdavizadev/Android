@@ -1,5 +1,7 @@
 package com.studytracker.residency.ui.today
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -11,12 +13,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,14 +41,20 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.studytracker.residency.R
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.DayTarget
+import com.studytracker.residency.domain.DailyTask
 import com.studytracker.residency.domain.GroupId
 import com.studytracker.residency.domain.GroupState
 import com.studytracker.residency.domain.Institute
 import com.studytracker.residency.domain.ThemeMode
 import com.studytracker.residency.ui.appViewModel
+import com.studytracker.residency.ui.anki.countEasyCardsForSuspension
+import com.studytracker.residency.ui.anki.suspendAllEasyCardsMatchingRule
 import com.studytracker.residency.ui.common.GroupSummary
 import com.studytracker.residency.ui.common.LoadingState
 import com.studytracker.residency.ui.common.ScreenBanner
@@ -62,8 +76,48 @@ import com.studytracker.residency.ui.theme.LocalAppColors
 import com.studytracker.residency.ui.theme.groupTintColor
 import java.time.LocalDate
 
+private const val ANKI_READ_PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
+
 @Composable
 fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshMessage by remember { mutableStateOf<String?>(null) }
+    var pendingSuspensionCount by remember { mutableStateOf(0) }
+    var showSuspensionConfirm by remember { mutableStateOf(false) }
+
+    // One shared workflow is used by both the Today button and pull-to-refresh.
+    // First preview the count, then ask once before applying the existing suspension rule.
+    val runAnkiRefresh: () -> Unit = {
+        scope.launch {
+            refreshing = true
+            refreshMessage = null
+            try {
+                val count = withContext(Dispatchers.IO) { countEasyCardsForSuspension(context) }
+                if (count > 0) {
+                    pendingSuspensionCount = count
+                    showSuspensionConfirm = true
+                } else {
+                    withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) }
+                    refreshMessage = "Anki refreshed. No cards matched the suspension rule."
+                }
+            } catch (e: Exception) {
+                refreshMessage = e.message ?: "Could not read AnkiDroid or check the suspension rule."
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runAnkiRefresh()
+        else refreshMessage = "AnkiDroid database permission was not granted."
+    }
+    val refreshAnki: () -> Unit = {
+        if (context.checkSelfPermission(ANKI_READ_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            runAnkiRefresh()
+        } else permissionLauncher.launch(ANKI_READ_PERMISSION)
+    }
     val vm = appViewModel(container) { TodayViewModel(it) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     var showSheet by rememberSaveable { mutableStateOf(false) }
@@ -73,8 +127,48 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
         ui = ui,
         onOpenSettings = onOpenSettings,
         onLogToday = { selectedBook = null; showSheet = true },
-        onLogBook = { selectedBook = it; showSheet = true }
+        onLogBook = { selectedBook = it; showSheet = true },
+        onRefreshAnki = refreshAnki,
+        isRefreshingAnki = refreshing,
+        ankiRefreshMessage = refreshMessage
     )
+
+    if (showSuspensionConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSuspensionConfirm = false },
+            title = { Text("Confirm easy-card suspension") },
+            text = {
+                Text(
+                    "$pendingSuspensionCount cards currently match the existing rule: The Daughter and its subdecks, exactly 1 repetition, and not already suspended. Round will re-check every card immediately before suspending it; cards that no longer match will be skipped."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSuspensionConfirm = false
+                        scope.launch {
+                            refreshing = true
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    val counts = suspendAllEasyCardsMatchingRule(context)
+                                    refreshAnkiSnapshot(context)
+                                    counts
+                                }
+                                refreshMessage = "Suspended ${result.first} card(s); ${result.second} skipped. Anki and Round are refreshed."
+                            } catch (e: Exception) {
+                                refreshMessage = e.message ?: "Suspension or Anki refresh failed."
+                            } finally {
+                                refreshing = false
+                            }
+                        }
+                    }
+                ) { Text("Suspend & refresh") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSuspensionConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     if (showSheet) {
         val date = (ui as? TodayUi.Ready)?.today ?: container.today()
@@ -89,14 +183,19 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TodayContent(
     ui: TodayUi,
     onOpenSettings: () -> Unit,
     onLogToday: () -> Unit,
-    onLogBook: (BookReadingRange) -> Unit = {}
+    onLogBook: (BookReadingRange) -> Unit = {},
+    onRefreshAnki: () -> Unit = {},
+    isRefreshingAnki: Boolean = false,
+    ankiRefreshMessage: String? = null
 ) {
     val colors = LocalAppColors.current
+    var showMore by rememberSaveable { mutableStateOf(false) }
     ResponsiveContent {
         val ready = ui as? TodayUi.Ready
         AppTopBar(
@@ -110,6 +209,7 @@ internal fun TodayContent(
                 EmptyState(title = "Something went wrong", message = ui.message)
             }
             is TodayUi.Ready -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                PullToRefreshBox(isRefreshing = isRefreshingAnki, onRefresh = onRefreshAnki, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
@@ -117,37 +217,49 @@ internal fun TodayContent(
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
-                    item(key = "recommendations") { Recommendations(ui) }
-                    ui.yesterday?.let { y ->
-                        item(key = "yesterday") {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Yesterday: ${y.pages} pages", style = MaterialTheme.typography.bodyMedium)
-                                val vs = y.vsTarget
-                                if (vs == null) {
-                                    Text("mock day", style = AppText.caption, color = colors.muted)
-                                } else {
-                                    Text(
-                                        "${formatFigure(vs, 0, signed = true)} vs target",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = if (vs >= 0) colors.ok else colors.bad
-                                    )
+                    item(key = "daily-goals") { DailyGoalsCard(ui, onRefreshAnki, isRefreshingAnki, ankiRefreshMessage) }
+                    item(key = "more-toggle") {
+                        TextButton(
+                            onClick = { showMore = !showMore },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (showMore) "Less" else "More · recommendations, history & groups")
+                        }
+                    }
+                    if (showMore) {
+                        item(key = "recommendations") { Recommendations(ui) }
+                        ui.yesterday?.let { y ->
+                            item(key = "yesterday") {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Yesterday: ${y.pages} pages", style = MaterialTheme.typography.bodyMedium)
+                                    val vs = y.vsTarget
+                                    if (vs == null) {
+                                        Text("mock day", style = AppText.caption, color = colors.muted)
+                                    } else {
+                                        Text(
+                                            "${formatFigure(vs, 0, signed = true)} vs target",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (vs >= 0) colors.ok else colors.bad
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item(key = "groups") {
+                            AppCard(verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)) {
+                                SectionHeader("Groups")
+                                ui.groups.forEachIndexed { i, g ->
+                                    if (i > 0) HorizontalDivider(color = colors.outline)
+                                    GroupSummary(g)
                                 }
                             }
                         }
                     }
-                    item(key = "groups") {
-                        AppCard(verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)) {
-                            SectionHeader("Groups")
-                            ui.groups.forEachIndexed { i, g ->
-                                if (i > 0) HorizontalDivider(color = colors.outline)
-                                GroupSummary(g)
-                            }
-                        }
-                    }
+                }
                 }
                 ExtendedFloatingActionButton(
                     onClick = onLogToday,
@@ -163,6 +275,85 @@ internal fun TodayContent(
     }
 }
 
+
+@Composable
+private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, isRefreshingAnki: Boolean = false, ankiRefreshMessage: String? = null) {
+    val colors = LocalAppColors.current
+    val settings = ui.dailyGoalSettings
+    val isMock = ui.target is DayTarget.MockDay
+    if (settings.enabled.isEmpty() && !isMock) return
+    AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader("Daily goals")
+        if (isMock) {
+            Text(
+                "Today's mock is the required goal. Reading and Anki are optional extra work.",
+                style = AppText.caption,
+                color = colors.muted
+            )
+        }
+        if (DailyTask.MAIN_BOOK in settings.enabled) {
+            val reading = ui.target as? DayTarget.Reading
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Main book", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    reading?.let { "${formatFigure(it.pages, 0)} pages" } ?: if (isMock) "Optional" else "No target",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
+        }
+        if (DailyTask.ANKI in settings.enabled) {
+            HorizontalDivider(color = colors.outline)
+            SectionHeader("Anki")
+            if (ui.activeAnkiBooks.isNotEmpty()) {
+                Text(
+                    "Book-linked task: ${ui.activeAnkiBooks.joinToString(" · ")}",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
+            val linked = ui.linkedAnki
+            if (linked != null && linked.eligibleTotal > 0) {
+                Text(
+                    "Expected by logged page: ${linked.expectedByPage} / ${linked.eligibleTotal} cards",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+                Text(
+                    "Studied & kept: ${linked.studied} · Debt due today: ${linked.debt}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (linked.debt > 0) colors.bad else colors.ok
+                )
+                Text("Tomorrow current-book load: ${linked.tomorrowLoad} cards", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Text(
+                    "Current-book estimate unavailable. Map its Anki subdeck(s) to the book in Anki → Map subdecks to books.",
+                    style = AppText.caption,
+                    color = colors.muted
+                )
+            }
+            Button(
+                onClick = onRefreshAnki,
+                enabled = !isRefreshingAnki,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isRefreshingAnki) "Checking Anki…" else "Suspend easy cards & refresh")
+            }
+            ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
+            val compensation = ui.compensation
+            if (compensation != null && compensation.cards > 0 && compensation.subject != null) {
+                Text(
+                    "Compensation: ${compensation.cards} cards · ${compensation.subject}",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+                Text(
+                    "${compensation.totalEligibleRemaining} eligible cards across ${compensation.remainingDays} remaining study days.",
+                    style = AppText.caption,
+                    color = colors.muted
+                )
+            } else {
+                Text("No remaining eligible compensation cards in the selected subjects.", style = AppText.caption, color = colors.muted)
+            }
+        }
+    }
+}
 
 @Composable
 private fun Recommendations(ui: TodayUi.Ready) {
@@ -189,6 +380,26 @@ private fun Recommendations(ui: TodayUi.Ready) {
                 }
             }
         )
+        if (ui.tomorrowBooks.isNotEmpty() || ui.tomorrowMissingBook != null) {
+            HorizontalDivider(color = colors.outline)
+            SectionHeader("Tomorrow's book order")
+            ui.tomorrowBooks.forEach { book ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GroupBadge(book.group)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(book.subject, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                        Text("Pages ${book.fromPage}–${book.toPage}", style = AppText.caption, color = colors.muted)
+                    }
+                }
+            }
+            ui.tomorrowMissingBook?.let {
+                Text("Page count needed for $it. Add it in Settings → Subjects.", style = AppText.caption, color = colors.bad)
+            }
+        }
     }
 }
 
@@ -257,20 +468,8 @@ private fun Hero(ui: TodayUi.Ready, onLogBook: (BookReadingRange) -> Unit) {
                 value = t.pages,
                 modifier = Modifier.fillMaxWidth(),
                 caption = "pages to read today",
-                fontSize = 72.sp
+                fontSize = 52.sp
             )
-            Text(
-                "${formatFigure(t.perBlock, 1)} pages per ${ui.blockMinutes} min",
-                style = AppText.caption,
-                color = colors.muted
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.Space)) {
-                StatChip("Pages left", formatFigure(t.pagesLeft.toDouble()), Modifier.weight(1f))
-                StatChip("Reading days left", t.daysLeft.toString(), Modifier.weight(1f))
-            }
-            if (ui.todayPages > 0) {
-                Text("Logged today: ${ui.todayPages} pages", style = MaterialTheme.typography.bodyMedium)
-            }
             if (ui.todayBooks.isNotEmpty() || ui.todayMissingBook != null) {
                 HorizontalDivider(modifier = Modifier.padding(top = 2.dp), color = colors.outline.copy(alpha = 0.75f))
                 SectionHeader("Today's suggested reading · tap to log")
@@ -294,42 +493,7 @@ private fun Hero(ui: TodayUi.Ready, onLogBook: (BookReadingRange) -> Unit) {
                     }
                 }
             }
-            if (ui.tomorrowBooks.isNotEmpty() || ui.tomorrowMissingBook != null) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = colors.outline.copy(alpha = 0.75f)
-                )
-                SectionHeader("Tomorrow's book order")
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ui.tomorrowBooks.forEach { book ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            GroupBadge(book.group)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    book.subject,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                                )
-                                Text(
-                                    "Pages ${book.fromPage}–${book.toPage}",
-                                    style = AppText.caption,
-                                    color = colors.muted
-                                )
-                            }
-                        }
-                    }
-                    if (ui.tomorrowMissingBook != null) {
-                        Text(
-                            "Page count needed for ${ui.tomorrowMissingBook}. Add it in Settings → Subjects to complete the plan.",
-                            style = AppText.caption,
-                            color = colors.bad
-                        )
-                    }
-                }
-            }
+
         }
         is DayTarget.MockDay -> AppCard {
             Text("Mock exam day", style = MaterialTheme.typography.titleLarge)

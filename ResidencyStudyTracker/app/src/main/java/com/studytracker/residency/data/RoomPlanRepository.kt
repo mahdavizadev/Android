@@ -1,6 +1,9 @@
 package com.studytracker.residency.data
 
+import android.content.Context
+import com.studytracker.residency.work.StudyPlanSurfaceUpdater
 import androidx.room.withTransaction
+import com.studytracker.residency.domain.BookPageLimits
 import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
@@ -23,7 +26,7 @@ import java.time.LocalDate
  * Segments: only manual overrides are stored. When nothing is stored, the effective segments are
  * rebuilt with PaceEngine.buildSegments on every read, so they follow every config change.
  */
-class RoomPlanRepository(private val db: PlanDatabase) : PlanRepository {
+class RoomPlanRepository(private val db: PlanDatabase, private val appContext: Context? = null) : PlanRepository {
 
     private val dao: PlanDao = db.dao()
 
@@ -51,6 +54,14 @@ class RoomPlanRepository(private val db: PlanDatabase) : PlanRepository {
 
     override suspend fun applyPlan(c: PlanConfig, mode: LogMode, log: List<DayLog>) {
         write(touchConfig = true, touchLog = mode != LogMode.KEEP) {
+            val previousConfig = loadConfig()
+            val previousLog = loadLog()
+            val nextLog = when (mode) {
+                LogMode.KEEP -> previousLog
+                LogMode.MERGE_BY_DAY -> mergeByDate(previousLog, log)
+                LogMode.REPLACE_ALL -> mergeByDate(emptyList(), log)
+            }
+            BookPageLimits.requireNoNewViolations(previousConfig, previousLog, c, nextLog)
             val previousExams = dao.getExams().associateBy { it.id }
             val merged = c.copy(
                 exams = c.exams.map { e ->
@@ -76,13 +87,24 @@ class RoomPlanRepository(private val db: PlanDatabase) : PlanRepository {
     override suspend fun updateConfig(c: PlanConfig) {
         write(touchConfig = true, touchLog = false) {
             val previous = loadConfig()
+            val currentLog = loadLog()
+            BookPageLimits.requireNoNewViolations(previous, currentLog, c, currentLog)
             replaceConfigRows(c.toRows(segmentsToStore(c, previous)))
         }
     }
 
-    override suspend fun upsertDay(d: DayLog) {
+    override suspend fun upsertDay(d: DayLog) = upsertDays(listOf(d))
+
+    /** Validates the complete result and writes every report date in one transaction. */
+    override suspend fun upsertDays(days: List<DayLog>) {
+        if (days.isEmpty()) return
         write(touchConfig = false, touchLog = true) {
-            mergeLogDays(listOf(d))
+            val currentConfig = loadConfig()
+                ?: throw IllegalStateException("No study plan is loaded.")
+            val currentLog = loadLog()
+            val nextLog = mergeByDate(currentLog, days)
+            BookPageLimits.requireNoNewViolations(currentConfig, currentLog, currentConfig, nextLog)
+            mergeLogDays(days)
         }
     }
 
@@ -129,6 +151,10 @@ class RoomPlanRepository(private val db: PlanDatabase) : PlanRepository {
      */
     suspend fun replaceEverything(c: PlanConfig, log: List<DayLog>) {
         write(touchConfig = true, touchLog = true) {
+            val previousConfig = loadConfig()
+            val previousLog = loadLog()
+            val nextLog = mergeByDate(emptyList(), log)
+            BookPageLimits.requireNoNewViolations(previousConfig, previousLog, c, nextLog)
             replaceConfigRows(c.toRows(segmentsToStore(c, null)))
             replaceLogRows(log.toLogRows())
         }
@@ -167,13 +193,17 @@ class RoomPlanRepository(private val db: PlanDatabase) : PlanRepository {
 
     // ---- writing ---------------------------------------------------------
 
-    private suspend fun <T> write(touchConfig: Boolean, touchLog: Boolean, block: suspend () -> T): T =
-        db.withTransaction {
-            val result = block()
+    private suspend fun <T> write(touchConfig: Boolean, touchLog: Boolean, block: suspend () -> T): T {
+        val result = db.withTransaction {
+            val value = block()
             if (touchConfig) bump(REV_CONFIG)
             if (touchLog) bump(REV_LOG)
-            result
+            value
         }
+        // Refresh external surfaces only after the Room transaction has committed.
+        appContext?.let { StudyPlanSurfaceUpdater.refresh(it) }
+        return result
+    }
 
     private suspend fun bump(id: Int) {
         val next = (dao.getRevision(id)?.stamp ?: 0L) + 1L
@@ -203,6 +233,13 @@ class RoomPlanRepository(private val db: PlanDatabase) : PlanRepository {
         dao.clearLogDays()
         dao.putLogDays(rows.days)
         dao.putLogEntries(rows.entries)
+    }
+
+    /** Later entries for a date replace earlier ones, matching the database's date key. */
+    private fun mergeByDate(existing: List<DayLog>, updates: List<DayLog>): List<DayLog> {
+        val byDate = LinkedHashMap<LocalDate, DayLog>()
+        (existing + updates).forEach { byDate[it.date] = it }
+        return byDate.values.sortedBy { it.date }
     }
 
     /** Replaces only the dates present in [days]; other dates stay untouched. */

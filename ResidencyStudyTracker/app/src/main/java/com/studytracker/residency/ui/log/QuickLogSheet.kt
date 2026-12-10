@@ -2,10 +2,12 @@ package com.studytracker.residency.ui.log
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,55 +79,69 @@ fun QuickLogSheet(
     val colors = LocalAppColors.current
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
+        Box(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppDimens.ScreenPadding)
-                .padding(bottom = AppDimens.ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
         ) {
-            DayPickerRow(
-                label = st.dayLabel,
-                dayNumber = st.dayNumber,
-                existing = st.existing,
-                onToday = vm::setToday,
-                onYesterday = vm::setYesterday,
-                onPick = { showPicker = true }
-            )
-            TabRow(selectedTabIndex = st.tab) {
-                Tab(selected = st.tab == 0, onClick = { vm.setTab(0) }, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) {
-                    Text("Log day")
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = AppDimens.ScreenPadding)
+                    .padding(bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
+            ) {
+                DayPickerRow(
+                    label = st.dayLabel,
+                    dayNumber = st.dayNumber,
+                    existing = st.existing,
+                    onToday = vm::setToday,
+                    onYesterday = vm::setYesterday,
+                    onPick = { showPicker = true }
+                )
+                TabRow(selectedTabIndex = st.tab) {
+                    Tab(selected = st.tab == 0, onClick = { vm.setTab(0) }, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) {
+                        Text("Log day")
+                    }
+                    Tab(selected = st.tab == 1, onClick = { vm.setTab(1) }, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) {
+                        Text("Paste report")
+                    }
                 }
-                Tab(selected = st.tab == 1, onClick = { vm.setTab(1) }, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) {
-                    Text("Paste report")
-                }
-            }
-            if (st.tab == 0) LogDayTab(st, vm) else ReportTab(st, vm)
-            st.message?.let { Text(it, color = colors.bad, style = MaterialTheme.typography.bodyMedium) }
-            if (st.tab == 0) {
-                Button(
-                    onClick = vm::save,
-                    enabled = !st.saving && st.loaded,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
-                ) { Text(if (st.existing) "Save changes" else "Save") }
-                if (st.existing) {
+                if (st.tab == 0) LogDayTab(st, vm) else ReportTab(st, vm)
+                st.message?.let { Text(it, color = colors.bad, style = MaterialTheme.typography.bodyMedium) }
+                if (st.tab == 0 && st.existing) {
                     TextButton(
                         onClick = { confirmDelete = true },
                         enabled = !st.saving,
                         modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
                     ) { Text("Delete this day", color = colors.bad) }
                 }
+            }
+            val rep = st.report
+            val reportCount = rep?.days?.size ?: 0
+            val canSave = if (st.tab == 0) {
+                !st.saving && st.loaded
             } else {
-                val rep = st.report
-                val n = rep?.days?.size ?: 0
-                Button(
-                    onClick = vm::saveReport,
-                    enabled = !st.saving && rep != null && rep.question == null && n > 0,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
-                ) { Text(if (n == 1) "Save 1 day" else "Save $n days") }
+                !st.saving && rep != null && rep.question == null && reportCount > 0
+            }
+            Button(
+                onClick = if (st.tab == 0) vm::save else vm::saveReport,
+                enabled = canSave,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = AppDimens.ScreenPadding, bottom = 12.dp)
+                    .widthIn(min = 148.dp)
+                    .heightIn(min = AppDimens.MinTouch)
+            ) {
+                Text(
+                    if (st.tab == 0) {
+                        if (st.existing) "Save changes" else "Save"
+                    } else {
+                        if (reportCount == 1) "Save 1 day" else "Save $reportCount days"
+                    }
+                )
             }
         }
     }
@@ -189,7 +206,7 @@ private fun DayPickerRow(
 @Composable
 private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel) {
     val colors = LocalAppColors.current
-    val errors = quickLogErrors(st)
+    val errors = vm.validationErrors()
     fun err(key: String) = if (st.showErrors) errors[key] else null
 
     SectionHeader("Subjects")
@@ -237,11 +254,6 @@ private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel) {
     }
     Field(value = st.sheet, onChange = vm::setSheet, label = "Sheet note (optional)", modifier = Modifier.fillMaxWidth())
 
-    Field(
-        value = st.anki, onChange = vm::setAnki, label = "Anki cards", modifier = Modifier.fillMaxWidth(),
-        error = err("anki"), number = true
-    )
-
     Row(
         Modifier
             .fillMaxWidth()
@@ -270,7 +282,7 @@ private fun ReportTab(st: QuickLogState, vm: QuickLogViewModel) {
     val colors = LocalAppColors.current
     val clipboard = LocalClipboardManager.current
     Text(
-        "Paste one or more report lines, for example: Day 6 (14 Azar): Cardiology 120 | sheet: yes | anki: 60",
+        "Paste one or more report lines, for example: Day 6 (14 Azar): Cardiology 120 | sheet: yes",
         style = AppText.caption, color = colors.muted
     )
     Field(
@@ -306,7 +318,6 @@ private fun describe(d: DayLog): String {
     val parts = mutableListOf<String>()
     if (d.entries.isNotEmpty()) parts += d.entries.joinToString(", ") { "${it.subject} ${it.pages}" }
     d.sheet?.let { parts += "sheet $it" }
-    d.anki?.let { parts += "anki $it" }
     d.mock?.let { parts += "mock ${it.n}" + (it.score?.let { s -> " ($s)" } ?: "") }
     if (d.note.isNotBlank()) parts += "note: ${d.note}"
     return "${Jalali.formatShort(d.date)}: ${parts.joinToString(" \u00B7 ")}"

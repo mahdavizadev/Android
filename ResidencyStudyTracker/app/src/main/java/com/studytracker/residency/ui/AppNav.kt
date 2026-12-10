@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -79,7 +80,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val IMPORT = "import"
 
-    val tabs: List<String> = listOf(TODAY, PROGRESS, EXAMS, LOG, ANKI)
+    val tabs: List<String> = listOf(TODAY, ANKI, PROGRESS, EXAMS, LOG)
 }
 
 private sealed interface StartupState {
@@ -95,16 +96,23 @@ private data class TabItem(
     @DrawableRes val icon: Int
 )
 
+/** +1 for moving forward through the tab row, -1 for moving backward, 0 otherwise. */
+private fun tabMotionDirection(fromRoute: String?, toRoute: String?): Int {
+    val from = Routes.tabs.indexOf(fromRoute)
+    val to = Routes.tabs.indexOf(toRoute)
+    return if (from < 0 || to < 0 || from == to) 0 else if (to > from) 1 else -1
+}
+
 private val TabItems = listOf(
     TabItem(Routes.TODAY, R.string.tab_today, R.drawable.ic_today),
+    TabItem(Routes.ANKI, R.string.tab_anki, R.drawable.ic_anki),
     TabItem(Routes.PROGRESS, R.string.tab_progress, R.drawable.ic_progress),
     TabItem(Routes.EXAMS, R.string.tab_exams, R.drawable.ic_exams),
-    TabItem(Routes.LOG, R.string.tab_log, R.drawable.ic_log),
-    TabItem(Routes.ANKI, R.string.tab_anki, R.drawable.ic_anki)
+    TabItem(Routes.LOG, R.string.tab_log, R.drawable.ic_log)
 )
 
 /**
- * Root navigation. A bottom NavigationBar with five tabs (Today, Progress, Exams, Log, Anki);
+ * Root navigation. A bottom NavigationBar with five tabs (Today, Anki, Progress, Exams, Log);
  * tab state is saved and restored when switching. Settings opens from each tab's top bar icon,
  * Import opens from Settings. Starts on Today.
  *
@@ -207,10 +215,31 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                         )
                     }
                 },
-            enterTransition = { fadeIn(appTween()) },
-            exitTransition = { fadeOut(appTween()) },
-            popEnterTransition = { fadeIn(appTween()) },
-            popExitTransition = { fadeOut(appTween()) }
+            // Restrained directional motion keeps tab changes responsive and professional.
+            enterTransition = {
+                val direction = tabMotionDirection(initialState.destination.route, targetState.destination.route)
+                if (direction == 0) fadeIn(tween(durationMillis = 180))
+                else slideInHorizontally(tween(durationMillis = 220)) { width -> direction * (width / 5) } +
+                    fadeIn(tween(durationMillis = 180, delayMillis = 20), initialAlpha = 0.92f)
+            },
+            exitTransition = {
+                val direction = tabMotionDirection(initialState.destination.route, targetState.destination.route)
+                if (direction == 0) fadeOut(tween(durationMillis = 160))
+                else slideOutHorizontally(tween(durationMillis = 220)) { width -> -direction * (width / 5) } +
+                    fadeOut(tween(durationMillis = 160))
+            },
+            popEnterTransition = {
+                val direction = tabMotionDirection(initialState.destination.route, targetState.destination.route)
+                if (direction == 0) fadeIn(tween(durationMillis = 180))
+                else slideInHorizontally(tween(durationMillis = 220)) { width -> direction * (width / 5) } +
+                    fadeIn(tween(durationMillis = 180, delayMillis = 20), initialAlpha = 0.92f)
+            },
+            popExitTransition = {
+                val direction = tabMotionDirection(initialState.destination.route, targetState.destination.route)
+                if (direction == 0) fadeOut(tween(durationMillis = 160))
+                else slideOutHorizontally(tween(durationMillis = 220)) { width -> -direction * (width / 5) } +
+                    fadeOut(tween(durationMillis = 160))
+            }
         ) {
             composable(Routes.TODAY) {
                 TodayScreen(container = container, onOpenSettings = openSettings)
@@ -243,6 +272,7 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                     SettingsScreen(
                         container = container,
                         onBack = { navController.popBackStack() },
+                        isCurrent = route == Routes.SETTINGS,
                         onOpenImport = {
                             navController.navigate(Routes.IMPORT) { launchSingleTop = true }
                         }

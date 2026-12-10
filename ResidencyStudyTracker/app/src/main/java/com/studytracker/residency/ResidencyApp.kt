@@ -2,6 +2,8 @@ package com.studytracker.residency
 
 import android.app.Application
 import com.studytracker.residency.data.AppContainer
+import com.studytracker.residency.work.StudyPlanSurfaceScheduler
+import com.studytracker.residency.work.StudyPlanSurfaceUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +22,8 @@ class ResidencyApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        StudyPlanSurfaceScheduler.ensureScheduled(this)
+        StudyPlanSurfaceUpdater.refresh(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             runCatching { container.createDailyBackupIfNeeded() }
         }

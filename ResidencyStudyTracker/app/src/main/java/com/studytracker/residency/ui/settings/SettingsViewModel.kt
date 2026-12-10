@@ -15,6 +15,7 @@ import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.domain.Settings
 import com.studytracker.residency.domain.ThemeMode
 import com.studytracker.residency.domain.ThemePalette
+import com.studytracker.residency.domain.moveSubjectWithinGroup
 import com.studytracker.residency.work.ReminderScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.ceil
 
 data class SegmentEditor(val draft: List<Segment>, val integrity: Integrity)
 
@@ -202,6 +204,106 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         _message.value = "Segments rebuilt from the baselines"
     }
 
+    /**
+     * Rebalances only the remaining Group B/Group C reading days around their shared
+     * boundary. This works while Group A or B is current, provided Group C is still
+     * ahead. The current day and every earlier assignment remain fixed.
+     */
+    fun adjustRemainingGroupPace(group: GroupId, targetPagesPerDay: Int) = act {
+        if (group != GroupId.B && group != GroupId.C) {
+            _message.value = "Only Group B or Group C can be adjusted here."
+            return@act
+        }
+        if (targetPagesPerDay < 1) {
+            _message.value = "Enter a pace of at least 1 page per day."
+            return@act
+        }
+        val c = cfg()
+        val round = PaceEngine.paceRound(c)
+        val range = PaceEngine.roundDayRange(c)
+        if (round == null || range == null) {
+            _message.value = "Select a valid pace round first."
+            return@act
+        }
+        val todayDate = container.today()
+        val today = c.dayOf(todayDate)
+        val bSegment = c.segments.firstOrNull { it.group == GroupId.B }
+        val cSegment = c.segments.firstOrNull { it.group == GroupId.C }
+        if (bSegment == null || cSegment == null ||
+            bSegment.toDay != cSegment.fromDay - 1 ||
+            today >= cSegment.fromDay ||
+            today >= cSegment.toDay ||
+            today < range.first || today > range.last
+        ) {
+            _message.value = "Adjustments are available while Group A or B is current and before Group C starts."
+            return@act
+        }
+        // The settings field initially displays total pages / all scheduled reading days.
+        // If the user confirms that exact displayed pace, preserve the existing boundary:
+        // recalculating it from only future days would otherwise apply a second adjustment.
+        val currentScheduledDays = PaceEngine.readingDays(c, group).size
+        val currentScheduledPace = if (currentScheduledDays > 0) {
+            (PaceEngine.effectiveGroupTotal(c, group).toDouble() / currentScheduledDays)
+                .toInt().coerceAtLeast(1)
+        } else 1
+        if (targetPagesPerDay == currentScheduledPace) {
+            _message.value = "Group ${group.name} is already scheduled at $currentScheduledPace pages/day. No schedule change was needed."
+            return@act
+        }
+
+        val logs = repo.log.first()
+        fun loggedPages(g: GroupId): Int = logs.asSequence()
+            .filter { it.date >= round.start && !it.date.isAfter(todayDate) }
+            .sumOf { dayLog ->
+                dayLog.entries.filter { PaceEngine.groupOfSubject(c, it.subject) == g }
+                    .sumOf { it.pages.coerceAtLeast(0) }
+            }
+        val remainingB = (PaceEngine.effectiveGroupTotal(c, GroupId.B) - loggedPages(GroupId.B)).coerceAtLeast(0)
+        val remainingC = (PaceEngine.effectiveGroupTotal(c, GroupId.C) - loggedPages(GroupId.C)).coerceAtLeast(0)
+        if (remainingB == 0 || remainingC == 0) {
+            _message.value = "Both groups need remaining pages for this adjustment."
+            return@act
+        }
+        val mockDays = c.mockDates.map { c.dayOf(it) }.toSet()
+        val futureDays = (maxOf(today + 1, bSegment.fromDay)..cSegment.toDay)
+            .filter { it !in mockDays }
+        if (futureDays.size < 2) {
+            _message.value = "There are not enough future reading days for both groups."
+            return@act
+        }
+        val requiredDays = ceil(
+            (if (group == GroupId.B) remainingB else remainingC).toDouble() / targetPagesPerDay
+        ).toInt()
+        val allocatedDays = requiredDays.coerceIn(1, futureDays.size - 1)
+        val newBoundary: Int
+        if (group == GroupId.B) {
+            newBoundary = futureDays[allocatedDays - 1]
+        } else {
+            newBoundary = futureDays[futureDays.size - allocatedDays] - 1
+        }
+        if (newBoundary <= today || newBoundary >= cSegment.toDay) {
+            _message.value = "That pace cannot fit while keeping at least one future reading day for each group."
+            return@act
+        }
+        val updatedSegments = c.segments.map { segment ->
+            when (segment.group) {
+                GroupId.B -> segment.copy(toDay = newBoundary)
+                GroupId.C -> segment.copy(fromDay = newBoundary + 1)
+                else -> segment
+            }
+        }
+        val updatedSettings = c.settings.copy(placeholderSegments = false)
+        repo.updateConfig(c.copy(settings = updatedSettings, segments = updatedSegments))
+        val bFutureDays = futureDays.count { it <= newBoundary }
+        val cFutureDays = futureDays.size - bFutureDays
+        val effectivePace = if (group == GroupId.B) {
+            remainingB.toDouble() / bFutureDays.coerceAtLeast(1)
+        } else {
+            remainingC.toDouble() / cFutureDays.coerceAtLeast(1)
+        }
+        _message.value = "Updated Group B and C. Group ${group.name} is now scheduled at about ${"%.1f".format(effectivePace)} pages/day; the other group's pace was recalculated automatically. Group A, today's assignment and logs were preserved."
+    }
+
     // Manual segments
     fun startSegmentEdit() = act { _draft.value = cfg().segments }
     fun cancelSegmentEdit() {
@@ -248,6 +350,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         c.copy(subjects = c.subjects.map { if (it.name == name) it.copy(group = group) else it })
     }
 
+    /** Move a book earlier/later within its assigned group without changing other groups. */
+    fun moveSubject(name: String, delta: Int) = act {
+        val c = cfg()
+        val reordered = moveSubjectWithinGroup(c.subjects, name, delta)
+        if (reordered != c.subjects) repo.updateConfig(c.copy(subjects = reordered))
+    }
+
     fun addSubject(rawName: String) {
         val name = rawName.trim()
         if (name.isEmpty()) {
@@ -263,6 +372,28 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             repo.updateConfig(c.copy(subjects = c.subjects + com.studytracker.residency.domain.Subject(name, GroupId.B, null)))
             _message.value = "Subject added to Group B. You can change its group below."
         }
+    }
+
+    /** Commit the complete Groups section as one authoritative config update. */
+    fun saveGroups(groups: List<com.studytracker.residency.domain.GroupCfg>, groupOrder: List<GroupId>) = act {
+        val current = cfg()
+        require(groups.map { it.id }.toSet() == GroupId.entries.toSet()) { "All three groups must be present." }
+        require(groupOrder.toSet() == GroupId.entries.toSet()) { "Group order must include A, B and C exactly once." }
+        val settings = current.settings.copy(groupOrder = groupOrder, placeholderSegments = true)
+        val candidate = current.copy(settings = settings, groups = groups)
+        val rebuilt = candidate.copy(segments = PaceEngine.buildSegments(candidate.copy(segments = emptyList())))
+        repo.updateConfig(rebuilt)
+        _message.value = "Group settings confirmed. The central study schedule has been recalculated."
+    }
+
+    /** Commit all book edits together and rebuild automatic group segments from the new memberships. */
+    fun saveSubjects(subjects: List<com.studytracker.residency.domain.Subject>) = act {
+        val current = cfg()
+        require(subjects.map { it.name.lowercase() }.toSet().size == subjects.size) { "Book names must be unique." }
+        val candidate = current.copy(settings = current.settings.copy(placeholderSegments = true), subjects = subjects)
+        val rebuilt = candidate.copy(segments = PaceEngine.buildSegments(candidate.copy(segments = emptyList())))
+        repo.updateConfig(rebuilt)
+        _message.value = "Book changes confirmed. Group totals, pace and future schedule now use the updated book list."
     }
 
     // Reminder

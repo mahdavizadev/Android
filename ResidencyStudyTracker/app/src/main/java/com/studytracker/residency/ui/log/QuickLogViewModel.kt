@@ -3,7 +3,9 @@ package com.studytracker.residency.ui.log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.studytracker.residency.data.AppContainer
+import com.studytracker.residency.domain.BookPageLimits
 import com.studytracker.residency.domain.DayLog
+import com.studytracker.residency.domain.DayTarget
 import com.studytracker.residency.domain.Entry
 import com.studytracker.residency.domain.Jalali
 import com.studytracker.residency.domain.Mock
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 data class EntryDraft(val id: Int, val subject: String = "", val pages: String = "")
 
@@ -47,7 +50,11 @@ data class QuickLogState(
 
 private fun norm(s: String) = PlanTextUtil.normalize(s).trim()
 
-internal fun quickLogErrors(s: QuickLogState): Map<String, String> {
+internal fun quickLogErrors(
+    s: QuickLogState,
+    config: PlanConfig? = null,
+    existingLog: List<DayLog> = emptyList()
+): Map<String, String> {
     val out = LinkedHashMap<String, String>()
     for (e in s.entries) {
         val subject = e.subject.trim()
@@ -56,8 +63,38 @@ internal fun quickLogErrors(s: QuickLogState): Map<String, String> {
         if (subject.isEmpty()) out["s${e.id}"] = "Choose a subject"
         if (pages.toIntOrNull()?.let { it >= 0 } != true) out["p${e.id}"] = "Enter whole pages"
     }
-    val anki = norm(s.anki)
-    if (anki.isNotEmpty() && anki.toIntOrNull()?.let { it >= 0 } != true) out["anki"] = "Enter a whole number"
+    if (config != null) {
+        val validRows = s.entries.mapNotNull { entry ->
+            val name = entry.subject.trim()
+            val pages = norm(entry.pages).toIntOrNull()?.takeIf { it >= 0 }
+            if (name.isBlank() || pages == null) null
+            else Triple(entry, BookPageLimits.canonicalName(config, name), pages)
+        }
+        validRows.groupBy { it.second.lowercase() }.values.forEach { rows ->
+            val subject = config.subjects.firstOrNull {
+                it.name.equals(rows.first().second, ignoreCase = true)
+            } ?: return@forEach
+            val limit = subject.pages?.coerceAtLeast(0) ?: return@forEach
+            val alreadyLogged = BookPageLimits.pagesLogged(config, existingLog, subject.name, s.date)
+            val oldDatePages = BookPageLimits.pagesLogged(
+                config, existingLog.filter { it.date == s.date }, subject.name
+            )
+            val remaining = (limit - alreadyLogged).coerceAtLeast(0)
+            val draftPages = rows.sumOf { it.third }
+            val totalBeforeEdit = alreadyLogged + oldDatePages
+            val totalAfterEdit = alreadyLogged + draftPages
+            if (totalAfterEdit > limit &&
+                (totalBeforeEdit <= limit || totalAfterEdit > totalBeforeEdit)
+            ) {
+                val error = if (totalBeforeEdit > limit) {
+                    "This book is already over its $limit-page limit. Reduce the logged pages before adding more."
+                } else {
+                    "Only $remaining pages remain for ${subject.name} across all logged days (total: $limit)."
+                }
+                rows.forEach { (entry, _, _) -> out["p${entry.id}"] = error }
+            }
+        }
+    }
     if (s.mock && norm(s.mockN).toIntOrNull()?.let { it >= 1 } != true) out["mockN"] = "Enter the mock number"
     return out
 }
@@ -127,7 +164,8 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
                 )
             } else {
                 val idx = c.mockDates.sorted().indexOf(d)
-                val prefill = EntryDraft(nextId++, pendingSubject ?: "", pendingPages?.toString() ?: "")
+                val defaultSubject = pendingSubject ?: if (d == container.today()) plannedFirstSubject(c, d) else null
+                val prefill = EntryDraft(nextId++, defaultSubject ?: "", pendingPages?.toString() ?: "")
                 pendingSubject = null
                 pendingPages = null
                 base.copy(
@@ -140,6 +178,41 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
         refreshReport()
+    }
+
+    /**
+     * Uses the same live target and book-order rules as the Today screen.
+     * When today's target spans multiple books, the first unfinished book in
+     * configured group/book order is selected for quick logging.
+     */
+    private fun plannedFirstSubject(c: PlanConfig, date: LocalDate): String? {
+        val day = c.dayOf(date)
+        val range = PaceEngine.roundDayRange(c) ?: return null
+        if (day !in range) return null
+        val target = PaceEngine.dayTarget(c, logList, day) as? DayTarget.Reading ?: return null
+        val order = c.settings.groupOrder
+        val activeIndex = order.indexOf(target.group).let { if (it < 0) order.size else it }
+        val orderedGroups = order.take(activeIndex + 1)
+        val roundLogs = logList.filter { c.dayOf(it.date) in range.first..day }
+        var remaining = (target.pages - PaceEngine.pagesOnDay(logList, c, day)).roundToInt().coerceAtLeast(0)
+        for (group in orderedGroups) {
+            for (book in c.subjects.filter { it.group == group }) {
+                if (remaining <= 0) return null
+                val total = book.pages ?: return null
+                val completed = roundLogs.sumOf { dayLog ->
+                    dayLog.entries.sumOf { entry ->
+                        val resolved = PaceEngine.resolveSubject(c, entry.subject)
+                        if (resolved?.name?.trim()?.equals(book.name.trim(), ignoreCase = true) == true) {
+                            entry.pages.coerceAtLeast(0)
+                        } else 0
+                    }
+                }
+                val left = (total - completed).coerceAtLeast(0)
+                if (left <= 0) continue
+                return book.name
+            }
+        }
+        return null
     }
 
     private fun refreshReport() {
@@ -194,11 +267,14 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
         return DayLog(s.date, entries, sheet, anki, mock, note)
     }
 
+    fun validationErrors(): Map<String, String> =
+        quickLogErrors(_state.value, cfg, logList)
+
     fun save() {
         val s = _state.value
         val c = cfg ?: return
         if (s.saving) return
-        if (quickLogErrors(s).isNotEmpty()) {
+        if (quickLogErrors(s, c, logList).isNotEmpty()) {
             _state.update { it.copy(showErrors = true, message = "Fix the highlighted fields.") }
             return
         }
@@ -215,7 +291,7 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
     fun saveReport() {
         val out = _state.value.report ?: return
         if (out.question != null || out.days.isEmpty() || _state.value.saving) return
-        run { out.days.forEach { repo.upsertDay(it) } }
+        run { repo.upsertDays(out.days) }
     }
 
     fun delete() {

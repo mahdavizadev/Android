@@ -14,8 +14,8 @@ android {
         applicationId = "com.studytracker.residency"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 16
+        versionName = "2.5"
     }
 
     val hasReleaseSigning = System.getenv("ANDROID_KEYSTORE_PATH") != null

@@ -1,5 +1,6 @@
 package com.studytracker.residency.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,15 +48,21 @@ import com.studytracker.residency.ui.theme.LocalAppColors
 
 private enum class SettingsPage(val title: String, val description: String) {
     PLAN("Study plan", "Dates, daily hours and pace calculation"),
+    DAILY_GOALS("Daily goals", "Choose activities and Anki compensation subjects"),
     ROUNDS("Rounds & mocks", "Round dates, pace round and mock days"),
     GROUPS("Groups", "Group order, page totals and reading segments"),
-    SUBJECTS("Subjects", "Subject list and page counts"),
+    SUBJECTS("Books & order", "Set book sequence, groups and page counts"),
     APPEARANCE("Appearance", "Color palette and light or dark mode"),
     REMINDERS("Reminders & backup", "Daily notifications and data backup")
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpenImport: () -> Unit) {
+fun SettingsScreen(
+    container: AppContainer,
+    onBack: () -> Unit,
+    onOpenImport: () -> Unit,
+    isCurrent: Boolean = true
+) {
     val vm = appViewModel(container) { SettingsViewModel(it) }
     val config by vm.config.collectAsStateWithLifecycle()
     val editor by vm.segmentEditor.collectAsStateWithLifecycle()
@@ -63,6 +70,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpenImport: ()
     val snack = remember { SnackbarHostState() }
     var pageName by rememberSaveable { mutableStateOf<String?>(null) }
     val page = SettingsPage.entries.firstOrNull { it.name == pageName }
+
+    BackHandler(enabled = isCurrent && page != null) { pageName = null }
 
     LaunchedEffect(message) {
         val m = message
@@ -81,12 +90,11 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpenImport: ()
     ) {
         if (c != null) {
             if (page == null) {
-                SettingsPage.entries.forEach { item ->
-                    SettingsPageRow(item) { pageName = item.name }
-                }
+                SettingsPage.entries.forEach { item -> SettingsPageRow(item) { pageName = item.name } }
             } else {
                 when (page) {
                     SettingsPage.PLAN -> PlanSection(c, vm, onOpenImport)
+                    SettingsPage.DAILY_GOALS -> DailyGoalsSection(c, container)
                     SettingsPage.ROUNDS -> {
                         RoundsSection(c, vm)
                         MocksSection(c, vm)
@@ -109,10 +117,7 @@ private fun SettingsPageRow(page: SettingsPage, onClick: () -> Unit) {
     val colors = LocalAppColors.current
     AppCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .clickable(onClick = onClick),
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -121,6 +126,7 @@ private fun SettingsPageRow(page: SettingsPage, onClick: () -> Unit) {
                     painter = painterResource(
                         when (page) {
                             SettingsPage.PLAN -> R.drawable.ic_today
+                            SettingsPage.DAILY_GOALS -> R.drawable.ic_progress
                             SettingsPage.ROUNDS -> R.drawable.ic_exams
                             SettingsPage.GROUPS -> R.drawable.ic_progress
                             SettingsPage.SUBJECTS -> R.drawable.ic_subjects
@@ -157,10 +163,7 @@ internal fun SettingsFrame(
                 LoadingState(Modifier.weight(1f))
             } else {
                 Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
                 ) { body() }
