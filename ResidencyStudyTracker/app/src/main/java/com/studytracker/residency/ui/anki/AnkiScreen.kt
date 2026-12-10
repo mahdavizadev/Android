@@ -718,7 +718,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                     Text("${visibleDecks.size} subdeck(s) shown", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            Text("Suspended cards are excluded. Counts update when you return to this tab or refresh.", style = MaterialTheme.typography.bodySmall)
+                            Text("Suspended cards are excluded. The saved snapshot appears immediately; tap Refresh to read the latest counts from AnkiDroid.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
