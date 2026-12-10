@@ -39,7 +39,11 @@ class AnkiPaceReader(private val context: Context) {
             context.getSharedPreferences(ANKI_PREFS, Context.MODE_PRIVATE)
                 .getStringSet(KEY_SELECTED, emptySet())?.size ?: 0
 
-        fun clearStatus() { _status.value = "" }
+        private val _readMs = MutableStateFlow(0L)
+        /** How long the last read of AnkiDroid took, in milliseconds (0 = nothing read yet). */
+        val readMs: StateFlow<Long> = _readMs
+
+        fun clearStatus() { _status.value = ""; _readMs.value = 0 }
     }
 
     private class Scan(val decks: Map<Long, DeckSnapshot>, val sawOutsideSelection: Boolean)
@@ -75,7 +79,10 @@ class AnkiPaceReader(private val context: Context) {
         return try {
             val now = SystemClock.elapsedRealtime()
             val needFull = focus.focus.isEmpty() || selectionColumn == "" || now - lastFullScanAt >= FULL_SCAN_MS
-            if (needFull) fullRead(now) else focusedRead()
+            val r = if (needFull) fullRead(now) else focusedRead()
+            // Only the quick reads count: that is the delay you feel between answers.
+            if (!needFull) _readMs.value = SystemClock.elapsedRealtime() - now
+            r
         } catch (e: Exception) {
             null
         }
