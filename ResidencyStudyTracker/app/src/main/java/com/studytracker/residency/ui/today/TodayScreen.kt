@@ -383,6 +383,19 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
             } else {
                 Text("ANKI", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.muted)
             }
+            Text(
+                "One refresh updates both book-linked cards and your selected compensation pool.",
+                style = AppText.caption,
+                color = colors.muted
+            )
+            Button(
+                onClick = onRefreshAnki,
+                enabled = !isRefreshingAnki,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isRefreshingAnki) "Refreshing all Anki trackers…" else "Refresh all Anki trackers")
+            }
+            ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
             if (linked != null && linked.eligibleTotal > 0) {
                 val ankiProgress = if (linked.expectedByPage > 0) {
                     (linked.studied.toFloat() / linked.expectedByPage.toFloat()).coerceIn(0f, 1f)
@@ -407,14 +420,6 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
                     color = colors.muted
                 )
             }
-            Button(
-                onClick = onRefreshAnki,
-                enabled = !isRefreshingAnki,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (isRefreshingAnki) "Checking Anki…" else "Suspend easy cards & refresh")
-            }
-            ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
             val compensation = ui.compensation
             if (compensation != null && compensation.totalCards > 0) {
                 if (compensation.cards > 0 && compensation.subject != null) {
