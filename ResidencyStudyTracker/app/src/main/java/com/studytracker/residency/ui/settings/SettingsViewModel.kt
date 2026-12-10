@@ -171,7 +171,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         if (d in c.mockDates) c else c.copy(mockDates = (c.mockDates + d).sorted())
     }
 
-    fun removeMock(d: LocalDate) = editConfig { c -> c.copy(mockDates = c.mockDates.filter { it != d }) }
+    fun setMockExclusion(d: LocalDate, excludedDays: Double) = editConfig { c ->
+        val weights = c.mockDayExclusions.toMutableMap()
+        weights[d] = if (excludedDays < 0.75) 0.5 else 1.0
+        c.copy(mockDayExclusions = weights)
+    }
+
+    fun removeMock(d: LocalDate) = editConfig { c ->
+        c.copy(mockDates = c.mockDates.filter { it != d }, mockDayExclusions = c.mockDayExclusions - d)
+    }
 
     // Groups
     fun setGroupTotal(g: GroupId, total: Int) {
