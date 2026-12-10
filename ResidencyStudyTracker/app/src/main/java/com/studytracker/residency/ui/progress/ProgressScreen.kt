@@ -241,6 +241,10 @@ private fun BookPageProgressSummary(progress: BookPageProgress) {
             style = AppText.caption,
             color = colors.bad
         )
+        Text(
+            "Today · ${formatFigure(progress.pagesToday.toDouble(), 0)} pages",
+            style = AppText.caption, color = colors.brand
+        )
         return
     }
 

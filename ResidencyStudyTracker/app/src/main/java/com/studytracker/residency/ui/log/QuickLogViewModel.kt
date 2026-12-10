@@ -226,17 +226,43 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
         refreshReport()
     }
 
-    fun setEntrySubject(id: Int, v: String) = updateEntry(id) { it.copy(subject = v) }
+    fun setEntrySubject(id: Int, v: String) {
+        val c = cfg
+        _state.update { s ->
+            s.copy(entries = s.entries.map { entry ->
+                if (entry.id != id) entry else {
+                    val resolved = c?.let { PaceEngine.resolveSubject(it, v) }
+                    val name = resolved?.name ?: v
+                    val changedBook = !entry.subject.equals(name, ignoreCase = true)
+                    entry.copy(
+                        subject = name,
+                        lastPage = if (changedBook && resolved != null) {
+                            LastPageLog.positionBefore(c, logList, s.date, name).toString()
+                        } else entry.lastPage
+                    )
+                }
+            })
+        }
+    }
     fun setEntryLastPage(id: Int, v: String) = updateEntry(id) { it.copy(lastPage = v) }
     private fun updateEntry(id: Int, f: (EntryDraft) -> EntryDraft) =
         _state.update { s -> s.copy(entries = s.entries.map { if (it.id == id) f(it) else it }) }
 
     fun addEntry() = _state.update { it.copy(entries = it.entries + EntryDraft(nextId++)) }
 
-    fun addSubject(name: String) = _state.update { s ->
-        val blank = s.entries.firstOrNull { it.subject.isBlank() && it.pages.isBlank() }
-        if (blank != null) s.copy(entries = s.entries.map { if (it.id == blank.id) it.copy(subject = name) else it })
-        else s.copy(entries = s.entries + EntryDraft(nextId++, name))
+    fun addSubject(name: String) {
+        val c = cfg
+        val canonical = c?.let { LastPageLog.canonicalName(it, name) } ?: name
+        _state.update { s ->
+            if (s.entries.any { it.subject.equals(canonical, ignoreCase = true) }) s
+            else {
+                val previous = c?.let { LastPageLog.positionBefore(it, logList, s.date, canonical) } ?: 0
+                val blank = s.entries.firstOrNull { it.subject.isBlank() }
+                if (blank != null) s.copy(entries = s.entries.map {
+                    if (it.id == blank.id) it.copy(subject = canonical, lastPage = previous.toString()) else it
+                }) else s.copy(entries = s.entries + EntryDraft(nextId++, canonical, previous.toString()))
+            }
+        }
     }
 
     fun removeEntry(id: Int) = _state.update { s ->
