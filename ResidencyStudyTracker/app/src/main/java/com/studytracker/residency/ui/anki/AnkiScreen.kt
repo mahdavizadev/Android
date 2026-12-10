@@ -31,7 +31,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -646,9 +645,9 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                 }
                                 val deckBookOrder = DailyGoalPreferencesStore.loadDeckMappings(context)
                                 val sortedDecks = when (sortMode) {
-                                    "BOOK_REVERSE" -> visibleDecks.sortedWith(compareByDescending<DeckProgress> {
-                                        bookOrder.indexOf(deckBookOrder[it.id]).let { i -> if (i < 0) Int.MAX_VALUE else i }
-                                    }.thenBy { it.name })
+                                    "BOOK_REVERSE" -> visibleDecks.sortedWith(compareBy<DeckProgress> {
+                                        bookOrder.indexOf(deckBookOrder[it.id]).let { i -> if (i < 0) 1 else 0 }
+                                    }.thenByDescending { bookOrder.indexOf(deckBookOrder[it.id]) }.thenBy { it.name })
                                     "PROGRESS_ASC" -> visibleDecks.sortedBy { if (it.totalCards > 0) (it.studied + it.suspended).toDouble() / it.totalCards else 0.0 }
                                     "PROGRESS_DESC" -> visibleDecks.sortedByDescending { if (it.totalCards > 0) (it.studied + it.suspended).toDouble() / it.totalCards else 0.0 }
                                     else -> visibleDecks.sortedWith(compareBy<DeckProgress> {
