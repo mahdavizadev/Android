@@ -70,7 +70,6 @@ import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.components.StatChip
 import com.studytracker.residency.ui.components.formatFigure
 import com.studytracker.residency.ui.log.QuickLogSheet
-import com.studytracker.residency.ui.today.AnkiTimerLaunchCard
 import com.studytracker.residency.ui.theme.AppDimens
 import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
