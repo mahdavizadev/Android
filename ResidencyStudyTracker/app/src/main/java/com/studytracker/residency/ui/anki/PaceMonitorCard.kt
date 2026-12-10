@@ -5,6 +5,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -32,11 +35,25 @@ import com.studytracker.residency.pace.PaceOverlayService
 import com.studytracker.residency.pace.PaceSettings
 import com.studytracker.residency.ui.components.AppCard
 import com.studytracker.residency.ui.components.SectionHeader
+import com.studytracker.residency.ui.components.AppTopBar
 import com.studytracker.residency.ui.theme.LocalAppColors
 
-/** Settings and Start/Stop for the floating Anki pace monitor. Shown on the Anki tab. */
+/** Dedicated settings screen for the floating Anki pace monitor. */
 @Composable
-fun PaceMonitorCard() {
+fun PaceMonitorSettingsScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        AppTopBar(title = "Timer settings", onOpenSettings = null, onBack = onBack)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) { item { PaceMonitorCard() } }
+    }
+}
+
+/** Timer configuration only; starting and stopping the timer is done from Today. */
+@Composable
+private fun PaceMonitorCard() {
     val context = LocalContext.current
     val prefs = remember { PaceSettings.prefs(context) }
     val running by PaceOverlayService.running.collectAsState()
@@ -46,7 +63,6 @@ fun PaceMonitorCard() {
     var gentle by remember { mutableStateOf(PaceSettings.gentle(context)) }
     var scale by remember { mutableFloatStateOf(PaceSettings.scale(context)) }
     val readStatus by AnkiPaceReader.status.collectAsState()
-    var message by remember { mutableStateOf<String?>(null) }
 
     val t = target.toIntOrNull()?.coerceIn(1, 2000)
     val m = minutes.toIntOrNull()?.coerceIn(1, 240)
@@ -120,36 +136,20 @@ fun PaceMonitorCard() {
                 "and long-press to pause.",
             style = MaterialTheme.typography.bodySmall, color = muted
         )
-        if (running && readStatus.isNotBlank()) Text(readStatus, style = MaterialTheme.typography.bodySmall, color = muted)
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.bad) }
+        if (running && readStatus.isNotBlank()) Text("Timer is running · $readStatus", style = MaterialTheme.typography.bodySmall, color = muted)
         Button(
             onClick = {
-                message = null
-                if (running) {
-                    PaceOverlayService.stop(context)
-                } else if (t == null || m == null) {
-                    message = "Enter the number of cards and the minutes."
-                } else if (!AnkiPaceReader.hasPermission(context)) {
-                    message = "Connect AnkiDroid first (button above)."
-                } else if (AnkiPaceReader.selectedDeckCount(context) == 0) {
-                    message = "Choose your decks first (Choose decks, above)."
-                } else if (!Settings.canDrawOverlays(context)) {
-                    message = "Allow \"Display over other apps\" for Rounds, then come back and press Start again."
-                    context.startActivity(
-                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                    )
-                } else {
-                    prefs.edit().putInt(PaceSettings.KEY_TARGET, t).putInt(PaceSettings.KEY_MINUTES, m)
-                        .putBoolean(PaceSettings.KEY_BATCH_MODE, batchMode).apply()
-                    PaceOverlayService.start(context)
+                if (t != null && m != null) {
+                    prefs.edit().putInt(PaceSettings.KEY_TARGET, t)
+                        .putInt(PaceSettings.KEY_MINUTES, m)
+                        .putBoolean(PaceSettings.KEY_BATCH_MODE, batchMode)
+                        .putBoolean(PaceSettings.KEY_GENTLE, gentle)
+                        .putFloat(PaceSettings.KEY_SCALE, scale)
+                        .apply()
                 }
             },
+            enabled = !running && t != null && m != null,
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (running) "Stop pace monitor" else "Start pace monitor") }
-        if (running) {
-            OutlinedButton(
-                onClick = { PaceOverlayService.stop(context) }, modifier = Modifier.fillMaxWidth()
-            ) { Text("Close floating timer") }
-        }
+        ) { Text("Save timer settings") }
     }
 }

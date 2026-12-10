@@ -24,3 +24,11 @@
 - Keep the package ID `com.studytracker.residency`, current app version, database schema, and signing configuration unchanged.
 - The widget and notification are read-only projections; they must never write or alter study-plan data.
 - The existing scheduled daily reminder remains separate from the new quiet status notification.
+
+
+## Current change — Today-based Anki timer controls
+- [x] Move timer start/stop control to the Today tab; it uses the saved Anki timer configuration.
+- [x] Keep Anki progress and Refresh at the top of the Anki tab.
+- [x] Move the timer settings entry to the bottom of the Anki tab.
+- [x] Open timer configuration on its own screen instead of expanding the controls inline.
+- [ ] Run GitHub Actions tests and signed release APK build; user to review/merge the PR and install the signed release.
