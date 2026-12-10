@@ -71,6 +71,8 @@ class PaceTracker(val config: PaceConfig) {
     private var answers = 0
     private var newLeft = 0
     private var cardBudget = config.secondsPerCard
+    /** Times of answer-button taps not yet confirmed by a database reading. */
+    private val signals = ArrayDeque<Long>()
 
     /**
      * Time for the next card: what is left on the clock divided by the cards still to finish,
@@ -94,6 +96,7 @@ class PaceTracker(val config: PaceConfig) {
         manualPause = false
         autoPause = false
         finished = false
+        signals.clear()
         introduced = 0
         completed = 0
         pending = 0
@@ -163,6 +166,18 @@ class PaceTracker(val config: PaceConfig) {
         }
     }
 
+    /**
+     * An answer button was tapped just now (reported by the accessibility service): reset the card
+     * timer immediately instead of waiting for the database to show the answer.
+     */
+    fun onAnswerSignal(nowMs: Long) {
+        advance(nowMs)
+        if (finished) return
+        cardMs = 0
+        autoPause = false
+        signals.addLast(nowMs)
+    }
+
     /** Feed a fresh reading from AnkiDroid. */
     fun onSnapshot(nowMs: Long, snapshot: DeckSnapshot) {
         advance(nowMs)
@@ -181,7 +196,11 @@ class PaceTracker(val config: PaceConfig) {
         val dReps = snapshot.totalReps - p.totalReps
         if (dReps > 0) {
             answers += dReps.toInt()
-            cardMs = 0
+            // Answers we already reacted to by tap must not reset the timer a second time.
+            while (signals.isNotEmpty() && nowMs - signals.first() > 5_000) signals.removeFirst()
+            var unsignalled = dReps.toInt()
+            while (unsignalled > 0 && signals.isNotEmpty()) { signals.removeFirst(); unsignalled-- }
+            if (unsignalled > 0) cardMs = 0 // answered by gesture or keyboard, no tap seen
             autoPause = false
             // Siblings buried by Anki also leave the New queue, so never count more than one per answer.
             val drop = p.newCount - snapshot.newCount
