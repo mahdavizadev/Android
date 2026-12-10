@@ -89,5 +89,7 @@ data class DayLog(
     val sheet: String?,
     val anki: Int?,
     val mock: Mock?,
-    val note: String
+    val note: String,
+    val rapidReviewDone: Boolean = false,
+    val testDone: Boolean = false
 )
