@@ -117,7 +117,9 @@ data class LogDayEntity(
     val anki: Int?,
     val mockN: Int?,
     val mockScore: String?,
-    val note: String
+    val note: String,
+    @ColumnInfo(defaultValue = "0") val rapidReviewDone: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val testDone: Boolean = false
 )
 
 @Serializable
@@ -224,7 +226,9 @@ internal fun List<DayLog>.toLogRows(): LogRows {
                 anki = it.anki,
                 mockN = it.mock?.n,
                 mockScore = it.mock?.score,
-                note = it.note
+                note = it.note,
+                rapidReviewDone = it.rapidReviewDone,
+                testDone = it.testDone
             )
         },
         entries = ordered.flatMap { d ->
@@ -294,7 +298,9 @@ internal fun logFromRows(days: List<LogDayEntity>, entries: List<LogEntryEntity>
             sheet = d.sheet,
             anki = d.anki,
             mock = d.mockN?.let { Mock(it, d.mockScore) },
-            note = d.note
+            note = d.note,
+            rapidReviewDone = d.rapidReviewDone,
+            testDone = d.testDone
         )
     }
 }
