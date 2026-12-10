@@ -79,9 +79,10 @@ fun QuickLogSheet(
     var showPicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val colors = LocalAppColors.current
-    val showCompensationLog = remember(container) {
-        DailyTask.ANKI in DailyGoalPreferencesStore.load(container.appContext).enabled
-    }
+    val enabledDailyTasks = remember(container) { DailyGoalPreferencesStore.load(container.appContext).enabled }
+    val showCompensationLog = DailyTask.ANKI in enabledDailyTasks
+    val showRapidReviewLog = DailyTask.RAPID_REVIEW in enabledDailyTasks
+    val showTestLog = DailyTask.TEST in enabledDailyTasks
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Box(
@@ -114,7 +115,7 @@ fun QuickLogSheet(
                         Text("Paste report")
                     }
                 }
-                if (st.tab == 0) LogDayTab(st, vm, showCompensationLog) else ReportTab(st, vm)
+                if (st.tab == 0) LogDayTab(st, vm, showCompensationLog, showRapidReviewLog, showTestLog) else ReportTab(st, vm)
                 st.message?.let { Text(it, color = colors.bad, style = MaterialTheme.typography.bodyMedium) }
                 if (st.tab == 0 && st.existing) {
                     TextButton(
@@ -209,7 +210,13 @@ private fun DayPickerRow(
 }
 
 @Composable
-private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel, showCompensationLog: Boolean) {
+private fun LogDayTab(
+    st: QuickLogState,
+    vm: QuickLogViewModel,
+    showCompensationLog: Boolean,
+    showRapidReviewLog: Boolean,
+    showTestLog: Boolean
+) {
     val colors = LocalAppColors.current
     val errors = vm.validationErrors()
     fun err(key: String) = if (st.showErrors) errors[key] else null
@@ -264,6 +271,26 @@ private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel, showCompensation
             error = err("anki"),
             number = true
         )
+    }
+
+    if (showRapidReviewLog || showTestLog) {
+        SectionHeader("Parallel daily tasks")
+        if (showRapidReviewLog) {
+            FilterChip(
+                selected = st.rapidReviewDone,
+                onClick = { vm.setRapidReviewDone(!st.rapidReviewDone) },
+                label = { Text(if (st.rapidReviewDone) "Rapid Review · Done" else "Rapid Review · Not yet") },
+                modifier = Modifier.heightIn(min = AppDimens.MinTouch)
+            )
+        }
+        if (showTestLog) {
+            FilterChip(
+                selected = st.testDone,
+                onClick = { vm.setTestDone(!st.testDone) },
+                label = { Text(if (st.testDone) "Tests · Done" else "Tests · Not yet") },
+                modifier = Modifier.heightIn(min = AppDimens.MinTouch)
+            )
+        }
     }
 
     SectionHeader("Sheet pass")
