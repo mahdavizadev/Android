@@ -82,6 +82,9 @@ internal fun quickLogErrors(
         }
     }
     if (s.mock && norm(s.mockN).toIntOrNull()?.let { it >= 1 } != true) out["mockN"] = "Enter the mock number"
+    if (norm(s.anki).isNotBlank() && norm(s.anki).toIntOrNull()?.let { it >= 0 } != true) {
+        out["anki"] = "Enter a non-negative whole number of cards"
+    }
     return out
 }
 

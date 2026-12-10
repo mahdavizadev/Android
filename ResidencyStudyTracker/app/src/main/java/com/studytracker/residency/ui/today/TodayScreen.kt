@@ -391,9 +391,17 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
             ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
             val compensation = ui.compensation
             if (compensation != null && compensation.cards > 0 && compensation.subject != null) {
-                Text(
-                    "Compensation: ${compensation.cards} cards · ${compensation.subject}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                val completed = ui.compensationCompleted.coerceAtLeast(0)
+                val target = compensation.cards
+                val remainingToday = (target - completed).coerceAtLeast(0)
+                GoalProgressBar(
+                    title = "Compensation cards",
+                    subtitle = "Previously studied books · ${compensation.subject}",
+                    trailing = "$target cards",
+                    progress = if (target > 0) (completed.toFloat() / target).coerceIn(0f, 1f) else 0f,
+                    progressLabel = "$completed / $target cards logged",
+                    detail = if (remainingToday == 0) "Daily target reached" else "$remainingToday left today",
+                    tint = if (remainingToday == 0) colors.ok else colors.brand
                 )
                 Text(
                     "${compensation.totalEligibleRemaining} eligible cards across ${compensation.remainingDays} remaining study days.",

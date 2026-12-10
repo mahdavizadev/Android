@@ -62,3 +62,10 @@
 - [x] Preserve existing daily-goal settings, Anki refresh/suspension workflow, and all study-plan calculations.
 - [ ] Run unit tests and verify the signed release APK for the exact PR commit.
 - [ ] User to review and merge; do not merge automatically.
+
+## Current change — log and track the daily Anki compensation goal
+- [x] Add a dedicated compensation-card count to the daily log when the Anki daily goal is enabled; reuse the existing persisted day-log Anki count field, so no Room schema migration is needed.
+- [x] Show compensation as its own animated daily progress bar, separate from book-linked Anki progress, using the current live compensation target.
+- [x] Validate the entered card count as a non-negative whole number and keep the existing study-plan and Anki snapshot calculations unchanged.
+- [ ] Run unit tests and verify the signed release APK for the exact PR commit.
+- [ ] Review the complete diff and open a PR; do not merge automatically.
