@@ -10,6 +10,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ fun PaceMonitorCard() {
     val running by PaceOverlayService.running.collectAsState()
     var target by remember { mutableStateOf(prefs.getInt(PaceSettings.KEY_TARGET, 100).toString()) }
     var minutes by remember { mutableStateOf(prefs.getInt(PaceSettings.KEY_MINUTES, 15).toString()) }
+    var batchMode by remember { mutableStateOf(PaceSettings.batchMode(context)) }
     var gentle by remember { mutableStateOf(PaceSettings.gentle(context)) }
     var scale by remember { mutableFloatStateOf(PaceSettings.scale(context)) }
     val readStatus by AnkiPaceReader.status.collectAsState()
@@ -58,6 +60,24 @@ fun PaceMonitorCard() {
                 "Easy, or when it has left today's learning queue.",
             style = MaterialTheme.typography.bodySmall, color = muted
         )
+        Text("Timer style", style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = !batchMode, onClick = {
+                batchMode = false
+                prefs.edit().putBoolean(PaceSettings.KEY_BATCH_MODE, false).apply()
+            }, enabled = !running)
+            Text("Per card")
+            RadioButton(selected = batchMode, onClick = {
+                batchMode = true
+                prefs.edit().putBoolean(PaceSettings.KEY_BATCH_MODE, true).apply()
+            }, enabled = !running)
+            Text("Batch")
+        }
+        Text(
+            if (batchMode) "Batch mode shows a countdown for the whole interval and cards remaining."
+            else "Per-card mode shows a separate pace countdown for each card.",
+            style = MaterialTheme.typography.bodySmall, color = muted
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = target, onValueChange = { target = it.filter(Char::isDigit).take(4) },
@@ -67,7 +87,7 @@ fun PaceMonitorCard() {
             )
             OutlinedTextField(
                 value = minutes, onValueChange = { minutes = it.filter(Char::isDigit).take(3) },
-                label = { Text("per minutes") }, singleLine = true, enabled = !running,
+                label = { Text(if (batchMode) "Every (minutes)" else "per minutes") }, singleLine = true, enabled = !running,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f)
             )
@@ -119,7 +139,8 @@ fun PaceMonitorCard() {
                         Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                     )
                 } else {
-                    prefs.edit().putInt(PaceSettings.KEY_TARGET, t).putInt(PaceSettings.KEY_MINUTES, m).apply()
+                    prefs.edit().putInt(PaceSettings.KEY_TARGET, t).putInt(PaceSettings.KEY_MINUTES, m)
+                        .putBoolean(PaceSettings.KEY_BATCH_MODE, batchMode).apply()
                     PaceOverlayService.start(context)
                 }
             },

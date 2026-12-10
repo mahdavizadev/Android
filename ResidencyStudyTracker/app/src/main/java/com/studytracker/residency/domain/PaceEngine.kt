@@ -112,6 +112,22 @@ object PaceEngine {
         return c.mockDates.map { c.dayOf(it) }.filter { it in range }.distinct().sorted()
     }
 
+    /** Total remaining reading capacity, including the unexcluded fraction of mock dates. */
+    private fun weightedAvailableDays(c: PlanConfig, group: GroupId?, fromDay: Int): Double {
+        val range = roundDayRange(c) ?: return 0.0
+        val segments = effectiveSegments(c)
+        val mocks = mockDays(c).toSet()
+        var total = 0.0
+        for (day in maxOf(fromDay, range.first)..range.last) {
+            val assigned = segments.firstOrNull { day in it.fromDay..it.toDay }?.group ?: continue
+            if (group != null && assigned != group) continue
+            total += if (day in mocks) {
+                1.0 - (c.mockDayExclusions[c.dateOf(day)] ?: 1.0).coerceIn(0.5, 1.0)
+            } else 1.0
+        }
+        return total
+    }
+
     private fun blocksPerDay(c: PlanConfig): Double {
         val h = c.settings.hoursPerDay
         val b = c.settings.blockMinutes
@@ -193,8 +209,8 @@ object PaceEngine {
         val roundStart = roundDayRange(c)?.first ?: return 0.0
         return earlierGroups.sumOf { previous ->
             val total = effectiveGroupTotal(c, previous)
-            val scheduledDays = readingDays(c, previous).size
-            if (total <= 0 || scheduledDays <= 0) return@sumOf 0.0
+            val scheduledDays = weightedAvailableDays(c, previous, roundStart)
+            if (total <= 0 || scheduledDays <= 0.0) return@sumOf 0.0
             val done = pagesInGroup(c, log, previous, roundStart, day)
             val remaining = max(0, total - done)
             if (remaining <= 0) return@sumOf 0.0
@@ -278,13 +294,13 @@ object PaceEngine {
             val total = totalPages(c)
             val doneBefore = pagesInRound(c, log, day)
             val doneLive = pagesInRound(c, log, day + 1)
-            val days = GroupId.entries.flatMap { readingDays(c, it) }.distinct().sorted()
-            val daysLeft = days.count { it >= day }
+            val effectiveDaysLeft = weightedAvailableDays(c, null, day)
+            val daysLeft = kotlin.math.ceil(effectiveDaysLeft).toInt()
             val leftBefore = max(0, total - doneBefore)
             val leftLive = max(0, total - doneLive)
             if (leftBefore <= 0) return DayTarget.Buffer(g, daysLeft)
-            if (daysLeft <= 0) return DayTarget.Overrun(g, leftBefore)
-            val target = leftBefore.toDouble() / daysLeft
+            if (effectiveDaysLeft <= 0.0) return DayTarget.Overrun(g, leftBefore)
+            val target = leftBefore.toDouble() / effectiveDaysLeft
             val blocks = blocksPerDay(c)
             return DayTarget.Reading(g, target, if (blocks > 0.0) target / blocks else 0.0, leftLive, daysLeft, 0)
         }
@@ -325,15 +341,16 @@ object PaceEngine {
         val ownPagesLeft = max(0, total - done)
         val pagesLeft = ownPagesLeft + carryover
         val daysLeft = readingDays(c, g).count { it >= day }
+        val weightedDaysLeft = weightedAvailableDays(c, g, day)
         val reservedCarryoverDays = carryoverDays(c, log, g, day)
-        val effectiveDaysLeft = (daysLeft - reservedCarryoverDays).coerceAtLeast(0.0)
+        val effectiveDaysLeft = (weightedDaysLeft - reservedCarryoverDays).coerceAtLeast(0.0)
         // Carryover pages are tracked separately; they reserve equivalent days
         // at the earlier group's own pace instead of inflating this group's numerator.
         val live = if (ownPagesLeft > 0 && effectiveDaysLeft > 0.0) {
             ownPagesLeft.toDouble() / effectiveDaysLeft
         } else 0.0
         val buffer = if (pagesLeft == 0) daysLeft else 0
-        val overrun = if (pagesLeft > 0 && (daysLeft == 0 || effectiveDaysLeft <= 0.0)) pagesLeft else 0
+        val overrun = if (pagesLeft > 0 && effectiveDaysLeft <= 0.0) pagesLeft else 0
         return GroupState(
             g, total, done, pagesLeft, daysLeft, live, buffer, overrun,
             carryover, effectiveDaysLeft

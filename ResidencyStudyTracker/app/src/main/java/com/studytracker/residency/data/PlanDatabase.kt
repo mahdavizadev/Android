@@ -142,7 +142,7 @@ interface PlanDao {
         LogEntryEntity::class,
         RevisionEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class PlanDatabase : RoomDatabase() {
@@ -195,9 +195,15 @@ abstract class PlanDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE plan_mocks ADD COLUMN excludedDays REAL NOT NULL DEFAULT 1.0")
+            }
+        }
+
         fun create(context: Context): PlanDatabase =
             Room.databaseBuilder(context.applicationContext, PlanDatabase::class.java, "residency_plan.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

@@ -8,6 +8,7 @@ import android.text.Html
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +22,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,7 +31,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.studytracker.residency.ResidencyApp
 import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.settings.DeckCardSnapshot
@@ -357,8 +356,13 @@ private fun saveDailySnapshot(
 fun AnkiScreen(onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    var sortExpanded by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf(prefs.getString("deck_progress_sort", "BOOK_FORWARD") ?: "BOOK_FORWARD") }
+    var bookOrder by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        bookOrder = runCatching { (context.applicationContext as? ResidencyApp)?.container?.repo?.config?.first()?.subjects?.map { it.name }.orEmpty() }.getOrDefault(emptyList())
+    }
     var state by remember {
         val cached = AnkiDataCache.data ?: loadSavedSnapshot(prefs)?.also { AnkiDataCache.data = it }
         mutableStateOf(cached?.let { ScreenState.Ready(it) } ?: ScreenState.NotConnected)
@@ -484,16 +488,6 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
         if (granted) refresh() else state = ScreenState.Denied
     }
 
-    DisposableEffect(lifecycleOwner, selectedIds) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME &&
-                context.checkSelfPermission(ANKI_PERMISSION) == PackageManager.PERMISSION_GRANTED
-            ) refresh()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     ResponsiveContent {
         AppTopBar(title = "Anki", onOpenSettings = onOpenSettings)
         LazyColumn(
@@ -501,6 +495,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item { PaceMonitorCard() }
             item {
                 AppCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Collection")
@@ -648,8 +643,46 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                         )
                                     }
                                 }
+                                val deckBookOrder = DailyGoalPreferencesStore.loadDeckMappings(context)
+                                val sortedDecks = when (sortMode) {
+                                    "BOOK_REVERSE" -> visibleDecks.sortedWith(compareBy<DeckProgress> {
+                                        bookOrder.indexOf(deckBookOrder[it.id]).let { i -> if (i < 0) 1 else 0 }
+                                    }.thenByDescending { bookOrder.indexOf(deckBookOrder[it.id]) }.thenBy { it.name })
+                                    "PROGRESS_ASC" -> visibleDecks.sortedBy { if (it.totalCards > 0) (it.studied + it.suspended).toDouble() / it.totalCards else 0.0 }
+                                    "PROGRESS_DESC" -> visibleDecks.sortedByDescending { if (it.totalCards > 0) (it.studied + it.suspended).toDouble() / it.totalCards else 0.0 }
+                                    else -> visibleDecks.sortedWith(compareBy<DeckProgress> {
+                                        bookOrder.indexOf(deckBookOrder[it.id]).let { i -> if (i < 0) Int.MAX_VALUE else i }
+                                    }.thenBy { it.name })
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Sort progress", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                    Box {
+                                        OutlinedButton(onClick = { sortExpanded = true }) {
+                                            Text(when (sortMode) {
+                                                "BOOK_REVERSE" -> "Book order ↓"
+                                                "PROGRESS_ASC" -> "Progress ↑"
+                                                "PROGRESS_DESC" -> "Progress ↓"
+                                                else -> "Book order ↑"
+                                            })
+                                        }
+                                        DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
+                                            listOf(
+                                                "BOOK_FORWARD" to "Book order (first to last)",
+                                                "BOOK_REVERSE" to "Book order (last to first)",
+                                                "PROGRESS_ASC" to "Progress (lowest first)",
+                                                "PROGRESS_DESC" to "Progress (highest first)"
+                                            ).forEach { (value, label) ->
+                                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                    sortMode = value
+                                                    prefs.edit().putString("deck_progress_sort", value).apply()
+                                                    sortExpanded = false
+                                                })
+                                            }
+                                        }
+                                    }
+                                }
                                 if (separateSubdecks) {
-                                    visibleDecks.forEach { deck ->
+                                    sortedDecks.forEach { deck ->
                                         AppCard(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                             Text(deck.name, style = MaterialTheme.typography.titleSmall)
                                             val noLongerNew = deck.studied + deck.suspended
@@ -685,12 +718,11 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                                     Text("${visibleDecks.size} subdeck(s) shown", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            Text("Suspended cards are excluded. Counts update when you return to this tab or refresh.", style = MaterialTheme.typography.bodySmall)
+                            Text("Suspended cards are excluded. The saved snapshot appears immediately; tap Refresh to read the latest counts from AnkiDroid.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
-            item { PaceMonitorCard() }
             if (state is ScreenState.Ready && selectedIds.isNotEmpty()) {
                 item {
                     AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {

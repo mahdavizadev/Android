@@ -64,6 +64,9 @@ class RoomPlanRepository(private val db: PlanDatabase, private val appContext: C
             BookPageLimits.requireNoNewViolations(previousConfig, previousLog, c, nextLog)
             val previousExams = dao.getExams().associateBy { it.id }
             val merged = c.copy(
+                mockDayExclusions = c.mockDates.associateWith { date ->
+                    c.mockDayExclusions[date] ?: previousConfig?.mockDayExclusions?.get(date) ?: 1.0
+                },
                 exams = c.exams.map { e ->
                     val old = previousExams[e.id]
                     if (old == null) e else e.copy(done = old.done, score = old.score)

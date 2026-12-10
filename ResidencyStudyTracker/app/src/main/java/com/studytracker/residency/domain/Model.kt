@@ -73,7 +73,9 @@ data class PlanConfig(
     val subjects: List<Subject>,
     val exams: List<Exam>,
     val aliases: Map<String, String>,
-    val ankiDoneSubjects: Set<String> = emptySet()
+    val ankiDoneSubjects: Set<String> = emptySet(),
+    /** Fraction of a mock day excluded from reading capacity: 1.0 = full day, 0.5 = half day. */
+    val mockDayExclusions: Map<LocalDate, Double> = emptyMap()
 ) {
     fun dayOf(date: LocalDate): Int = ChronoUnit.DAYS.between(settings.anchor, date).toInt() + 1
     fun dateOf(day: Int): LocalDate = settings.anchor.plusDays((day - 1).toLong())

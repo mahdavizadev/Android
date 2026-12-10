@@ -153,7 +153,7 @@ class PaceOverlayService : Service() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
         val prefs = PaceSettings.prefs(this)
-        val v = PaceOverlayView(this, PaceSettings.scale(this), prefs.getBoolean(PaceSettings.KEY_COLLAPSED, false))
+        val v = PaceOverlayView(this, PaceSettings.scale(this), prefs.getBoolean(PaceSettings.KEY_COLLAPSED, false), PaceSettings.batchMode(this))
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
