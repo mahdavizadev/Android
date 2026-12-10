@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
  * The floating pill. Gestures: drag = move, pinch = resize, tap = collapse/expand,
  * long-press = pause/resume. Everything is drawn with plain views (no Compose in a service window).
  */
-class PaceOverlayView(context: Context, scale: Float, collapsed: Boolean) : LinearLayout(context) {
+class PaceOverlayView(context: Context, scale: Float, collapsed: Boolean, private val batchMode: Boolean) : LinearLayout(context) {
     var onMoved: ((dx: Int, dy: Int) -> Unit)? = null
     var onMoveEnd: (() -> Unit)? = null
     var onScaleChanged: ((Float) -> Unit)? = null
@@ -110,7 +110,14 @@ class PaceOverlayView(context: Context, scale: Float, collapsed: Boolean) : Line
             }
         }
         bg.setColor(color)
-        timer.text = when {
+        timer.text = if (batchMode) {
+            when {
+                s.blockFinished -> "✓"
+                s.paused -> "❚❚"
+                s.autoPaused -> "☕"
+                else -> mmss((s.blockSeconds - s.elapsedSeconds).coerceAtLeast(0))
+            }
+        } else when {
             s.blockFinished -> "✓"
             s.paused -> "❚❚"
             s.autoPaused -> "☕"
@@ -125,6 +132,7 @@ class PaceOverlayView(context: Context, scale: Float, collapsed: Boolean) : Line
         }
         line1.text = when {
             s.blockFinished -> "${s.completed}/${s.target} done"
+            batchMode -> "${(s.target - s.completed).coerceAtLeast(0)} cards left · ${s.completed}/${s.target} done"
             else -> "${s.completed}/${s.target}  $sign"
         }
         val learn = if (s.pendingLearning > 0) " · learn ${s.pendingLearning}" else ""
@@ -132,6 +140,7 @@ class PaceOverlayView(context: Context, scale: Float, collapsed: Boolean) : Line
             s.blockFinished -> "Tap for the next block"
             s.paused -> "Paused · long-press to resume"
             s.autoPaused -> "Break · answers resume it"
+            batchMode -> "Batch countdown · ${mmss(s.elapsedSeconds)} elapsed · new ${s.newLeft}$learn"
             else -> "${mmss(s.elapsedSeconds)}/${mmss(s.blockSeconds)} · new ${s.newLeft}$learn"
         }
         val expected = s.target * s.elapsedSeconds.toFloat() / s.blockSeconds
