@@ -345,6 +345,32 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
                 tint = colors.brand
             )
         }
+        if (DailyTask.RAPID_REVIEW in settings.enabled) {
+            HorizontalDivider(color = colors.outline)
+            val done = ui.rapidReviewDone
+            GoalProgressBar(
+                title = "Rapid Review",
+                subtitle = "Daily completion",
+                trailing = if (done) "Done" else "Not yet",
+                progress = if (done) 1f else 0f,
+                progressLabel = if (done) "Completed today" else "Pending",
+                detail = if (done) "Marked complete" else "Mark it done in the daily log",
+                tint = if (done) colors.ok else colors.brand
+            )
+        }
+        if (DailyTask.TEST in settings.enabled) {
+            HorizontalDivider(color = colors.outline)
+            val done = ui.testDone
+            GoalProgressBar(
+                title = "Tests",
+                subtitle = "Daily completion",
+                trailing = if (done) "Done" else "Not yet",
+                progress = if (done) 1f else 0f,
+                progressLabel = if (done) "Completed today" else "Pending",
+                detail = if (done) "Marked complete" else "Mark it done in the daily log",
+                tint = if (done) colors.ok else colors.brand
+            )
+        }
         if (DailyTask.ANKI in settings.enabled) {
             HorizontalDivider(color = colors.outline)
             val linked = ui.linkedAnki
