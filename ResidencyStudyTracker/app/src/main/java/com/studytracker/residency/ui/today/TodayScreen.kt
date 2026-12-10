@@ -416,26 +416,41 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
             }
             ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
             val compensation = ui.compensation
-            if (compensation != null && compensation.cards > 0 && compensation.subject != null) {
-                val completed = ui.compensationCompleted.coerceAtLeast(0)
-                val target = compensation.cards
-                val remainingToday = (target - completed).coerceAtLeast(0)
+            if (compensation != null && compensation.totalCards > 0) {
+                if (compensation.cards > 0 && compensation.subject != null) {
+                    val loggedToday = ui.compensationCompleted.coerceAtLeast(0)
+                    val dailyTarget = compensation.cards
+                    val remainingToday = (dailyTarget - loggedToday).coerceAtLeast(0)
+                    GoalProgressBar(
+                        title = "Compensation cards",
+                        subtitle = "Today's pace · ${compensation.subject}",
+                        trailing = "$dailyTarget cards",
+                        progress = if (dailyTarget > 0) (loggedToday.toFloat() / dailyTarget).coerceIn(0f, 1f) else 0f,
+                        progressLabel = "$loggedToday / $dailyTarget cards logged today",
+                        detail = if (remainingToday == 0) "Daily target reached" else "$remainingToday left today",
+                        tint = if (remainingToday == 0) colors.ok else colors.brand
+                    )
+                }
+                val poolTotal = compensation.totalCards
+                val poolCompleted = compensation.completedCards.coerceIn(0, poolTotal)
+                val poolRemaining = (poolTotal - poolCompleted).coerceAtLeast(0)
                 GoalProgressBar(
-                    title = "Compensation cards",
-                    subtitle = "Previously studied books · ${compensation.subject}",
-                    trailing = "$target cards",
-                    progress = if (target > 0) (completed.toFloat() / target).coerceIn(0f, 1f) else 0f,
-                    progressLabel = "$completed / $target cards logged",
-                    detail = if (remainingToday == 0) "Daily target reached" else "$remainingToday left today",
-                    tint = if (remainingToday == 0) colors.ok else colors.brand
+                    title = "Compensation pool",
+                    subtitle = "All selected books · kept and suspended both count",
+                    trailing = "$poolTotal cards",
+                    progress = if (poolTotal > 0) (poolCompleted.toFloat() / poolTotal).coerceIn(0f, 1f) else 0f,
+                    progressLabel = "$poolCompleted / $poolTotal completed",
+                    detail = if (poolRemaining == 0) "All done" else "$poolRemaining new/active left",
+                    tint = if (poolRemaining == 0) colors.ok else colors.brand
                 )
                 Text(
-                    "${compensation.totalEligibleRemaining} eligible cards across ${compensation.remainingDays} remaining study days.",
+                    "Kept: ${compensation.keptCards} · Suspended: ${compensation.suspendedCards} · " +
+                        "$poolRemaining remaining across ${compensation.remainingDays} study days.",
                     style = AppText.caption,
                     color = colors.muted
                 )
             } else {
-                Text("No remaining eligible compensation cards in the selected subjects.", style = AppText.caption, color = colors.muted)
+                Text("No mapped cards in the selected compensation books. Map their Anki subdecks in the Anki tab.", style = AppText.caption, color = colors.muted)
             }
         }
     }

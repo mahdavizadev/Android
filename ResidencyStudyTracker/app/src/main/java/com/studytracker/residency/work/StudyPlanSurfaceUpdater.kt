@@ -152,17 +152,10 @@ object StudyPlanSurfaceUpdater {
 
             val range = PaceEngine.roundDayRange(config)
             if (range != null && snapshot.dayNumber in range) {
-                val studiedEarlier = log.asSequence()
-                    .filter { config.dayOf(it.date) in range.first until snapshot.dayNumber }
-                    .flatMap { it.entries.asSequence() }
-                    .filter { it.pages > 0 }
-                    .mapNotNull { PaceEngine.resolveSubject(config, it.subject)?.name?.lowercase() }
-                    .toSet()
-                val eligibleSubjects = goalSettings.compensationSubjects.filter { it.trim().lowercase() in studiedEarlier }
                 val remainingDays = (maxOf(snapshot.dayNumber, range.first)..range.last)
                     .count { !PaceEngine.isMock(config, it) }
                 val compensation = DailyGoalEngine.compensationTarget(
-                    selectedSubjects = eligibleSubjects,
+                    selectedSubjects = goalSettings.compensationSubjects,
                     currentBooks = activeBookSubjects.toSet(),
                     progress = ankiProgress,
                     remainingDays = remainingDays
