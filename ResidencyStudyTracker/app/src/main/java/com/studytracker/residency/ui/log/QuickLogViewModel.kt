@@ -35,6 +35,8 @@ data class QuickLogState(
     val entries: List<EntryDraft> = listOf(EntryDraft(0)),
     val sheet: String = "",
     val anki: String = "",
+    val rapidReviewDone: Boolean = false,
+    val testDone: Boolean = false,
     val mock: Boolean = false,
     val mockN: String = "",
     val mockScore: String = "",
@@ -156,6 +158,8 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
                     entries = existingEntries.ifEmpty { listOf(EntryDraft(nextId++)) },
                     sheet = ex.sheet ?: "",
                     anki = ex.anki?.toString() ?: "",
+                    rapidReviewDone = ex.rapidReviewDone,
+                    testDone = ex.testDone,
                     mock = ex.mock != null,
                     mockN = ex.mock?.n?.toString() ?: "",
                     mockScore = ex.mock?.score ?: "",
@@ -275,6 +279,8 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setSheet(v: String) = _state.update { it.copy(sheet = v) }
     fun setAnki(v: String) = _state.update { it.copy(anki = v) }
+    fun setRapidReviewDone(v: Boolean) = _state.update { it.copy(rapidReviewDone = v) }
+    fun setTestDone(v: Boolean) = _state.update { it.copy(testDone = v) }
     fun setMock(v: Boolean) = _state.update { it.copy(mock = v) }
     fun setMockN(v: String) = _state.update { it.copy(mockN = v) }
     fun setMockScore(v: String) = _state.update { it.copy(mockScore = v) }
@@ -286,8 +292,14 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
         val anki = norm(s.anki).toIntOrNull()
         val mock = if (s.mock) Mock(norm(s.mockN).toInt(), s.mockScore.trim().ifEmpty { null }) else null
         val note = s.note.trim()
-        if (!hasReading && sheet == null && anki == null && mock == null && note.isEmpty() && !s.existing) return null
-        return DayLog(s.date, emptyList(), sheet, anki, mock, note)
+        if (!hasReading && sheet == null && anki == null && mock == null && note.isEmpty() &&
+            !s.rapidReviewDone && !s.testDone && !s.existing
+        ) return null
+        return DayLog(
+            s.date, emptyList(), sheet, anki, mock, note,
+            rapidReviewDone = s.rapidReviewDone,
+            testDone = s.testDone
+        )
     }
 
     private fun requestedLastPages(s: QuickLogState, c: PlanConfig): Map<String, Int> =
