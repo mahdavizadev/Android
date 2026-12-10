@@ -33,7 +33,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,6 +74,8 @@ class PaceOverlayService : Service() {
     private var lastSnapshot: DeckSnapshot? = null
     private var screenOn = true
     private var finishBuzzed = false
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    @Volatile private var burstUntil = 0L
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -153,7 +158,7 @@ class PaceOverlayService : Service() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
         val prefs = PaceSettings.prefs(this)
-        val v = PaceOverlayView(this, PaceSettings.scale(this), prefs.getBoolean(PaceSettings.KEY_COLLAPSED, false), PaceSettings.batchMode(this))
+        val v = PaceOverlayView(this, PaceSettings.scale(this), prefs.getBoolean(PaceSettings.KEY_COLLAPSED, false))
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -224,6 +229,7 @@ class PaceOverlayService : Service() {
                     view?.showError(null)
                     val snap = reading.snapshot
                     if (snap != null) {
+                        if (snap.totalReps != lastSnapshot?.totalReps) burstUntil = 0L // the answer showed up
                         reading.addedBaseline?.let { tracker.addBaseline(it) }
                         tracker.onSnapshot(SystemClock.elapsedRealtime(), snap)
                         lastSnapshot = snap
@@ -231,7 +237,23 @@ class PaceOverlayService : Service() {
                 }
                 // About two reads per second; back off if AnkiDroid answers slowly (big collections).
                 val took = SystemClock.elapsedRealtime() - t0
-                delay(maxOf(500L, took * 2))
+                val after = SystemClock.elapsedRealtime()
+                val wait = when {
+                    // Right after a tap: read again and again until the answer shows up in AnkiDroid.
+                    after < burstUntil -> 40L
+                    // The taps are reported instantly, so the background reads can be calmer.
+                    AnswerSignals.connected.value -> maxOf(800L, took * 2)
+                    else -> maxOf(500L, took * 2)
+                }
+                withTimeoutOrNull(wait) { wake.receive() }
+            }
+        }
+        scope.launch {
+            AnswerSignals.events.collect { at ->
+                tracker.onAnswerSignal(at)
+                view?.render(tracker.state()) // show the reset right now, not at the next 250 ms tick
+                burstUntil = SystemClock.elapsedRealtime() + 2_000
+                wake.trySend(Unit)
             }
         }
         tickJob = scope.launch {
