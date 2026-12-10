@@ -55,3 +55,10 @@
 - [x] Re-check the exact study timestamp, repetition count, queue state, card identity, and deck immediately before suspension; skip any card that changed after preview.
 - [ ] Verify the GitHub Actions unit tests and release build for the exact PR commit.
 - [ ] User to review and merge; do not merge automatically.
+
+## Current change — modern daily-goal details
+- [x] Refresh the Today daily-goals presentation with compact goal panels, animated progress bars, and clearer completed/remaining details.
+- [x] Show the reading target against pages logged today; show Anki's linked-card workload, kept progress, due debt, and tomorrow load in a compact hierarchy.
+- [x] Preserve existing daily-goal settings, Anki refresh/suspension workflow, and all study-plan calculations.
+- [ ] Run unit tests and verify the signed release APK for the exact PR commit.
+- [ ] User to review and merge; do not merge automatically.

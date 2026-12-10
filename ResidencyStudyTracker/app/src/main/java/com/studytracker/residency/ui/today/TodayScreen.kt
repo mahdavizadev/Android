@@ -4,6 +4,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -305,46 +309,71 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
     val settings = ui.dailyGoalSettings
     val isMock = ui.target is DayTarget.MockDay
     if (settings.enabled.isEmpty() && !isMock) return
-    AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader("Daily goals")
+
+    AppCard(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            SectionHeader("Daily goals")
+            Text("TODAY", style = MaterialTheme.typography.labelSmall, color = colors.brand,
+                fontWeight = FontWeight.Bold)
+        }
         if (isMock) {
             Text(
-                "Today's mock is the required goal. Reading and Anki are optional extra work.",
+                "Today's mock is the main goal. Reading and Anki are optional extra work.",
                 style = AppText.caption,
                 color = colors.muted
             )
         }
         if (DailyTask.MAIN_BOOK in settings.enabled) {
             val reading = ui.target as? DayTarget.Reading
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Main book", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    reading?.let { "${formatFigure(it.pages, 0)} pages" } ?: if (isMock) "Optional" else "No target",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                )
-            }
+            val targetPages = reading?.pages ?: 0.0
+            val completed = ui.todayPages.coerceAtLeast(0)
+            val remaining = (targetPages - completed).coerceAtLeast(0.0)
+            val progress = if (targetPages > 0) (completed / targetPages).toFloat().coerceIn(0f, 1f) else 0f
+            GoalProgressBar(
+                title = "Main book",
+                subtitle = if (reading != null) "Reading target" else "Optional today",
+                trailing = if (reading != null) "${formatFigure(targetPages, 0)} pages" else "No target",
+                progress = progress,
+                progressLabel = if (reading != null) "${formatFigure(completed.toDouble(), 0)} / ${formatFigure(targetPages, 0)} pages" else "—",
+                detail = if (reading != null) {
+                    if (remaining <= 0.0) "Daily target reached" else "${formatFigure(remaining, 0)} pages to go"
+                } else if (isMock) "Optional on mock day" else "No reading target",
+                tint = colors.brand
+            )
         }
         if (DailyTask.ANKI in settings.enabled) {
             HorizontalDivider(color = colors.outline)
-            SectionHeader("Anki")
+            val linked = ui.linkedAnki
             if (ui.activeAnkiBooks.isNotEmpty()) {
                 Text(
-                    "Book-linked task: ${ui.activeAnkiBooks.joinToString(" · ")}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                    "ANKI · ${ui.activeAnkiBooks.joinToString(" · ")}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.muted
                 )
+            } else {
+                Text("ANKI", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.muted)
             }
-            val linked = ui.linkedAnki
             if (linked != null && linked.eligibleTotal > 0) {
-                Text(
-                    "Expected by logged page: ${linked.expectedByPage} / ${linked.eligibleTotal} cards",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                val ankiProgress = if (linked.expectedByPage > 0) {
+                    (linked.studied.toFloat() / linked.expectedByPage.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+                GoalProgressBar(
+                    title = "Book-linked cards",
+                    subtitle = "Expected by logged page",
+                    trailing = "${linked.expectedByPage} / ${linked.eligibleTotal}",
+                    progress = ankiProgress,
+                    progressLabel = "${linked.studied} studied & kept",
+                    detail = if (linked.debt > 0) "${linked.debt} cards due today" else "No card debt due",
+                    tint = if (linked.debt > 0) colors.bad else colors.ok
                 )
-                Text(
-                    "Studied & kept: ${linked.studied} · Debt due today: ${linked.debt}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (linked.debt > 0) colors.bad else colors.ok
-                )
-                Text("Tomorrow current-book load: ${linked.tomorrowLoad} cards", style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Tomorrow's load", style = AppText.caption, color = colors.muted)
+                    Text("${linked.tomorrowLoad} cards", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                }
             } else {
                 Text(
                     "Current-book estimate unavailable. Map its Anki subdeck(s) to the book in Anki → Map subdecks to books.",
@@ -374,6 +403,53 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
             } else {
                 Text("No remaining eligible compensation cards in the selected subjects.", style = AppText.caption, color = colors.muted)
             }
+        }
+    }
+}
+
+@Composable
+private fun GoalProgressBar(
+    title: String,
+    subtitle: String,
+    trailing: String,
+    progress: Float,
+    progressLabel: String,
+    detail: String,
+    tint: androidx.compose.ui.graphics.Color
+) {
+    val colors = LocalAppColors.current
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        label = "daily-goal-progress"
+    )
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = AppText.caption, color = colors.muted)
+            }
+            Text(trailing, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            Modifier.fillMaxWidth().height(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+        ) {
+            Box(
+                Modifier.fillMaxWidth(animatedProgress).height(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(tint)
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(progressLabel, style = AppText.caption, color = colors.muted)
+            Text(detail, style = AppText.caption.copy(fontWeight = FontWeight.SemiBold), color = tint)
         }
     }
 }
