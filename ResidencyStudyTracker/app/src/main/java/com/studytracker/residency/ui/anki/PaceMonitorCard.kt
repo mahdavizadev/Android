@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.studytracker.residency.pace.AnkiPaceReader
+import com.studytracker.residency.pace.AnswerSignals
 import com.studytracker.residency.pace.PaceOverlayService
 import com.studytracker.residency.pace.PaceSettings
 import com.studytracker.residency.ui.components.AppCard
@@ -44,6 +45,9 @@ fun PaceMonitorCard() {
     var gentle by remember { mutableStateOf(PaceSettings.gentle(context)) }
     var scale by remember { mutableFloatStateOf(PaceSettings.scale(context)) }
     val readStatus by AnkiPaceReader.status.collectAsState()
+    val readMs by AnkiPaceReader.readMs.collectAsState()
+    val instant by AnswerSignals.connected.collectAsState()
+    val instantSeen by AnswerSignals.seen.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
 
     val t = target.toIntOrNull()?.coerceIn(1, 2000)
@@ -100,7 +104,27 @@ fun PaceMonitorCard() {
                 "and long-press to pause.",
             style = MaterialTheme.typography.bodySmall, color = muted
         )
-        if (running && readStatus.isNotBlank()) Text(readStatus, style = MaterialTheme.typography.bodySmall, color = muted)
+        if (running && readStatus.isNotBlank()) {
+            val ms = if (readMs > 0) " · last read $readMs ms" else ""
+            Text(readStatus + ms, style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+        if (instant) {
+            Text(
+                "Instant answer detection is on ($instantSeen answers seen instantly so far).",
+                style = MaterialTheme.typography.bodySmall, color = muted
+            )
+        } else {
+            Text(
+                "For an instant timer reset, turn on \"Rounds: instant Anki answers\" in Accessibility settings. " +
+                    "It only sees taps on AnkiDroid's Again/Hard/Good/Easy buttons, never your cards. " +
+                    "If Android greys it out, open Rounds in App info, tap the three dots, and choose \"Allow restricted settings\".",
+                style = MaterialTheme.typography.bodySmall, color = muted
+            )
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Open Accessibility settings") }
+        }
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.bad) }
         Button(
             onClick = {
