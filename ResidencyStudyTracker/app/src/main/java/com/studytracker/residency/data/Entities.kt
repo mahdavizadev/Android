@@ -66,7 +66,8 @@ data class RoundEntity(
 @Serializable
 @Entity(tableName = "plan_mocks")
 data class MockDateEntity(
-    @PrimaryKey val date: String
+    @PrimaryKey val date: String,
+    @ColumnInfo(defaultValue = "1.0") val excludedDays: Double = 1.0
 )
 
 @Serializable
@@ -190,7 +191,9 @@ internal fun PlanConfig.toRows(segmentsToStore: List<Segment> = segments): Confi
     settings = settings.toEntity().copy(ankiDoneSubjects = ankiDoneSubjects.joinToString("\u001F")),
     groups = groups.map { GroupEntity(it.id.name, it.total, it.baselinePace) },
     rounds = rounds.map { RoundEntity(it.id, it.name, it.start.toString(), it.end.toString()) },
-    mocks = mockDates.map { it.toString() }.distinct().sorted().map { MockDateEntity(it) },
+    mocks = mockDates.map { it.toString() }.distinct().sorted().map { date ->
+        MockDateEntity(date, mockDayExclusions[LocalDate.parse(date)]?.coerceIn(0.5, 1.0) ?: 1.0)
+    },
     segments = segmentsToStore.mapIndexed { i, s -> SegmentEntity(i, s.group.name, s.fromDay, s.toDay) },
     subjects = subjects.mapIndexed { i, s -> SubjectEntity(s.name, i, s.group.name, s.pages) },
     aliases = aliases.map { (alias, subject) -> AliasEntity(alias, subject) },
@@ -256,6 +259,7 @@ internal fun ConfigRows.toConfig(): PlanConfig = PlanConfig(
         Round(it.id, it.name, LocalDate.parse(it.startDate), LocalDate.parse(it.endDate))
     },
     mockDates = mocks.map { LocalDate.parse(it.date) }.sorted(),
+    mockDayExclusions = mocks.associate { LocalDate.parse(it.date) to it.excludedDays.coerceIn(0.5, 1.0) },
     segments = segments.sortedBy { it.position }.map {
         Segment(GroupId.valueOf(it.groupId), it.fromDay, it.toDay)
     },

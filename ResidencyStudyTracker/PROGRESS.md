@@ -31,3 +31,10 @@
 - [x] Preserve later saved page positions when an earlier day is edited; keep round resets independent.
 - [x] Show the last page position and pages studied today in Progress.
 - [x] Add unit coverage; Android build verification pending.
+
+
+## Launch crash hotfix — database compatibility
+- [x] Restore Room database schema version 6 to match installs that already migrated to version 6.
+- [x] Preserve the mock-day `excludedDays` column and values in the Room entity/model mappings.
+- [x] Keep the 5 → 6 migration that adds the column with a safe default for older installs.
+- [ ] Verify unit tests and signed APK build; user to install over the existing app without clearing data.
