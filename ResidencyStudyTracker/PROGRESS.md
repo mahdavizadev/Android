@@ -24,3 +24,10 @@
 - Keep the package ID `com.studytracker.residency`, current app version, database schema, and signing configuration unchanged.
 - The widget and notification are read-only projections; they must never write or alter study-plan data.
 - The existing scheduled daily reminder remains separate from the new quiet status notification.
+
+
+## Current change — last-page daily reading log
+- [x] Replace daily page-count entry with the last page reached for each book; calculate daily pages as the difference from the previous saved position in the same round.
+- [x] Preserve later saved page positions when an earlier day is edited; keep round resets independent.
+- [x] Show the last page position and pages studied today in Progress.
+- [x] Add unit coverage; Android build verification pending.

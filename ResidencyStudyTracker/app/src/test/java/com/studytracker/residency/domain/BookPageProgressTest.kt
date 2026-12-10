@@ -76,4 +76,14 @@ class BookPageProgressTest {
         assertNull(result.planned)
         assertNull(result.studied)
     }
+    @Test
+    fun showsPagesStudiedTodayEvenWhenBookPageCountsAreIncomplete() {
+        val c = config(missingSecondBook = true)
+        val log = listOf(day(c, "A first" to 75))
+        val result = BookPageProgressCalculator.calculate(
+            c, log, throughDay = 1, plannedPages = 20.0, today = anchor
+        )
+        assertEquals(75, result.pagesToday)
+        assertEquals("A second", result.missingBook)
+    }
 }

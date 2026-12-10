@@ -91,7 +91,8 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
                 config = c,
                 log = log,
                 throughDay = through,
-                plannedPages = if (through >= 1) baseline[through - 1] else 0.0
+                plannedPages = if (through >= 1) baseline[through - 1] else 0.0,
+                today = today
             )
 
             val byDate = log.associateBy { it.date }

@@ -3,7 +3,7 @@ package com.studytracker.residency.ui.log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.studytracker.residency.data.AppContainer
-import com.studytracker.residency.domain.BookPageLimits
+import com.studytracker.residency.domain.LastPageLog
 import com.studytracker.residency.domain.DayLog
 import com.studytracker.residency.domain.DayTarget
 import com.studytracker.residency.domain.Entry
@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-data class EntryDraft(val id: Int, val subject: String = "", val pages: String = "")
+data class EntryDraft(val id: Int, val subject: String = "", val lastPage: String = "")
 
 data class QuickLogState(
     val date: LocalDate,
@@ -58,41 +58,27 @@ internal fun quickLogErrors(
     val out = LinkedHashMap<String, String>()
     for (e in s.entries) {
         val subject = e.subject.trim()
-        val pages = norm(e.pages)
-        if (subject.isEmpty() && pages.isEmpty()) continue
-        if (subject.isEmpty()) out["s${e.id}"] = "Choose a subject"
-        if (pages.toIntOrNull()?.let { it >= 0 } != true) out["p${e.id}"] = "Enter whole pages"
+        val lastPage = norm(e.lastPage)
+        if (subject.isEmpty() && lastPage.isEmpty()) continue
+        if (subject.isEmpty()) out["s${e.id}"] = "Choose a book"
+        if (lastPage.toIntOrNull()?.let { it >= 0 } != true) out["p${e.id}"] = "Enter the last page reached"
     }
     if (config != null) {
-        val validRows = s.entries.mapNotNull { entry ->
+        val rows = s.entries.mapNotNull { entry ->
             val name = entry.subject.trim()
-            val pages = norm(entry.pages).toIntOrNull()?.takeIf { it >= 0 }
-            if (name.isBlank() || pages == null) null
-            else Triple(entry, BookPageLimits.canonicalName(config, name), pages)
+            val page = norm(entry.lastPage).toIntOrNull()?.takeIf { it >= 0 }
+            if (name.isBlank() || page == null) null
+            else Triple(entry, LastPageLog.canonicalName(config, name), page)
         }
-        validRows.groupBy { it.second.lowercase() }.values.forEach { rows ->
-            val subject = config.subjects.firstOrNull {
-                it.name.equals(rows.first().second, ignoreCase = true)
-            } ?: return@forEach
-            val limit = subject.pages?.coerceAtLeast(0) ?: return@forEach
-            val alreadyLogged = BookPageLimits.pagesLogged(config, existingLog, subject.name, s.date)
-            val oldDatePages = BookPageLimits.pagesLogged(
-                config, existingLog.filter { it.date == s.date }, subject.name
-            )
-            val remaining = (limit - alreadyLogged).coerceAtLeast(0)
-            val draftPages = rows.sumOf { it.third }
-            val totalBeforeEdit = alreadyLogged + oldDatePages
-            val totalAfterEdit = alreadyLogged + draftPages
-            if (totalAfterEdit > limit &&
-                (totalBeforeEdit <= limit || totalAfterEdit > totalBeforeEdit)
-            ) {
-                val error = if (totalBeforeEdit > limit) {
-                    "This book is already over its $limit-page limit. Reduce the logged pages before adding more."
-                } else {
-                    "Only $remaining pages remain for ${subject.name} across all logged days (total: $limit)."
-                }
-                rows.forEach { (entry, _, _) -> out["p${entry.id}"] = error }
+        rows.groupBy { it.second.lowercase() }.values.forEach { group ->
+            if (group.size > 1) group.forEach { (entry, _, _) ->
+                out["s${entry.id}"] = "Choose each book only once"
             }
+            val (entry, name, page) = group.first()
+            val previous = LastPageLog.positionBefore(config, existingLog, s.date, name)
+            if (page < previous) out["p${entry.id}"] = "The previous saved position is page $previous"
+            val limit = config.subjects.firstOrNull { it.name.equals(name, ignoreCase = true) }?.pages
+            if (limit != null && page > limit) out["p${entry.id}"] = "This book ends at page $limit"
         }
     }
     if (s.mock && norm(s.mockN).toIntOrNull()?.let { it >= 1 } != true) out["mockN"] = "Enter the mock number"
@@ -148,13 +134,23 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
                 showErrors = false, message = null
             )
             if (ex != null) {
-                val existingEntries = ex.entries.map { EntryDraft(nextId++, it.subject, it.pages.toString()) }
-                val prefill = pendingSubject?.let { EntryDraft(nextId++, it, pendingPages?.toString() ?: "") }
+                val existingEntries = ex.entries
+                    .groupBy { LastPageLog.canonicalName(c, it.subject) }
+                    .map { (subject, _) ->
+                        EntryDraft(nextId++, subject, LastPageLog.positionAtEndOfDate(c, logList, d, subject).toString())
+                    }.toMutableList()
+                pendingSubject?.let { name ->
+                    val canonical = LastPageLog.canonicalName(c, name)
+                    val lastPage = (LastPageLog.positionBefore(c, logList, d, canonical) + (pendingPages ?: 0)).toString()
+                    val index = existingEntries.indexOfFirst { it.subject.equals(canonical, ignoreCase = true) }
+                    if (index >= 0) existingEntries[index] = existingEntries[index].copy(lastPage = lastPage)
+                    else existingEntries += EntryDraft(nextId++, canonical, lastPage)
+                }
                 pendingSubject = null
                 pendingPages = null
                 base.copy(
                     existing = true,
-                    entries = (existingEntries + listOfNotNull(prefill)).ifEmpty { listOf(EntryDraft(nextId++)) },
+                    entries = existingEntries.ifEmpty { listOf(EntryDraft(nextId++)) },
                     sheet = ex.sheet ?: "",
                     anki = ex.anki?.toString() ?: "",
                     mock = ex.mock != null,
@@ -165,7 +161,8 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
             } else {
                 val idx = c.mockDates.sorted().indexOf(d)
                 val defaultSubject = pendingSubject ?: if (d == container.today()) plannedFirstSubject(c, d) else null
-                val prefill = EntryDraft(nextId++, defaultSubject ?: "", pendingPages?.toString() ?: "")
+                val previousPage = defaultSubject?.let { LastPageLog.positionBefore(c, logList, d, it) } ?: 0
+                val prefill = EntryDraft(nextId++, defaultSubject ?: "", if (defaultSubject != null) (previousPage + (pendingPages ?: 0)).toString() else "")
                 pendingSubject = null
                 pendingPages = null
                 base.copy(
@@ -229,17 +226,43 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
         refreshReport()
     }
 
-    fun setEntrySubject(id: Int, v: String) = updateEntry(id) { it.copy(subject = v) }
-    fun setEntryPages(id: Int, v: String) = updateEntry(id) { it.copy(pages = v) }
+    fun setEntrySubject(id: Int, v: String) {
+        val c = cfg
+        _state.update { s ->
+            s.copy(entries = s.entries.map { entry ->
+                if (entry.id != id) entry else {
+                    val resolved = c?.let { PaceEngine.resolveSubject(it, v) }
+                    val name = resolved?.name ?: v
+                    val changedBook = !entry.subject.equals(name, ignoreCase = true)
+                    entry.copy(
+                        subject = name,
+                        lastPage = if (changedBook && c != null && resolved != null) {
+                            LastPageLog.positionBefore(c, logList, s.date, name).toString()
+                        } else entry.lastPage
+                    )
+                }
+            })
+        }
+    }
+    fun setEntryLastPage(id: Int, v: String) = updateEntry(id) { it.copy(lastPage = v) }
     private fun updateEntry(id: Int, f: (EntryDraft) -> EntryDraft) =
         _state.update { s -> s.copy(entries = s.entries.map { if (it.id == id) f(it) else it }) }
 
     fun addEntry() = _state.update { it.copy(entries = it.entries + EntryDraft(nextId++)) }
 
-    fun addSubject(name: String) = _state.update { s ->
-        val blank = s.entries.firstOrNull { it.subject.isBlank() && it.pages.isBlank() }
-        if (blank != null) s.copy(entries = s.entries.map { if (it.id == blank.id) it.copy(subject = name) else it })
-        else s.copy(entries = s.entries + EntryDraft(nextId++, name))
+    fun addSubject(name: String) {
+        val c = cfg
+        val canonical = c?.let { LastPageLog.canonicalName(it, name) } ?: name
+        _state.update { s ->
+            if (s.entries.any { it.subject.equals(canonical, ignoreCase = true) }) s
+            else {
+                val previous = c?.let { LastPageLog.positionBefore(it, logList, s.date, canonical) } ?: 0
+                val blank = s.entries.firstOrNull { it.subject.isBlank() }
+                if (blank != null) s.copy(entries = s.entries.map {
+                    if (it.id == blank.id) it.copy(subject = canonical, lastPage = previous.toString()) else it
+                }) else s.copy(entries = s.entries + EntryDraft(nextId++, canonical, previous.toString()))
+            }
+        }
     }
 
     fun removeEntry(id: Int) = _state.update { s ->
@@ -254,18 +277,22 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
     fun setMockScore(v: String) = _state.update { it.copy(mockScore = v) }
     fun setNote(v: String) = _state.update { it.copy(note = v) }
 
-    private fun buildDay(s: QuickLogState, c: PlanConfig): DayLog? {
-        val entries = s.entries.filter { it.subject.isNotBlank() }.map {
-            val typed = it.subject.trim()
-            Entry(PaceEngine.resolveSubject(c, typed)?.name ?: typed, norm(it.pages).toInt())
-        }
+    private fun buildDay(s: QuickLogState): DayLog? {
+        val hasReading = s.entries.any { it.subject.isNotBlank() }
         val sheet = s.sheet.trim().ifEmpty { null }
         val anki = norm(s.anki).toIntOrNull()
         val mock = if (s.mock) Mock(norm(s.mockN).toInt(), s.mockScore.trim().ifEmpty { null }) else null
         val note = s.note.trim()
-        if (entries.isEmpty() && sheet == null && anki == null && mock == null && note.isEmpty()) return null
-        return DayLog(s.date, entries, sheet, anki, mock, note)
+        if (!hasReading && sheet == null && anki == null && mock == null && note.isEmpty() && !s.existing) return null
+        return DayLog(s.date, emptyList(), sheet, anki, mock, note)
     }
+
+    private fun requestedLastPages(s: QuickLogState, c: PlanConfig): Map<String, Int> =
+        s.entries.mapNotNull { entry ->
+            val name = entry.subject.trim()
+            val page = norm(entry.lastPage).toIntOrNull()
+            if (name.isBlank() || page == null) null else LastPageLog.canonicalName(c, name) to page
+        }.toMap()
 
     fun validationErrors(): Map<String, String> =
         quickLogErrors(_state.value, cfg, logList)
@@ -278,14 +305,20 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(showErrors = true, message = "Fix the highlighted fields.") }
             return
         }
-        val day = buildDay(s, c)
+        val day = buildDay(s)
         if (day == null) {
             _state.update {
-                it.copy(showErrors = true, message = "Nothing to save. Add pages, a sheet, Anki cards, a mock or a note.")
+                it.copy(showErrors = true, message = "Nothing to save. Add a last page, a sheet, Anki cards, a mock or a note.")
             }
             return
         }
-        run { repo.upsertDay(day) }
+        val updates = try {
+            LastPageLog.replaceDay(c, logList, day, requestedLastPages(s, c))
+        } catch (e: IllegalArgumentException) {
+            _state.update { it.copy(showErrors = true, message = e.message ?: "Check the last-page positions.") }
+            return
+        }
+        run { repo.upsertDays(updates) }
     }
 
     fun saveReport() {

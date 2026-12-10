@@ -3,7 +3,7 @@ package com.studytracker.residency.domain
 import java.time.LocalDate
 
 /**
- * Enforces the configured page count for each named book across the complete study log.
+ * Enforces the configured page count for each named book independently within each study round.
  *
  * A transition may preserve an already-existing over-limit history (for example, so the user
  * can edit a note or correct another date), but it may never create or worsen an over-limit
@@ -80,11 +80,17 @@ object BookPageLimits {
     }
 
     private fun totals(config: PlanConfig, log: List<DayLog>): Map<String, Int> {
-        val totals = LinkedHashMap<String, Int>()
-        for (day in log) for (entry in day.entries) {
-            val key = canonicalName(config, entry.subject).lowercase()
-            totals[key] = (totals[key] ?: 0) + entry.pages.coerceAtLeast(0)
+        val byRound = LinkedHashMap<Pair<Int, String>, Int>()
+        for (day in log) {
+            val roundId = config.rounds.firstOrNull {
+                !day.date.isBefore(it.start) && !day.date.isAfter(it.end)
+            }?.id ?: Int.MIN_VALUE
+            for (entry in day.entries) {
+                val key = roundId to canonicalName(config, entry.subject).lowercase()
+                byRound[key] = (byRound[key] ?: 0) + entry.pages.coerceAtLeast(0)
+            }
         }
-        return totals
+        return byRound.entries.groupBy({ it.key.second }, { it.value })
+            .mapValues { (_, roundTotals) -> roundTotals.maxOrNull() ?: 0 }
     }
 }
