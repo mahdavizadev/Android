@@ -51,10 +51,19 @@ data class LinkedAnkiProgress(
 )
 
 data class CompensationTarget(
+    /** First selected book that still has compensation cards, following Settings order. */
     val subject: String?,
+    /** Suggested compensation workload for today, drawn from the remaining pool. */
     val cards: Int,
+    /** Cards not yet kept or suspended across the complete selected compensation pool. */
     val totalEligibleRemaining: Int,
-    val remainingDays: Int
+    val remainingDays: Int,
+    /** Full card count across every mapped selected compensation subject. */
+    val totalCards: Int = totalEligibleRemaining,
+    /** Kept plus suspended cards; both count as completed compensation. */
+    val completedCards: Int = 0,
+    val keptCards: Int = 0,
+    val suspendedCards: Int = 0
 )
 
 enum class GoalCompletion { COMPLETE, PARTIAL, NOT_STARTED, OPTIONAL }
@@ -151,9 +160,11 @@ object DailyGoalEngine {
     }
 
     /**
-     * Compensation includes only selected, previously studied books. The current reading book
-     * is always excluded. Kept and suspended cards are both terminal and never recommended again.
-     * Work is allocated in book order; the current book is completed before the next is introduced.
+     * Every selected, mapped compensation book contributes its complete card pool, whether or
+     * not it has already been read in this round. Current reading books stay excluded because
+     * their cards are handled by the page-linked tracker. Kept and suspended cards both count as
+     * completed; only cards that are neither kept nor suspended remain in the daily workload.
+     * Work is allocated in the user's selected book order.
      */
     fun compensationTarget(
         selectedSubjects: List<String>,
@@ -167,15 +178,34 @@ object DailyGoalEngine {
             .distinctBy { it.lowercase() }
             .filterNot { it.lowercase() in current }
         val byName = progress.associateBy { it.subject.trim().lowercase() }
-        val eligible = selected.mapNotNull { byName[it.lowercase()] }
-            .filter { it.eligibleRemaining > 0 }
-        val total = eligible.sumOf { it.eligibleRemaining }
+        val selectedProgress = selected.mapNotNull { byName[it.lowercase()] }
+        val totalCards = selectedProgress.sumOf { it.totalCards.coerceAtLeast(0) }
+        val kept = selectedProgress.sumOf { it.keptCards.coerceAtLeast(0) }
+        val suspended = selectedProgress.sumOf { it.suspendedCards.coerceAtLeast(0) }
+        val remaining = selectedProgress.sumOf { it.eligibleRemaining }
+            .coerceAtMost(totalCards)
+        val completed = (totalCards - remaining).coerceAtLeast(0)
         val days = safeDays(remainingDays)
-        if (eligible.isEmpty()) return CompensationTarget(null, 0, 0, days)
+        val remainingBooks = selectedProgress.filter { it.eligibleRemaining > 0 }
+        if (remainingBooks.isEmpty()) {
+            return CompensationTarget(
+                subject = null, cards = 0, totalEligibleRemaining = remaining, remainingDays = days,
+                totalCards = totalCards, completedCards = completed, keptCards = kept, suspendedCards = suspended
+            )
+        }
 
-        val daily = ceil(total.toDouble() / days).toInt().coerceAtLeast(1)
-        val firstBook = eligible.first()
-        return CompensationTarget(firstBook.subject, minOf(daily, firstBook.eligibleRemaining), total, days)
+        val daily = ceil(remaining.toDouble() / days).toInt().coerceAtLeast(1)
+        val firstBook = remainingBooks.first()
+        return CompensationTarget(
+            subject = firstBook.subject,
+            cards = minOf(daily, firstBook.eligibleRemaining),
+            totalEligibleRemaining = remaining,
+            remainingDays = days,
+            totalCards = totalCards,
+            completedCards = completed,
+            keptCards = kept,
+            suspendedCards = suspended
+        )
     }
 
     /**
