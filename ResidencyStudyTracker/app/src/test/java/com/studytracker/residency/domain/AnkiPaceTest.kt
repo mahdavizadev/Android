@@ -169,4 +169,29 @@ class AnkiPaceTest {
         assertEquals(snap(20, 5, 0), r.addedBaseline)
         assertEquals(snap(33, 7, 0), r.snapshot)
     }
+
+    @Test fun tapResetsTimerAtOnce() {
+        val t = tracker()
+        t.advance(7_000)
+        t.onAnswerSignal(7_000)
+        assertEquals(9.0, t.state().cardRemainingSeconds, 0.01)
+    }
+
+    @Test fun readingAfterTapDoesNotResetTimerAgain() {
+        val t = tracker()
+        t.onAnswerSignal(5_000)
+        t.onSnapshot(5_400, snap(1001, 199, 0)) // database catches up 0.4 s later
+        val r = t.state().cardRemainingSeconds
+        assertTrue("timer was reset twice: $r", r < 8.8 && r > 8.4)
+        assertEquals(1, t.state().completed)
+    }
+
+    @Test fun answerWithoutTapStillResetsTimer() {
+        val t = tracker()
+        t.onAnswerSignal(5_000)
+        t.onSnapshot(5_300, snap(1001, 199, 0))
+        t.advance(9_000)
+        t.onSnapshot(9_000, snap(1002, 198, 0)) // second answer, no tap seen (gesture)
+        assertEquals(9.0, t.state().cardRemainingSeconds, 0.6)
+    }
 }
