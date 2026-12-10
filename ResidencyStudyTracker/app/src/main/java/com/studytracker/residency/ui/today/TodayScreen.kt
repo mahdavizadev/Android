@@ -70,6 +70,7 @@ import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.components.StatChip
 import com.studytracker.residency.ui.components.formatFigure
 import com.studytracker.residency.ui.log.QuickLogSheet
+import com.studytracker.residency.ui.today.AnkiTimerLaunchCard
 import com.studytracker.residency.ui.theme.AppDimens
 import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
@@ -218,6 +219,7 @@ internal fun TodayContent(
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
                     item(key = "daily-goals") { DailyGoalsCard(ui, onRefreshAnki, isRefreshingAnki, ankiRefreshMessage) }
+                    item(key = "anki-timer") { AnkiTimerLaunchCard() }
                     item(key = "more-toggle") {
                         TextButton(
                             onClick = { showMore = !showMore },
