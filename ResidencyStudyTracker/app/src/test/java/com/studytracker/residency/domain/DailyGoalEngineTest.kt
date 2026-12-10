@@ -130,6 +130,10 @@ class DailyGoalEngineTest {
         assertEquals("Pulmonology", target.subject)
         assertEquals(20, target.cards)
         assertEquals(200, target.totalEligibleRemaining)
+        assertEquals(400, target.totalCards)
+        assertEquals(200, target.completedCards)
+        assertEquals(100, target.keptCards)
+        assertEquals(100, target.suspendedCards)
     }
 
     @Test fun compensation_obeys_selected_subject_order() {
