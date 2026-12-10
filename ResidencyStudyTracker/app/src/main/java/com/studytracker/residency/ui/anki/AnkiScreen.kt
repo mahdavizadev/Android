@@ -353,7 +353,7 @@ private fun saveDailySnapshot(
 }
 
 @Composable
-fun AnkiScreen(onOpenSettings: () -> Unit) {
+fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
@@ -495,7 +495,6 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { PaceMonitorCard() }
             item {
                 AppCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Collection")
@@ -741,6 +740,19 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                             })
                             Text("Combined total")
                         }
+                    }
+                }
+            }
+            item {
+                AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader("Timer")
+                    Text(
+                        "Timer settings are kept here, out of the way of your Anki progress. Start or stop the timer from Today.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalAppColors.current.muted
+                    )
+                    OutlinedButton(onClick = onOpenTimerSettings, modifier = Modifier.fillMaxWidth()) {
+                        Text("Open timer settings")
                     }
                 }
             }
