@@ -222,6 +222,14 @@ class PaceEngineTest {
     }
 
     @Test
+    fun half_day_mock_adds_half_a_day_to_remaining_pace_capacity() {
+        val c = cfg().copy(mockDayExclusions = mapOf(anchor.plusDays(13) to 0.5))
+        val b = PaceEngine.groupState(c, emptyList(), GroupId.B, 7)
+        assertEquals(25.5, b.effectiveDaysLeft, 1e-9)
+        assertEquals(5450.0 / 25.5, b.livePace, 1e-9)
+    }
+
+    @Test
     fun unified_mode_uses_one_target_for_all_groups() {
         val c = cfg().copy(settings = cfg().settings.copy(paceMode = PaceMode.UNIFIED))
         val t = PaceEngine.dayTarget(c, emptyList(), 1) as DayTarget.Reading
