@@ -32,7 +32,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.studytracker.residency.pace.AnkiPaceReader
 import com.studytracker.residency.pace.AnswerSignals
-import com.studytracker.residency.pace.AnswerSignals
 import com.studytracker.residency.pace.PaceOverlayService
 import com.studytracker.residency.pace.PaceSettings
 import com.studytracker.residency.ui.components.AppCard
@@ -65,8 +64,6 @@ private fun PaceMonitorCard() {
     var gentle by remember { mutableStateOf(PaceSettings.gentle(context)) }
     var scale by remember { mutableFloatStateOf(PaceSettings.scale(context)) }
     val readStatus by AnkiPaceReader.status.collectAsState()
-    val instant by AnswerSignals.connected.collectAsState()
-    val instantSeen by AnswerSignals.seen.collectAsState()
     val instant by AnswerSignals.connected.collectAsState()
     val instantSeen by AnswerSignals.seen.collectAsState()
 
@@ -143,18 +140,6 @@ private fun PaceMonitorCard() {
             style = MaterialTheme.typography.bodySmall, color = muted
         )
         if (running && readStatus.isNotBlank()) Text("Timer is running · $readStatus", style = MaterialTheme.typography.bodySmall, color = muted)
-        if (instant) {
-            Text("Instant answer detection is on ($instantSeen answers seen instantly so far).", style = MaterialTheme.typography.bodySmall, color = muted)
-        } else {
-            Text(
-                "Optional: enable instant answer detection. It is limited to answer-button taps inside AnkiDroid and does not read card text.",
-                style = MaterialTheme.typography.bodySmall, color = muted
-            )
-            OutlinedButton(
-                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Open Accessibility settings") }
-        }
         if (instant) {
             Text("Instant answer detection is on ($instantSeen answers seen instantly so far).", style = MaterialTheme.typography.bodySmall, color = muted)
         } else {
