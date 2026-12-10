@@ -257,13 +257,18 @@ private fun BookPageProgressSummary(progress: BookPageProgress) {
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Studied", style = AppText.caption, color = colors.muted)
+            Text("Last page studied", style = AppText.caption, color = colors.muted)
             Text(
                 progress.studied?.let(::formatBookPosition) ?: "Not started",
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
             )
         }
     }
+    Text(
+        "Today · ${formatFigure(progress.pagesToday.toDouble(), 0)} pages",
+        style = AppText.caption,
+        color = colors.brand
+    )
     Text(
         "The comparison follows your saved group and book order.",
         style = AppText.caption,

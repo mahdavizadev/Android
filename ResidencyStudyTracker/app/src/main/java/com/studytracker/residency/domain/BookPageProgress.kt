@@ -17,7 +17,8 @@ data class BookPageProgress(
     val totalPages: Int,
     val planned: BookPagePosition?,
     val studied: BookPagePosition?,
-    val missingBook: String?
+    val missingBook: String?,
+    val pagesToday: Int = 0
 ) {
     val plannedFraction: Float
         get() = if (totalPages > 0) (planned?.cumulativePages ?: 0).toFloat() / totalPages else 0f
@@ -36,14 +37,18 @@ object BookPageProgressCalculator {
         config: PlanConfig,
         log: List<DayLog>,
         throughDay: Int,
-        plannedPages: Double
+        plannedPages: Double,
+        today: java.time.LocalDate? = null
     ): BookPageProgress {
         val groupOrder = (config.settings.groupOrder + GroupId.entries).distinct()
         val books = groupOrder.flatMap { group -> config.subjects.filter { it.group == group } }
-        if (books.isEmpty()) return BookPageProgress(0, null, null, "No books configured")
+        val pagesToday = today?.let { date ->
+            log.filter { it.date == date }.sumOf { day -> day.entries.sumOf { it.pages.coerceAtLeast(0) } }
+        } ?: 0
+        if (books.isEmpty()) return BookPageProgress(0, null, null, "No books configured", pagesToday)
 
         val missing = books.firstOrNull { (it.pages ?: 0) <= 0 }?.name
-        if (missing != null) return BookPageProgress(0, null, null, missing)
+        if (missing != null) return BookPageProgress(0, null, null, missing, pagesToday)
 
         val totalPages = books.sumOf { it.pages ?: 0 }
         val plannedCount = plannedPages.coerceAtLeast(0.0).roundToInt().coerceAtMost(totalPages)
@@ -70,7 +75,7 @@ object BookPageProgressCalculator {
             if (read < total) break
         }
         val studied = positionAt(books, studiedCount)
-        return BookPageProgress(totalPages, planned, studied, null)
+        return BookPageProgress(totalPages, planned, studied, null, pagesToday)
     }
 
     private fun positionAt(books: List<Subject>, cumulativePages: Int): BookPagePosition? {

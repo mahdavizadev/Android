@@ -76,4 +76,18 @@ class BookPageLimitsTest {
         val log = listOf(day(0, Entry("Cardiology", 250)), day(1, Entry("cardio", 40)))
         assertEquals(250, BookPageLimits.pagesLogged(c, log, "Cardiology", date.plusDays(1)))
     }
+    @Test fun eachRoundHasItsOwnPageLimit() {
+        val first = config()
+        val twoRounds = first.copy(
+            settings = first.settings.copy(exam = date.plusDays(60)),
+            rounds = listOf(
+                Round(1, "Round 1", date, date.plusDays(30)),
+                Round(2, "Round 2", date.plusDays(31), date.plusDays(60))
+            )
+        )
+        val log = listOf(day(0, Entry("Cardiology", 280)), day(31, Entry("Cardiology", 280)))
+        assertTrue(BookPageLimits.findNewViolations(twoRounds, emptyList(), twoRounds, log).isEmpty())
+        val over = log + day(32, Entry("Cardiology", 25))
+        assertEquals(1, BookPageLimits.findNewViolations(twoRounds, log, twoRounds, over).size)
+    }
 }

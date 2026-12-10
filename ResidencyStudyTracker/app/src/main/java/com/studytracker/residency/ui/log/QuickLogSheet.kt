@@ -209,7 +209,11 @@ private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel) {
     val errors = vm.validationErrors()
     fun err(key: String) = if (st.showErrors) errors[key] else null
 
-    SectionHeader("Subjects")
+    SectionHeader("Reading")
+    Text(
+        "Enter the final page number you reached; pages studied are calculated automatically.",
+        style = AppText.caption, color = colors.muted
+    )
     if (st.catalog.isNotEmpty()) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -227,11 +231,11 @@ private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel) {
     st.entries.forEach { e ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.Space), verticalAlignment = Alignment.Top) {
             Field(
-                value = e.subject, onChange = { vm.setEntrySubject(e.id, it) }, label = "Subject",
+                value = e.subject, onChange = { vm.setEntrySubject(e.id, it) }, label = "Book",
                 modifier = Modifier.weight(1.6f), error = err("s${e.id}")
             )
             Field(
-                value = e.pages, onChange = { vm.setEntryPages(e.id, it) }, label = "Pages",
+                value = e.lastPage, onChange = { vm.setEntryLastPage(e.id, it) }, label = "Last page",
                 modifier = Modifier.weight(1f), error = err("p${e.id}"), number = true
             )
         }
