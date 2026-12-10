@@ -209,8 +209,8 @@ object PaceEngine {
         val roundStart = roundDayRange(c)?.first ?: return 0.0
         return earlierGroups.sumOf { previous ->
             val total = effectiveGroupTotal(c, previous)
-            val scheduledDays = readingDays(c, previous).size
-            if (total <= 0 || scheduledDays <= 0) return@sumOf 0.0
+            val scheduledDays = weightedAvailableDays(c, previous, roundStart)
+            if (total <= 0 || scheduledDays <= 0.0) return@sumOf 0.0
             val done = pagesInGroup(c, log, previous, roundStart, day)
             val remaining = max(0, total - done)
             if (remaining <= 0) return@sumOf 0.0
