@@ -236,7 +236,7 @@ class QuickLogViewModel(private val container: AppContainer) : ViewModel() {
                     val changedBook = !entry.subject.equals(name, ignoreCase = true)
                     entry.copy(
                         subject = name,
-                        lastPage = if (changedBook && resolved != null) {
+                        lastPage = if (changedBook && c != null && resolved != null) {
                             LastPageLog.positionBefore(c, logList, s.date, name).toString()
                         } else entry.lastPage
                     )
