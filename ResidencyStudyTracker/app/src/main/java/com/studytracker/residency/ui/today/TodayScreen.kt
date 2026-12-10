@@ -218,6 +218,7 @@ internal fun TodayContent(
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
                     item(key = "daily-goals") { DailyGoalsCard(ui, onRefreshAnki, isRefreshingAnki, ankiRefreshMessage) }
+                    item(key = "anki-timer") { AnkiTimerLaunchCard() }
                     item(key = "more-toggle") {
                         TextButton(
                             onClick = { showMore = !showMore },
