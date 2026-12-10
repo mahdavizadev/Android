@@ -690,6 +690,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit) {
                     }
                 }
             }
+            item { PaceMonitorCard() }
             if (state is ScreenState.Ready && selectedIds.isNotEmpty()) {
                 item {
                     AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
