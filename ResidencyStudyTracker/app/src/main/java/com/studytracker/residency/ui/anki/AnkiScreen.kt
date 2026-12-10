@@ -80,8 +80,21 @@ private data class EasyCardCandidate(
     val noteId: Long,
     val cardOrd: Int,
     val deckName: String,
-    val questionPreview: String
+    val questionPreview: String,
+    val studiedAtSeconds: Long
 )
+internal data class EasyCardPreviewGroup(
+    val deckName: String,
+    val cardCount: Int,
+    val firstStudiedAtSeconds: Long,
+    val lastStudiedAtSeconds: Long
+)
+internal data class EasyCardSuspensionPreview(
+    val cardIds: Set<Long>,
+    val groups: List<EasyCardPreviewGroup>
+) {
+    val totalCards: Int get() = cardIds.size
+}
 private data class SuspendResult(val suspended: Int, val skipped: Int)
 
 private data class RecentDeckActivity(
@@ -192,7 +205,7 @@ private fun findEasyCards(context: Context, data: AnkiData): List<EasyCardCandid
     if (deckNames.values.none { it == DAUGHTER_DECK || it.startsWith("$DAUGHTER_DECK::") }) {
         throw IllegalStateException("The Daughter deck was not found in AnkiDroid.")
     }
-    val projection = arrayOf("_id", "note_id", "ord", "deck_id", "reps", "queue", "question")
+    val projection = arrayOf("_id", "note_id", "ord", "deck_id", "reps", "queue", "question", "last_review_time_secs")
     val cursor = context.contentResolver.query(
         CARDS_URI, projection, EASY_CARD_SEARCH, null, null
     ) ?: throw IllegalStateException("AnkiDroid did not return the easy-card search results.")
@@ -205,6 +218,7 @@ private fun findEasyCards(context: Context, data: AnkiData): List<EasyCardCandid
         val reps = c.getColumnIndexOrThrow("reps")
         val queue = c.getColumnIndexOrThrow("queue")
         val question = c.getColumnIndexOrThrow("question")
+        val studiedAt = c.getColumnIndexOrThrow("last_review_time_secs")
         while (c.moveToNext()) {
             val name = deckNames[c.getLong(deckId)] ?: continue
             val repetitionCount = c.getInt(reps)
@@ -212,13 +226,17 @@ private fun findEasyCards(context: Context, data: AnkiData): List<EasyCardCandid
             // Re-check the essential conditions locally; never act on an unexpected provider row.
             if (repetitionCount != 1 || queueValue == -1) continue
             if (name != DAUGHTER_DECK && !name.startsWith("$DAUGHTER_DECK::")) continue
+            // Only include cards with a real recorded first-study time. Unknown timestamps
+            // are deliberately excluded from suspension rather than guessed.
+            if (c.isNull(studiedAt) || c.getLong(studiedAt) <= 0L) continue
             val plainQuestion = Html.fromHtml(
                 c.getString(question).orEmpty(),
                 Html.FROM_HTML_MODE_COMPACT
             ).toString().replace(Regex("\\s+"), " ").trim().take(180)
             matches += EasyCardCandidate(
                 c.getLong(cardId), c.getLong(noteId), c.getInt(ord), name,
-                plainQuestion.ifBlank { "(No text preview available)" }
+                plainQuestion.ifBlank { "(No text preview available)" },
+                c.getLong(studiedAt)
             )
         }
     }
@@ -239,7 +257,7 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
             val cardsUri = Uri.withAppendedPath(noteUri, "cards")
             val cardUri = Uri.withAppendedPath(cardsUri, card.cardOrd.toString())
             val stillMatches = context.contentResolver.query(
-                cardUri, arrayOf("_id", "deck_id", "reps", "queue"), null, null, null
+                cardUri, arrayOf("_id", "deck_id", "reps", "queue", "last_review_time_secs"), null, null, null
             )?.use { cursor ->
                 if (!cursor.moveToFirst()) {
                     false
@@ -250,6 +268,8 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
                     cursor.getLong(cursor.getColumnIndexOrThrow("_id")) == card.cardId &&
                         cursor.getInt(cursor.getColumnIndexOrThrow("reps")) == 1 &&
                         cursor.getInt(cursor.getColumnIndexOrThrow("queue")) != -1 &&
+                        !cursor.isNull(cursor.getColumnIndexOrThrow("last_review_time_secs")) &&
+                        cursor.getLong(cursor.getColumnIndexOrThrow("last_review_time_secs")) == card.studiedAtSeconds &&
                         currentDeckName == card.deckName
                 }
             } ?: false
@@ -273,15 +293,25 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
  * Shared entry points for the single Today refresh action. The preview count is only
  * informational; suspension always performs a fresh search and revalidates each card.
  */
-internal fun countEasyCardsForSuspension(context: Context): Int {
+internal fun previewEasyCardsForSuspension(context: Context): EasyCardSuspensionPreview {
     val latestCollection = readAnkiData(context)
-    return findEasyCards(context, latestCollection).size
+    val matches = findEasyCards(context, latestCollection)
+    val groups = matches.groupBy { it.deckName }.map { (deckName, cards) ->
+        EasyCardPreviewGroup(
+            deckName = deckName,
+            cardCount = cards.size,
+            firstStudiedAtSeconds = cards.minOf { it.studiedAtSeconds },
+            lastStudiedAtSeconds = cards.maxOf { it.studiedAtSeconds }
+        )
+    }.sortedBy { it.deckName.lowercase() }
+    return EasyCardSuspensionPreview(matches.map { it.cardId }.toSet(), groups)
 }
 
-internal fun suspendAllEasyCardsMatchingRule(context: Context): Pair<Int, Int> {
-    val latestCollection = readAnkiData(context)
-    val ids = findEasyCards(context, latestCollection).map { it.cardId }.toSet()
-    val result = suspendEasyCards(context, ids)
+internal fun suspendPreviewedEasyCards(
+    context: Context,
+    selectedCardIds: Set<Long>
+): Pair<Int, Int> {
+    val result = suspendEasyCards(context, selectedCardIds)
     return result.suspended to result.skipped
 }
 

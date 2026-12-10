@@ -46,3 +46,12 @@
 - [x] Restore the latest Anki pace monitor, batch/per-card timer controls, and instant answer detection.
 - [x] Keep the timer launch control on Today and its configuration in the Anki tab.
 - [ ] Run the full Android unit tests and signed APK build before delivery.
+
+
+## Current change — compact, time-aware Anki suspension preview
+- [x] Build a compact preview grouped by deck, showing card count and the first/last recorded study time instead of a long card-by-card list.
+- [x] Keep the existing safety rule: only cards in The Daughter (or its subdecks) with exactly one repetition and not already suspended qualify; one repetition indicates they were new before their first study.
+- [x] Exclude cards with missing/invalid study timestamps from the suspension preview.
+- [x] Re-check the exact study timestamp, repetition count, queue state, card identity, and deck immediately before suspension; skip any card that changed after preview.
+- [ ] Verify the GitHub Actions unit tests and release build for the exact PR commit.
+- [ ] User to review and merge; do not merge automatically.

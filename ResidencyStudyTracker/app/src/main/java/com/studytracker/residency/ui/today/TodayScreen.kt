@@ -53,8 +53,9 @@ import com.studytracker.residency.domain.GroupState
 import com.studytracker.residency.domain.Institute
 import com.studytracker.residency.domain.ThemeMode
 import com.studytracker.residency.ui.appViewModel
-import com.studytracker.residency.ui.anki.countEasyCardsForSuspension
-import com.studytracker.residency.ui.anki.suspendAllEasyCardsMatchingRule
+import com.studytracker.residency.ui.anki.EasyCardSuspensionPreview
+import com.studytracker.residency.ui.anki.previewEasyCardsForSuspension
+import com.studytracker.residency.ui.anki.suspendPreviewedEasyCards
 import com.studytracker.residency.ui.common.GroupSummary
 import com.studytracker.residency.ui.common.LoadingState
 import com.studytracker.residency.ui.common.ScreenBanner
@@ -84,7 +85,7 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var refreshMessage by remember { mutableStateOf<String?>(null) }
-    var pendingSuspensionCount by remember { mutableStateOf(0) }
+    var pendingSuspensionPreview by remember { mutableStateOf<EasyCardSuspensionPreview?>(null) }
     var showSuspensionConfirm by remember { mutableStateOf(false) }
 
     // One shared workflow is used by both the Today button and pull-to-refresh.
@@ -94,9 +95,9 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
             refreshing = true
             refreshMessage = null
             try {
-                val count = withContext(Dispatchers.IO) { countEasyCardsForSuspension(context) }
-                if (count > 0) {
-                    pendingSuspensionCount = count
+                val preview = withContext(Dispatchers.IO) { previewEasyCardsForSuspension(context) }
+                if (preview.totalCards > 0) {
+                    pendingSuspensionPreview = preview
                     showSuspensionConfirm = true
                 } else {
                     withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) }
@@ -138,9 +139,28 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
             onDismissRequest = { showSuspensionConfirm = false },
             title = { Text("Confirm easy-card suspension") },
             text = {
-                Text(
-                    "$pendingSuspensionCount cards currently match the existing rule: The Daughter and its subdecks, exactly 1 repetition, and not already suspended. Round will re-check every card immediately before suspending it; cards that no longer match will be skipped."
-                )
+                val preview = pendingSuspensionPreview
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${preview?.totalCards ?: 0} cards are eligible. Every listed card has exactly 1 repetition, meaning it was new before its first study.")
+                    Text("Study time by deck:", style = MaterialTheme.typography.labelMedium)
+                    preview?.groups.orEmpty().forEach { group ->
+                        val firstTime = java.time.Instant.ofEpochSecond(group.firstStudiedAtSeconds)
+                            .atZone(java.time.ZoneId.systemDefault())
+                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                        val lastTime = java.time.Instant.ofEpochSecond(group.lastStudiedAtSeconds)
+                            .atZone(java.time.ZoneId.systemDefault())
+                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                        val timeLabel = if (firstTime == lastTime) "studied at $firstTime" else "studied $firstTime–$lastTime"
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(group.deckName, style = MaterialTheme.typography.bodyMedium)
+                            Text("${group.cardCount} cards · $timeLabel", style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+                        }
+                    }
+                    Text(
+                        "Cards without a valid study timestamp are excluded. Round will re-check the same study time, deck, and repetition count immediately before suspending; changed cards will be skipped.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
@@ -150,10 +170,12 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
                             refreshing = true
                             try {
                                 val result = withContext(Dispatchers.IO) {
-                                    val counts = suspendAllEasyCardsMatchingRule(context)
+                                    val ids = pendingSuspensionPreview?.cardIds.orEmpty()
+                                    val counts = suspendPreviewedEasyCards(context, ids)
                                     refreshAnkiSnapshot(context)
                                     counts
                                 }
+                                pendingSuspensionPreview = null
                                 refreshMessage = "Suspended ${result.first} card(s); ${result.second} skipped. Anki and Round are refreshed."
                             } catch (e: Exception) {
                                 refreshMessage = e.message ?: "Suspension or Anki refresh failed."
@@ -165,7 +187,7 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
                 ) { Text("Suspend & refresh") }
             },
             dismissButton = {
-                TextButton(onClick = { showSuspensionConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showSuspensionConfirm = false; pendingSuspensionPreview = null }) { Text("Cancel") }
             }
         )
     }
