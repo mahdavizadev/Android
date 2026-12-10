@@ -3,7 +3,7 @@ name: Rounds Android build and tests
 on:
   push:
     branches:
-      - feature/floating-anki-pace-monitor
+      - fix/anki-accessibility-db-v6
   pull_request:
     branches:
       - feature/smart-daily-log
