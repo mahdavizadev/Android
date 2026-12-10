@@ -85,3 +85,9 @@
 - [x] Show automatic pool progress and separate kept/suspended totals alongside the existing daily logged target.
 - [ ] Run unit tests and verify the signed APK for the exact PR commit.
 - [ ] Review the complete diff and open a PR; do not merge automatically.
+
+
+## Current change — clarify the Today Anki refresh control
+- [x] Move the refresh control directly under the shared ANKI heading, before either book-linked or compensation progress.
+- [x] Label it as refreshing all Anki trackers and explain that one refresh updates both the current-book tracker and the selected compensation pool.
+- [ ] Run build/tests and verify the APK for the exact PR commit.
