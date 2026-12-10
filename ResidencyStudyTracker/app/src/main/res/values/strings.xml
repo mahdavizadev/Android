@@ -8,6 +8,8 @@
     <string name="tab_exams">Exams</string>
     <string name="tab_log">Log</string>
     <string name="tab_anki">Anki</string>
+    <string name="pace_watcher_label">Rounds: instant Anki answers</string>
+    <string name="pace_watcher_description">Lets the Rounds pace monitor notice the moment you tap Again, Hard, Good or Easy in AnkiDroid, so its timer resets instantly. It only looks at taps inside AnkiDroid, never reads your cards, and sends nothing anywhere.</string>
 
     <string name="cd_settings">Settings</string>
     <string name="cd_back">Back</string>
