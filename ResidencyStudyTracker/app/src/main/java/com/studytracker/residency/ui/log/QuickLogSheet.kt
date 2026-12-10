@@ -53,6 +53,8 @@ import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.components.StatusBanner
 import com.studytracker.residency.ui.components.StatusKind
 import com.studytracker.residency.ui.settings.JalaliDatePickerDialog
+import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
+import com.studytracker.residency.domain.DailyTask
 import com.studytracker.residency.ui.theme.AppDimens
 import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
@@ -77,6 +79,9 @@ fun QuickLogSheet(
     var showPicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val colors = LocalAppColors.current
+    val showCompensationLog = remember(container) {
+        DailyTask.ANKI in DailyGoalPreferencesStore.load(container.appContext).enabled
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Box(
@@ -109,7 +114,7 @@ fun QuickLogSheet(
                         Text("Paste report")
                     }
                 }
-                if (st.tab == 0) LogDayTab(st, vm) else ReportTab(st, vm)
+                if (st.tab == 0) LogDayTab(st, vm, showCompensationLog) else ReportTab(st, vm)
                 st.message?.let { Text(it, color = colors.bad, style = MaterialTheme.typography.bodyMedium) }
                 if (st.tab == 0 && st.existing) {
                     TextButton(
@@ -204,7 +209,7 @@ private fun DayPickerRow(
 }
 
 @Composable
-private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel) {
+private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel, showCompensationLog: Boolean) {
     val colors = LocalAppColors.current
     val errors = vm.validationErrors()
     fun err(key: String) = if (st.showErrors) errors[key] else null
@@ -244,6 +249,22 @@ private fun LogDayTab(st: QuickLogState, vm: QuickLogViewModel) {
         }
     }
     OutlinedButton(onClick = vm::addEntry, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) { Text("Add other subject") }
+
+    if (showCompensationLog) {
+        SectionHeader("Anki compensation")
+        Text(
+            "Log the number of cards completed toward today's compensation target. This is tracked separately from book-linked Anki progress.",
+            style = AppText.caption, color = colors.muted
+        )
+        Field(
+            value = st.anki,
+            onChange = vm::setAnki,
+            label = "Compensation cards completed",
+            modifier = Modifier.fillMaxWidth(),
+            error = err("anki"),
+            number = true
+        )
+    }
 
     SectionHeader("Sheet pass")
     Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.Space)) {
