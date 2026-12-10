@@ -146,10 +146,10 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
                     preview?.groups.orEmpty().forEach { group ->
                         val firstTime = java.time.Instant.ofEpochSecond(group.firstStudiedAtSeconds)
                             .atZone(java.time.ZoneId.systemDefault())
-                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                            .format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm"))
                         val lastTime = java.time.Instant.ofEpochSecond(group.lastStudiedAtSeconds)
                             .atZone(java.time.ZoneId.systemDefault())
-                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                            .format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm"))
                         val timeLabel = if (firstTime == lastTime) "studied at $firstTime" else "studied $firstTime–$lastTime"
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(group.deckName, style = MaterialTheme.typography.bodyMedium)
