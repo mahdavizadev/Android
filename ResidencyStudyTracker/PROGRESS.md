@@ -76,3 +76,12 @@
 - [x] Validate the entered card count as a non-negative whole number and keep the existing study-plan and Anki snapshot calculations unchanged.
 - [ ] Run unit tests and verify the signed release APK for the exact PR commit.
 - [ ] Review the complete diff and open a PR; do not merge automatically.
+
+
+## Current change — complete Anki compensation-pool accounting
+- [x] Include every mapped book selected in Anki compensation settings; do not wait for a book to have been studied earlier in the current round.
+- [x] Count the full selected card pool and credit both kept and suspended cards as completed; only cards that are neither kept nor suspended remain in the workload.
+- [x] Keep current reading books excluded from compensation because their cards are handled by the page-linked tracker.
+- [x] Show automatic pool progress and separate kept/suspended totals alongside the existing daily logged target.
+- [ ] Run unit tests and verify the signed APK for the exact PR commit.
+- [ ] Review the complete diff and open a PR; do not merge automatically.
