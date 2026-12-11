@@ -26,11 +26,9 @@ internal fun refreshDailyAnkiReviewGoal(context: Context) {
     // the few cards still due. Recover the missing start-of-day workload from today's
     // distinct rated cards plus the cards that remain due. The size check makes this a
     // one-time repair: after the recovered set is saved, later refreshes keep it frozen.
-    val baseline = when {
-        existingBaseline == null -> dueNow + reviewedToday
-        reviewedToday.size > existingBaseline.size -> existingBaseline + reviewedToday
-        else -> existingBaseline
-    }
+    val baseline = com.studytracker.residency.domain.DailyGoalEngine.recoverDailyReviewBaseline(
+        existingBaseline, dueNow, reviewedToday
+    )
     if (existingBaseline != null && baseline != existingBaseline) {
         context.getSharedPreferences("daily_goal_preferences", Context.MODE_PRIVATE)
             .edit()
