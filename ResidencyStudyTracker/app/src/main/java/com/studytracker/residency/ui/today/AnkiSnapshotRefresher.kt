@@ -49,7 +49,7 @@ internal suspend fun refreshAnkiSnapshot(
     } catch (_: IllegalArgumentException) {
         reviewTimestampAvailable = false
         resolver.query(cardsUri, reviewColumns.dropLast(1).toTypedArray(), null, null, null)
-    } catch (_: UnsupportedOperationException) {
+    } catch (_: Exception) {
         reviewTimestampAvailable = false
         resolver.query(cardsUri, reviewColumns.dropLast(1).toTypedArray(), null, null, null)
     } ?: throw IllegalStateException("AnkiDroid did not return card data.")
