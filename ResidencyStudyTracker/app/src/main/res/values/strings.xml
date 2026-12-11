@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Rounds</string>
+    <string name="app_name">Round</string>
 
     <string name="tab_today">Today</string>
     <string name="tab_progress">Progress</string>

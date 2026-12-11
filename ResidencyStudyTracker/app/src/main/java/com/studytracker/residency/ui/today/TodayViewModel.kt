@@ -18,6 +18,7 @@ import com.studytracker.residency.domain.PaceEngine
 import com.studytracker.residency.domain.PlanConfig
 import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
+import com.studytracker.residency.ui.settings.DailyCompensationAchievement
 import com.studytracker.residency.ui.common.BannerInfo
 import com.studytracker.residency.ui.common.ScreenLogic
 import kotlinx.coroutines.Dispatchers
@@ -134,13 +135,15 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    val ui: StateFlow<TodayUi> = combine(
-        repo.config,
-        repo.log,
-        _today,
+    private val dailyGoalState = combine(
         DailyGoalPreferencesStore.observeSettings(container.appContext),
-        DailyGoalPreferencesStore.observeAnkiProgress(container.appContext)
-    ) { c, log, t, goals, anki -> build(c, log, t, goals, anki) }
+        DailyGoalPreferencesStore.observeAnkiProgress(container.appContext),
+        DailyGoalPreferencesStore.observeCompensationAchievement(container.appContext)
+    ) { goals, anki, achievement -> Triple(goals, anki, achievement) }
+
+    val ui: StateFlow<TodayUi> = combine(repo.config, repo.log, _today, dailyGoalState) { c, log, t, goals ->
+        build(c, log, t, goals.first, goals.second, goals.third)
+    }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi.Loading)
 
@@ -160,7 +163,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         log: List<DayLog>,
         today: LocalDate,
         goalSettings: DailyGoalSettings,
-        ankiProgress: List<com.studytracker.residency.domain.AnkiBookProgress>
+        ankiProgress: List<com.studytracker.residency.domain.AnkiBookProgress>,
+        compensationAchievement: DailyCompensationAchievement
     ): TodayUi {
         return try {
             val header = ScreenLogic.header(c, today)
@@ -287,7 +291,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 mockExam = if (target is DayTarget.MockDay) c.exams.firstOrNull { it.date == today } else null,
                 yesterday = yesterday,
                 todayPages = todayPages,
-                compensationCompleted = log.firstOrNull { it.date == today }?.anki?.coerceAtLeast(0) ?: 0,
+                compensationCompleted = compensationAchievement.count.takeIf { compensationAchievement.date == today.toString() } ?: 0,
                 rapidReviewDone = log.firstOrNull { it.date == today }?.rapidReviewDone ?: false,
                 testDone = log.firstOrNull { it.date == today }?.testDone ?: false,
                 ahead = ahead,

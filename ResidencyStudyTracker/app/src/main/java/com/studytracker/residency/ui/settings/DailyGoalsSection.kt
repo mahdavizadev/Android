@@ -32,6 +32,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
+
+data class DailyCompensationAchievement(val date: String, val count: Int)
 
 data class DeckCardSnapshot(
     val id: Long,
@@ -49,9 +52,14 @@ object DailyGoalPreferencesStore {
     private const val COMPENSATION = "compensation_subjects"
     private const val DECK_MAPPINGS = "deck_mappings"
     private const val DECK_SNAPSHOT = "deck_snapshot"
+    private const val ACHIEVEMENT_DATE = "compensation_achievement_date"
+    private const val ACHIEVEMENT_IDS = "compensation_achievement_card_ids"
+    private const val COMPENSATION_SUSPENDED_IDS = "compensation_suspended_card_ids"
     private const val SEP = "\u001F"
     private val settingsState = MutableStateFlow(DailyGoalSettings())
     private val ankiState = MutableStateFlow<List<AnkiBookProgress>>(emptyList())
+    private val achievementState = MutableStateFlow(DailyCompensationAchievement("", 0))
+    @Volatile private var achievementInitialized = false
     @Volatile private var settingsInitialized = false
     @Volatile private var ankiInitialized = false
 
@@ -67,6 +75,58 @@ object DailyGoalPreferencesStore {
             if (!ankiInitialized) { ankiState.value = loadMappedAnkiProgress(context); ankiInitialized = true }
         }
         return ankiState
+    }
+
+    fun observeCompensationAchievement(context: Context): StateFlow<DailyCompensationAchievement> {
+        if (!achievementInitialized) synchronized(this) {
+            if (!achievementInitialized) {
+                achievementState.value = loadCompensationAchievement(context, LocalDate.now())
+                achievementInitialized = true
+            }
+        }
+        return achievementState
+    }
+
+    private fun loadCompensationAchievement(context: Context, date: LocalDate): DailyCompensationAchievement {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val dateKey = date.toString()
+        val ids = if (prefs.getString(ACHIEVEMENT_DATE, null) == dateKey) {
+            prefs.getStringSet(ACHIEVEMENT_IDS, emptySet()).orEmpty()
+        } else emptySet()
+        return DailyCompensationAchievement(dateKey, ids.size)
+    }
+
+    /**
+     * Store distinct card IDs, not refresh counts. Repeated refreshes therefore cannot
+     * award the same reviewed/suspended card twice in one local calendar day.
+     */
+    fun recordCompensationAchievement(
+        context: Context,
+        date: LocalDate,
+        cardIds: Set<Long>,
+        currentlySuspendedCardIds: Set<Long>,
+        eligibleSuspendedCardIds: Set<Long>
+    ) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val dateKey = date.toString()
+        val ids = if (prefs.getString(ACHIEVEMENT_DATE, null) == dateKey) {
+            prefs.getStringSet(ACHIEVEMENT_IDS, emptySet()).orEmpty().toMutableSet()
+        } else mutableSetOf()
+        ids.addAll(cardIds.filter { it > 0L }.map(Long::toString))
+        val currentSuspended = currentlySuspendedCardIds.map { it.toString() }.toSet()
+        val eligibleSuspended = eligibleSuspendedCardIds.map { it.toString() }.toSet()
+        val previousSuspended = prefs.getStringSet(COMPENSATION_SUSPENDED_IDS, null)
+        if (previousSuspended != null) {
+            val newlySuspended = currentSuspended.filter { it !in previousSuspended && it in eligibleSuspended }
+            ids.addAll(newlySuspended)
+        }
+        prefs.edit()
+            .putString(ACHIEVEMENT_DATE, dateKey)
+            .putStringSet(ACHIEVEMENT_IDS, ids)
+            .putStringSet(COMPENSATION_SUSPENDED_IDS, currentSuspended)
+            .apply()
+        achievementState.value = DailyCompensationAchievement(dateKey, ids.size)
+        achievementInitialized = true
     }
 
     fun load(context: Context): DailyGoalSettings {
