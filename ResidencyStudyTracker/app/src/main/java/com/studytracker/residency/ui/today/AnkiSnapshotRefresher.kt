@@ -76,17 +76,20 @@ internal suspend fun refreshAnkiSnapshot(
             }
 
             val subject = subjectByDeck[deckId]?.trim()?.lowercase()
-            val belongsToCompensation = subject != null &&
-                subject in selectedSubjects && subject !in excludedSubjects
-            if (belongsToCompensation) {
-                if (lastReview >= 0 && !cards.isNull(lastReview)) {
-                    val reviewedAt = cards.getLong(lastReview)
-                    if (reviewedAt >= dayStart && reviewedAt < nextDayStart) achievementCardIds += id
-                }
+            val belongsToSelectedPool = subject != null && subject in selectedSubjects
+            if (belongsToSelectedPool) {
+                // Keep the suspension baseline for every selected book, including today's
+                // book-linked books, so changing the active book cannot create false credits.
                 if (queueValue == -1) currentlySuspendedCompensationIds += id
-                // Cards suspended by Round's confirmed preview are credited on the day
-                // the suspension is applied, even if their first review was earlier.
-                if (id in additionallySuspendedCardIds && queueValue == -1) achievementCardIds += id
+                if (subject !in excludedSubjects) {
+                    if (lastReview >= 0 && !cards.isNull(lastReview)) {
+                        val reviewedAt = cards.getLong(lastReview)
+                        if (reviewedAt >= dayStart && reviewedAt < nextDayStart) achievementCardIds += id
+                    }
+                    // Cards suspended by Round's confirmed preview are credited on the day
+                    // the suspension is applied, even if their first review was earlier.
+                    if (id in additionallySuspendedCardIds && queueValue == -1) achievementCardIds += id
+                }
             }
         }
     }
