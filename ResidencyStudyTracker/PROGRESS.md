@@ -101,4 +101,5 @@
 - [x] Remove the manual compensation-card input from the daily study log; retain the legacy stored field for compatibility with existing logs.
 - [x] Refresh the card snapshot and daily achievement before showing the optional easy-card suspension confirmation.
 - [x] Promote the Anki refresh action to a dedicated card immediately below the Today hero, separate from the daily-goal details.
+- [x] Correct the launcher label from “Rounds” to the required app name “Round”; keep package ID and icon resources unchanged.
 - [ ] Verify unit tests and the signed APK from the exact PR commit; confirm provider timestamp compatibility on the user's installed AnkiDroid version.
