@@ -98,5 +98,7 @@
 - [x] Credit cards suspended through Round's confirmed suspension action on the day they are suspended, even when their first review was earlier.
 - [x] Persist distinct card IDs per local calendar day so repeated refreshes cannot double-count achievement; exclude today's book-linked decks.
 - [x] Replace the manual compensation achievement display with the automatic daily count; keep pool completion and daily achievement separate.
+- [x] Remove the manual compensation-card input from the daily study log; retain the legacy stored field for compatibility with existing logs.
+- [x] Refresh the card snapshot and daily achievement before showing the optional easy-card suspension confirmation.
 - [x] Promote the Anki refresh action to a dedicated card immediately below the Today hero, separate from the daily-goal details.
 - [ ] Verify unit tests and the signed APK from the exact PR commit; confirm provider timestamp compatibility on the user's installed AnkiDroid version.
