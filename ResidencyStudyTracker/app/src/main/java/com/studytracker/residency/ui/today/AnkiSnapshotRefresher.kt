@@ -40,6 +40,7 @@ internal suspend fun refreshAnkiSnapshot(
     val subjectByDeck = DailyGoalPreferencesStore.loadDeckMappings(context)
     val excludedSubjects = currentBookSubjects.map { it.trim().lowercase() }.toSet()
     val achievementCardIds = linkedSetOf<Long>()
+    val currentlySuspendedCompensationIds = linkedSetOf<Long>()
 
     val reviewColumns = arrayOf("_id", "deck_id", "reps", "queue", "last_review_time_secs")
     var reviewTimestampAvailable = true
@@ -82,6 +83,7 @@ internal suspend fun refreshAnkiSnapshot(
                     val reviewedAt = cards.getLong(lastReview)
                     if (reviewedAt >= dayStart && reviewedAt < nextDayStart) achievementCardIds += id
                 }
+                if (queueValue == -1) currentlySuspendedCompensationIds += id
                 // Cards suspended by Round's confirmed preview are credited on the day
                 // the suspension is applied, even if their first review was earlier.
                 if (id in additionallySuspendedCardIds && queueValue == -1) achievementCardIds += id
@@ -95,7 +97,7 @@ internal suspend fun refreshAnkiSnapshot(
     }
     DailyGoalPreferencesStore.saveDeckSnapshot(context.applicationContext, snapshot)
     DailyGoalPreferencesStore.recordCompensationAchievement(
-        context.applicationContext, today, achievementCardIds
+        context.applicationContext, today, achievementCardIds, currentlySuspendedCompensationIds
     )
     StudyPlanSurfaceUpdater.refreshNow(context.applicationContext)
     return reviewTimestampAvailable
