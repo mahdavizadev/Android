@@ -104,7 +104,8 @@ object DailyGoalPreferencesStore {
         context: Context,
         date: LocalDate,
         cardIds: Set<Long>,
-        currentlySuspendedCardIds: Set<Long>
+        currentlySuspendedCardIds: Set<Long>,
+        eligibleSuspendedCardIds: Set<Long>
     ) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dateKey = date.toString()
@@ -112,14 +113,17 @@ object DailyGoalPreferencesStore {
             prefs.getStringSet(ACHIEVEMENT_IDS, emptySet()).orEmpty().toMutableSet()
         } else mutableSetOf()
         ids.addAll(cardIds.filter { it > 0L }.map(Long::toString))
+        val currentSuspended = currentlySuspendedCardIds.map { it.toString() }.toSet()
+        val eligibleSuspended = eligibleSuspendedCardIds.map { it.toString() }.toSet()
         val previousSuspended = prefs.getStringSet(COMPENSATION_SUSPENDED_IDS, null)
         if (previousSuspended != null) {
-            ids.addAll(currentlySuspendedCardIds.map(Long::toString) - previousSuspended)
+            val newlySuspended = currentSuspended.filter { it !in previousSuspended && it in eligibleSuspended }
+            ids.addAll(newlySuspended)
         }
         prefs.edit()
             .putString(ACHIEVEMENT_DATE, dateKey)
             .putStringSet(ACHIEVEMENT_IDS, ids)
-            .putStringSet(COMPENSATION_SUSPENDED_IDS, currentlySuspendedCardIds.map(Long::toString).toSet())
+            .putStringSet(COMPENSATION_SUSPENDED_IDS, currentSuspended)
             .apply()
         achievementState.value = DailyCompensationAchievement(dateKey, ids.size)
         achievementInitialized = true
