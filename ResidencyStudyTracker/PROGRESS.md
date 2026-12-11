@@ -121,3 +121,10 @@
 - [x] Update the baseline/progress on first Today visit when read permission is already granted, and on the existing Anki refresh action; do not prompt unexpectedly at app launch.
 - [x] Keep all reads local and read-only; no Anki card, scheduling, Room schema, migration, or daily-log changes.
 - [ ] Run unit tests and the signed release APK build for this exact commit; verify provider search compatibility on the user's installed AnkiDroid version.
+
+## Current fix — recover Anki due-review objective after late first open
+- [x] Reconstruct a missed daily baseline from distinct cards already rated today plus cards still due, without double-counting card IDs.
+- [x] Repair an undersized baseline captured after the user had already studied; freeze the recovered set on later refreshes.
+- [x] Add unit tests for late-capture recovery and subsequent baseline freezing.
+- [ ] Run unit tests and verify the signed release APK for the exact PR commit.
+- [ ] User to review and merge; do not merge automatically.
