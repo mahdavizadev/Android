@@ -47,13 +47,14 @@ import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
 
 private enum class SettingsPage(val title: String, val description: String) {
-    PLAN("Study plan", "Dates, daily hours and pace calculation"),
-    DAILY_GOALS("Daily goals", "Choose activities and Anki compensation subjects"),
-    ROUNDS("Rounds & mocks", "Round dates, pace round and mock days"),
-    GROUPS("Groups", "Group order, page totals and reading segments"),
-    SUBJECTS("Books & order", "Set book sequence, groups and page counts"),
+    PLAN("Schedule & pace", "Exam date, daily hours and pace calculation"),
+    ROUNDS("Rounds & mocks", "Round dates, pace round and mock-day exclusions"),
+    GROUPS("Reading groups", "Group order, page totals and reading segments"),
+    SUBJECTS("Books & page counts", "Book sequence, groups and page limits"),
+    DAILY_GOALS("Daily goals", "Choose daily activities and compensation workload"),
+    ANKI("Anki", "Deck selection, book mapping, display and timer"),
     APPEARANCE("Appearance", "Color palette and light or dark mode"),
-    REMINDERS("Reminders & backup", "Daily notifications and data backup")
+    REMINDERS("Reminders & data", "Daily notifications, backup and restore")
 }
 
 @Composable
@@ -61,6 +62,7 @@ fun SettingsScreen(
     container: AppContainer,
     onBack: () -> Unit,
     onOpenImport: () -> Unit,
+    onOpenAnkiSettings: () -> Unit = {},
     isCurrent: Boolean = true
 ) {
     val vm = appViewModel(container) { SettingsViewModel(it) }
@@ -90,11 +92,16 @@ fun SettingsScreen(
     ) {
         if (c != null) {
             if (page == null) {
-                SettingsPage.entries.forEach { item -> SettingsPageRow(item) { pageName = item.name } }
+                SettingsPage.entries.forEach { item ->
+                    SettingsPageRow(item) {
+                        if (item == SettingsPage.ANKI) onOpenAnkiSettings() else pageName = item.name
+                    }
+                }
             } else {
                 when (page) {
                     SettingsPage.PLAN -> PlanSection(c, vm, onOpenImport)
                     SettingsPage.DAILY_GOALS -> DailyGoalsSection(c, container)
+                    SettingsPage.ANKI -> Unit
                     SettingsPage.ROUNDS -> {
                         RoundsSection(c, vm)
                         MocksSection(c, vm)
@@ -127,6 +134,7 @@ private fun SettingsPageRow(page: SettingsPage, onClick: () -> Unit) {
                         when (page) {
                             SettingsPage.PLAN -> R.drawable.ic_today
                             SettingsPage.DAILY_GOALS -> R.drawable.ic_progress
+                            SettingsPage.ANKI -> R.drawable.ic_anki
                             SettingsPage.ROUNDS -> R.drawable.ic_exams
                             SettingsPage.GROUPS -> R.drawable.ic_progress
                             SettingsPage.SUBJECTS -> R.drawable.ic_subjects

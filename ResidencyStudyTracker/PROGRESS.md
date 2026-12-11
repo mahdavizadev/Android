@@ -103,3 +103,12 @@
 - [x] Promote the Anki refresh action to a dedicated card immediately below the Today hero, separate from the daily-goal details.
 - [x] Correct the launcher label from “Rounds” to the required app name “Round”; keep package ID and icon resources unchanged.
 - [ ] Verify unit tests and the signed APK from the exact PR commit; confirm provider timestamp compatibility on the user's installed AnkiDroid version.
+
+
+## Current change — Today dashboard, shared Anki refresh, and settings organization
+- [x] Publish each refreshed Anki deck snapshot through shared observable local state, so Today refresh updates the Anki dashboard without another full scan.
+- [x] Add a compact daily-goal status summary above the reading hero; retain the detailed goal breakdown under More.
+- [x] Calculate tomorrow's compensation-card target from the latest log, tomorrow's planned book(s), and remaining reading days; retain the existing tomorrow page-linked Anki forecast.
+- [x] Replace the Anki tab's configuration-heavy screen with a read-only deck-statistics dashboard; move deck selection, book mapping, display, and timer controls into Settings.
+- [x] Add a dedicated Anki settings destination while preserving the existing local AnkiDroid provider and suspension-confirmation workflow.
+- [ ] Run unit tests and the signed release APK build for this exact commit; inspect the full diff and verify dashboard statistics on-device.

@@ -383,7 +383,12 @@ private fun saveDailySnapshot(
 }
 
 @Composable
-fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
+fun AnkiScreen(
+    onOpenSettings: () -> Unit,
+    onOpenTimerSettings: () -> Unit,
+    settingsOnly: Boolean = false,
+    onBack: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
@@ -519,7 +524,9 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
     }
 
     ResponsiveContent {
-        AppTopBar(title = "Anki", onOpenSettings = onOpenSettings)
+        AppTopBar(title = if (settingsOnly) "Anki settings" else "Anki",
+            onOpenSettings = if (settingsOnly) null else onOpenSettings,
+            onBack = if (settingsOnly) onBack else null)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
@@ -573,6 +580,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
                         ScreenState.Denied -> Text("AnkiDroid database permission was not granted.")
                         is ScreenState.Failed -> Text(current.message)
                         is ScreenState.Ready -> {
+                            if (!settingsOnly) {
                             val chosen = selectedDecks(current.data, selectedIds)
                             // Hide selected parent decks when their subdecks are present; the subject list
                             // should contain the actual subdecks, not an empty parent row.
@@ -748,6 +756,9 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
                                 }
                             }
                             Text("Suspended cards are excluded. The saved snapshot appears immediately; tap Refresh to read the latest counts from AnkiDroid.", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Text("Deck statistics are shown on the Anki tab. Manage deck selection and mappings here.", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
