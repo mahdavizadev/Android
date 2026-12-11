@@ -35,12 +35,6 @@ import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
 
 data class DailyCompensationAchievement(val date: String, val count: Int)
-data class DailyAnkiReviewAchievement(
-    val date: String,
-    val target: Int = 0,
-    val completed: Int = 0,
-    val captured: Boolean = false
-)
 
 data class DeckCardSnapshot(
     val id: Long,
@@ -61,20 +55,12 @@ object DailyGoalPreferencesStore {
     private const val ACHIEVEMENT_DATE = "compensation_achievement_date"
     private const val ACHIEVEMENT_IDS = "compensation_achievement_card_ids"
     private const val COMPENSATION_SUSPENDED_IDS = "compensation_suspended_card_ids"
-    private const val ANKI_REVIEW_DATE = "anki_review_goal_date"
-    private const val ANKI_REVIEW_IDS = "anki_review_goal_card_ids"
-    private const val ANKI_REVIEW_TARGET = "anki_review_goal_target"
-    private const val ANKI_REVIEW_COMPLETED = "anki_review_goal_completed"
-    private const val ANKI_REVIEW_CAPTURED = "anki_review_goal_captured"
-    private const val ANKI_REVIEW_DEFAULT_APPLIED = "anki_review_goal_default_applied"
     private const val SEP = "\u001F"
     private val deckSnapshotState = MutableStateFlow<List<DeckCardSnapshot>>(emptyList())
     @Volatile private var deckSnapshotInitialized = false
     private val settingsState = MutableStateFlow(DailyGoalSettings())
     private val ankiState = MutableStateFlow<List<AnkiBookProgress>>(emptyList())
     private val achievementState = MutableStateFlow(DailyCompensationAchievement("", 0))
-    private val ankiReviewAchievementState = MutableStateFlow(DailyAnkiReviewAchievement(""))
-    @Volatile private var ankiReviewAchievementInitialized = false
     @Volatile private var achievementInitialized = false
     @Volatile private var settingsInitialized = false
     @Volatile private var ankiInitialized = false
@@ -130,64 +116,6 @@ object DailyGoalPreferencesStore {
         return achievementState
     }
 
-    fun observeAnkiReviewAchievement(context: Context): StateFlow<DailyAnkiReviewAchievement> {
-        if (!ankiReviewAchievementInitialized) synchronized(this) {
-            if (!ankiReviewAchievementInitialized) {
-                ankiReviewAchievementState.value = loadAnkiReviewAchievement(context, LocalDate.now())
-                ankiReviewAchievementInitialized = true
-            }
-        }
-        return ankiReviewAchievementState
-    }
-
-    private fun loadAnkiReviewAchievement(context: Context, date: LocalDate): DailyAnkiReviewAchievement {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val key = date.toString()
-        val captured = prefs.getString(ANKI_REVIEW_DATE, null) == key &&
-            prefs.getBoolean(ANKI_REVIEW_CAPTURED, false)
-        return if (captured) DailyAnkiReviewAchievement(
-            key,
-            prefs.getInt(ANKI_REVIEW_TARGET, 0).coerceAtLeast(0),
-            prefs.getInt(ANKI_REVIEW_COMPLETED, 0).coerceAtLeast(0),
-            true
-        ) else DailyAnkiReviewAchievement(key)
-    }
-
-    /** Null means no baseline has been captured for this date; an empty set is a valid zero-card baseline. */
-    fun loadAnkiReviewBaseline(context: Context, date: LocalDate): Set<Long>? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString(ANKI_REVIEW_DATE, null) != date.toString() ||
-            !prefs.getBoolean(ANKI_REVIEW_CAPTURED, false)) return null
-        return prefs.getStringSet(ANKI_REVIEW_IDS, emptySet()).orEmpty()
-            .mapNotNull { it.toLongOrNull() }.toSet()
-    }
-
-    /** The due-card IDs are written only on the first capture of the local calendar day. */
-    fun saveAnkiReviewProgress(
-        context: Context,
-        date: LocalDate,
-        baseline: Set<Long>,
-        reviewedToday: Set<Long>
-    ): DailyAnkiReviewAchievement {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val dateKey = date.toString()
-        val existing = loadAnkiReviewBaseline(context, date)
-        val fixedBaseline = existing ?: baseline.filter { it > 0L }.toSet()
-        val completed = com.studytracker.residency.domain.DailyGoalEngine
-            .reviewedDueCardCount(fixedBaseline, reviewedToday)
-        prefs.edit()
-            .putString(ANKI_REVIEW_DATE, dateKey)
-            .putStringSet(ANKI_REVIEW_IDS, fixedBaseline.map(Long::toString).toSet())
-            .putInt(ANKI_REVIEW_TARGET, fixedBaseline.size)
-            .putInt(ANKI_REVIEW_COMPLETED, completed)
-            .putBoolean(ANKI_REVIEW_CAPTURED, true)
-            .apply()
-        val result = DailyAnkiReviewAchievement(dateKey, fixedBaseline.size, completed, true)
-        ankiReviewAchievementState.value = result
-        ankiReviewAchievementInitialized = true
-        return result
-    }
-
     private fun loadCompensationAchievement(context: Context, date: LocalDate): DailyCompensationAchievement {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dateKey = date.toString()
@@ -232,17 +160,9 @@ object DailyGoalPreferencesStore {
 
     fun load(context: Context): DailyGoalSettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val stored = prefs.getString(ENABLED, null)
-        val enabled = stored?.split(",")
+        val enabled = prefs.getString(ENABLED, null)?.split(",")
             ?.mapNotNull { runCatching { DailyTask.valueOf(it) }.getOrNull() }
-            ?.toMutableSet() ?: mutableSetOf(DailyTask.MAIN_BOOK, DailyTask.ANKI)
-        if (!prefs.getBoolean(ANKI_REVIEW_DEFAULT_APPLIED, false)) {
-            enabled += DailyTask.ANKI_REVIEWS
-            prefs.edit()
-                .putString(ENABLED, enabled.joinToString(",") { it.name })
-                .putBoolean(ANKI_REVIEW_DEFAULT_APPLIED, true)
-                .apply()
-        }
+            ?.toSet() ?: setOf(DailyTask.MAIN_BOOK, DailyTask.ANKI)
         val compensation = prefs.getString(COMPENSATION, "").orEmpty()
             .split(SEP).filter { it.isNotBlank() }
         return DailyGoalSettings(enabled, compensation)
@@ -347,12 +267,6 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
             description = "Combines page-linked cards for the current book with compensation from previously studied books.",
             checked = DailyTask.ANKI in settings.enabled,
             onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.ANKI, it))) }
-        )
-        GoalToggle(
-            title = "Anki reviews due today",
-            description = "Captures Anki's due queue once per day, including learning cards currently due. Only cards from that baseline count as completed.",
-            checked = DailyTask.ANKI_REVIEWS in settings.enabled,
-            onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.ANKI_REVIEWS, it))) }
         )
         val futureRound = config.settings.paceRoundId > 1
         GoalToggle(

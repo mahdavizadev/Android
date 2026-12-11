@@ -29,7 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +45,9 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -95,18 +98,27 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val vm = appViewModel(container) { TodayViewModel(it) }
     val ui by vm.ui.collectAsStateWithLifecycle()
 
-    // Capture once on the first Today visit of each day when Anki permission is already granted.
-    // Never prompt unexpectedly on launch; the existing Refresh action handles permission.
+    // Capture on the first Today visit of a day and re-check completion whenever the app
+    // returns from Anki. This only runs with existing read permission and never prompts on launch.
     val readyForDueCapture = ui as? TodayUi.Ready
-    LaunchedEffect(
-        readyForDueCapture?.today,
-        readyForDueCapture?.dailyGoalSettings?.enabled?.contains(DailyTask.ANKI_REVIEWS)
-    ) {
-        if (readyForDueCapture != null &&
-            DailyTask.ANKI_REVIEWS in readyForDueCapture.dailyGoalSettings.enabled &&
+    val dueGoalEnabled = readyForDueCapture != null &&
+        DailyTask.ANKI_REVIEWS in readyForDueCapture.dailyGoalSettings.enabled
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, dueGoalEnabled) {
+        if (dueGoalEnabled &&
             context.checkSelfPermission(ANKI_READ_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            withContext(Dispatchers.IO) { runCatching { refreshDailyAnkiReviewGoal(context) } }
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { runCatching { refreshDailyAnkiReviewGoal(context) } }
+                    }
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        } else {
+            onDispose { }
         }
     }
 
