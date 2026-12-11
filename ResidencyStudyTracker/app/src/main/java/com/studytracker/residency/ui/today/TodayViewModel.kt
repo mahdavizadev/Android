@@ -66,6 +66,7 @@ sealed interface TodayUi {
         val dailyGoalSettings: DailyGoalSettings = DailyGoalSettings(),
         val linkedAnki: LinkedAnkiProgress? = null,
         val compensation: CompensationTarget? = null,
+        val tomorrowCompensation: CompensationTarget? = null,
         val activeAnkiBooks: List<String> = emptyList()
     ) : TodayUi
 }
@@ -261,6 +262,20 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                     remainingDays = remainingStudyDays
                 )
             } else null
+            val tomorrowReadingDays = if (range == null) 0 else
+                (maxOf(n + 1, range.first)..range.last).count { !PaceEngine.isMock(c, it) }
+            val tomorrowBooks = tomorrowPlan.first.map { it.subject }.toSet()
+            val tomorrowCompensation = if (range != null && n + 1 in range && tomorrowReadingDays > 0 &&
+                DailyTask.ANKI in goalSettings.enabled
+            ) {
+                DailyGoalEngine.compensationTarget(
+                    selectedSubjects = goalSettings.compensationSubjects,
+                    currentBook = tomorrowBooks.firstOrNull(),
+                    progress = ankiProgress,
+                    currentBooks = tomorrowBooks,
+                    remainingDays = tomorrowReadingDays
+                )
+            } else null
             val ahead = if (inside) PaceEngine.aheadBehind(c, log, n) else 0.0
             val round = PaceEngine.paceRound(c)
             val outsideNote = when {
@@ -299,6 +314,7 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 dailyGoalSettings = goalSettings,
                 linkedAnki = linkedAnki,
                 compensation = compensation,
+                tomorrowCompensation = tomorrowCompensation,
                 activeAnkiBooks = activeBookSubjects
             )
         } catch (e: Exception) {

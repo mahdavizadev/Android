@@ -56,12 +56,41 @@ object DailyGoalPreferencesStore {
     private const val ACHIEVEMENT_IDS = "compensation_achievement_card_ids"
     private const val COMPENSATION_SUSPENDED_IDS = "compensation_suspended_card_ids"
     private const val SEP = "\u001F"
+    private val deckSnapshotState = MutableStateFlow<List<DeckCardSnapshot>>(emptyList())
+    @Volatile private var deckSnapshotInitialized = false
     private val settingsState = MutableStateFlow(DailyGoalSettings())
     private val ankiState = MutableStateFlow<List<AnkiBookProgress>>(emptyList())
     private val achievementState = MutableStateFlow(DailyCompensationAchievement("", 0))
     @Volatile private var achievementInitialized = false
     @Volatile private var settingsInitialized = false
     @Volatile private var ankiInitialized = false
+
+    fun observeDeckSnapshot(context: Context): StateFlow<List<DeckCardSnapshot>> {
+        if (!deckSnapshotInitialized) synchronized(this) {
+            if (!deckSnapshotInitialized) {
+                deckSnapshotState.value = loadDeckSnapshot(context)
+                deckSnapshotInitialized = true
+            }
+        }
+        return deckSnapshotState
+    }
+
+    private fun loadDeckSnapshot(context: Context): List<DeckCardSnapshot> {
+        val json = runCatching {
+            JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(DECK_SNAPSHOT, "[]").orEmpty())
+        }.getOrNull() ?: return emptyList()
+        return (0 until json.length()).mapNotNull { index ->
+            val item = json.optJSONObject(index) ?: return@mapNotNull null
+            val total = item.optInt("total").coerceAtLeast(0)
+            val kept = item.optInt("kept").coerceAtLeast(0)
+            val suspended = item.optInt("suspended").coerceAtLeast(0)
+            DeckCardSnapshot(
+                id = item.optLong("id"), name = item.optString("name"), total = total,
+                kept = kept, suspended = suspended, reviewed = item.optInt("reviewed", kept)
+            )
+        }.filter { it.name.isNotBlank() }
+    }
 
     fun observeSettings(context: Context): StateFlow<DailyGoalSettings> {
         if (!settingsInitialized) synchronized(this) {
@@ -179,6 +208,8 @@ object DailyGoalPreferencesStore {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(DECK_SNAPSHOT, json.toString()).apply()
+        deckSnapshotState.value = decks
+        deckSnapshotInitialized = true
         ankiState.value = loadMappedAnkiProgress(context)
         ankiInitialized = true
         StudyPlanSurfaceUpdater.refresh(context)

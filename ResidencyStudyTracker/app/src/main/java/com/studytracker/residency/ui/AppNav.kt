@@ -57,6 +57,7 @@ import com.studytracker.residency.R
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.ui.exams.ExamsScreen
 import com.studytracker.residency.ui.anki.AnkiScreen
+import com.studytracker.residency.ui.anki.AnkiDashboardScreen
 import com.studytracker.residency.ui.anki.PaceMonitorSettingsScreen
 import com.studytracker.residency.ui.imports.ImportScreen
 import com.studytracker.residency.ui.log.LogScreen
@@ -78,6 +79,7 @@ object Routes {
     const val LOG = "log"
     const val ANKI = "anki"
     const val ANKI_TIMER_SETTINGS = "anki_timer_settings"
+    const val ANKI_SETTINGS = "anki_settings"
     const val SUBJECTS = "subjects"
     const val SETTINGS = "settings"
     const val IMPORT = "import"
@@ -256,10 +258,23 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                 LogScreen(container = container, onOpenSettings = openSettings)
             }
             composable(Routes.ANKI) {
-                AnkiScreen(
-                    onOpenSettings = openSettings,
-                    onOpenTimerSettings = { navController.navigate(Routes.ANKI_TIMER_SETTINGS) { launchSingleTop = true } }
-                )
+                AnkiDashboardScreen(onOpenSettings = openSettings)
+            }
+            composable(
+                route = Routes.ANKI_SETTINGS,
+                enterTransition = { slideInHorizontally(appTween()) { it / 4 } + fadeIn(appTween()) },
+                exitTransition = { slideOutHorizontally(appTween()) { -it / 4 } + fadeOut(appTween()) },
+                popEnterTransition = { slideInHorizontally(appTween()) { -it / 4 } + fadeIn(appTween()) },
+                popExitTransition = { slideOutHorizontally(appTween()) { it / 4 } + fadeOut(appTween()) }
+            ) {
+                Box(Modifier.fillMaxSize().background(colors.background).navigationBarsPadding()) {
+                    AnkiScreen(
+                        onOpenSettings = openSettings,
+                        onOpenTimerSettings = { navController.navigate(Routes.ANKI_TIMER_SETTINGS) { launchSingleTop = true } },
+                        settingsOnly = true,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
             }
             composable(
                 route = Routes.ANKI_TIMER_SETTINGS,
@@ -296,6 +311,9 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                         isCurrent = route == Routes.SETTINGS,
                         onOpenImport = {
                             navController.navigate(Routes.IMPORT) { launchSingleTop = true }
+                        },
+                        onOpenAnkiSettings = {
+                            navController.navigate(Routes.ANKI_SETTINGS) { launchSingleTop = true }
                         }
                     )
                 }

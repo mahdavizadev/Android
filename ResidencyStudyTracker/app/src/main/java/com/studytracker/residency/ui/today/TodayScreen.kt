@@ -259,23 +259,25 @@ internal fun TodayContent(
                     verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
+                    item(key = "goal-summary") { DailyGoalsSummaryCard(ui) }
                     item(key = "hero") { Hero(ui, onLogBook) }
                     if (DailyTask.ANKI in ui.dailyGoalSettings.enabled) {
                         item(key = "anki-refresh") {
                             AnkiRefreshAction(onRefreshAnki, isRefreshingAnki, ankiRefreshMessage)
                         }
                     }
-                    item(key = "daily-goals") { DailyGoalsCard(ui) }
                     item(key = "anki-timer") { AnkiTimerLaunchCard() }
                     item(key = "more-toggle") {
                         TextButton(
                             onClick = { showMore = !showMore },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (showMore) "Less" else "More · recommendations, history & groups")
+                            Text(if (showMore) "Less" else "More · detailed goals, recommendations & history")
                         }
                     }
                     if (showMore) {
+                        item(key = "daily-goals-details") { DailyGoalsCard(ui) }
+                        item(key = "recommendations")                    if (showMore) {
                         item(key = "recommendations") { Recommendations(ui) }
                         ui.yesterday?.let { y ->
                             item(key = "yesterday") {
@@ -325,7 +327,60 @@ internal fun TodayContent(
 }
 
 
+
 @Composable
+private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
+    val colors = LocalAppColors.current
+    val enabled = ui.dailyGoalSettings.enabled
+    if (enabled.isEmpty()) return
+    val reading = ui.target as? DayTarget.Reading
+    val readingDone = reading?.let { ui.todayPages >= it.pages } ?: false
+    val compensation = ui.compensation
+    val tomorrowCompensation = ui.tomorrowCompensation
+    AppCard(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            SectionHeader("Daily goal status")
+            Text(if (ui.target is DayTarget.MockDay) "MOCK DAY" else "LIVE",
+                style = MaterialTheme.typography.labelSmall, color = colors.brand, fontWeight = FontWeight.Bold)
+        }
+        if (DailyTask.MAIN_BOOK in enabled) {
+            val target = reading?.pages?.let { formatFigure(it, 0) } ?: "—"
+            val remaining = reading?.let { (it.pages - ui.todayPages).coerceAtLeast(0.0) }
+            GoalStatusLine("Reading", if (reading == null) "No reading target" else
+                "${formatFigure(ui.todayPages.toDouble(), 0)} / $target pages · ${formatFigure(remaining ?: 0.0, 0)} left",
+                if (readingDone) colors.ok else colors.brand)
+        }
+        if (DailyTask.RAPID_REVIEW in enabled) {
+            GoalStatusLine("Rapid review", if (ui.rapidReviewDone) "Done" else "Pending",
+                if (ui.rapidReviewDone) colors.ok else colors.muted)
+        }
+        if (DailyTask.TEST in enabled) {
+            GoalStatusLine("Tests", if (ui.testDone) "Done" else "Pending",
+                if (ui.testDone) colors.ok else colors.muted)
+        }
+        if (DailyTask.ANKI in enabled) {
+            ui.linkedAnki?.let { GoalStatusLine("Book cards", "Tomorrow · ${it.tomorrowLoad} cards", colors.brand) }
+            if (compensation != null && compensation.totalCards > 0) {
+                val today = ui.compensationCompleted.coerceAtLeast(0)
+                GoalStatusLine("Compensation", "${today} / ${compensation.cards} today · ${tomorrowCompensation?.cards ?: 0} tomorrow",
+                    if (compensation.cards > 0 && today >= compensation.cards) colors.ok else colors.brand)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoalStatusLine(title: String, value: String, tint: androidx.compose.ui.graphics.Color) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+        Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = tint)
+    }
+}
+
+@Composable
+private fun AnkiRefreshAction(@Composable
 private fun AnkiRefreshAction(
     onRefresh: () -> Unit,
     refreshing: Boolean,
@@ -490,7 +545,14 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
                     detail = if (poolRemaining == 0) "All done" else "$poolRemaining new/active left",
                     tint = if (poolRemaining == 0) colors.ok else colors.brand
                 )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Tomorrow's compensation", style = AppText.caption, color = colors.muted)
+                    Text("${ui.tomorrowCompensation?.cards ?: 0} cards",
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                }
                 Text(
+                    "Kept: ${compensation.keptCards} · Suspended: ${compensation.suspendedCards} · " +
+                        "$poolRemaining remaining across ${compensation.remainingDays} study days.",                Text(
                     "Kept: ${compensation.keptCards} · Suspended: ${compensation.suspendedCards} · " +
                         "$poolRemaining remaining across ${compensation.remainingDays} study days.",
                     style = AppText.caption,
