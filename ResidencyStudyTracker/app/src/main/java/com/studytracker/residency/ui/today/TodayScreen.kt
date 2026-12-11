@@ -101,14 +101,19 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
             refreshing = true
             refreshMessage = null
             try {
+                val trackingAvailable = withContext(Dispatchers.IO) {
+                    refreshAnkiSnapshot(context, (ui as? TodayUi.Ready)?.activeAnkiBooks?.toSet().orEmpty())
+                }
                 val preview = withContext(Dispatchers.IO) { previewEasyCardsForSuspension(context) }
                 if (preview.totalCards > 0) {
                     pendingSuspensionPreview = preview
                     showSuspensionConfirm = true
-                } else {
-                    val trackingAvailable = withContext(Dispatchers.IO) {
-                        refreshAnkiSnapshot(context, (ui as? TodayUi.Ready)?.activeAnkiBooks?.toSet().orEmpty())
+                    refreshMessage = if (trackingAvailable) {
+                        "Anki trackers updated. Review the optional suspension preview below."
+                    } else {
+                        "Anki totals updated; daily review timestamps are unavailable in this AnkiDroid version."
                     }
+                } else {
                     refreshMessage = if (trackingAvailable) {
                         "Anki refreshed. No cards matched the suspension rule."
                     } else {
