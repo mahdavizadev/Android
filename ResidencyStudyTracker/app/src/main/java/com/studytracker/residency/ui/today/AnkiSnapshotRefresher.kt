@@ -18,9 +18,25 @@ internal fun refreshDailyAnkiReviewGoal(context: Context) {
     val resolver = context.contentResolver
     val cardsUri = Uri.parse("content://com.ichi2.anki.flashcards/cards")
     val today = LocalDate.now()
-    val baseline = DailyGoalPreferencesStore.loadAnkiReviewBaseline(context, today)
-        ?: queryCardIds(resolver, cardsUri, "is:due")
+    val existingBaseline = DailyGoalPreferencesStore.loadAnkiReviewBaseline(context, today)
+    val dueNow = queryCardIds(resolver, cardsUri, "is:due")
     val reviewedToday = queryCardIds(resolver, cardsUri, "rated:1")
+
+    // If Round was first opened after studying, the stored "baseline" may contain only
+    // the few cards still due. Recover the missing start-of-day workload from today's
+    // distinct rated cards plus the cards that remain due. The size check makes this a
+    // one-time repair: after the recovered set is saved, later refreshes keep it frozen.
+    val baseline = when {
+        existingBaseline == null -> dueNow + reviewedToday
+        reviewedToday.size > existingBaseline.size -> existingBaseline + reviewedToday
+        else -> existingBaseline
+    }
+    if (existingBaseline != null && baseline != existingBaseline) {
+        context.getSharedPreferences("daily_goal_preferences", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("anki_review_goal_captured", false)
+            .apply()
+    }
     DailyGoalPreferencesStore.saveAnkiReviewProgress(context, today, baseline, reviewedToday)
 }
 
