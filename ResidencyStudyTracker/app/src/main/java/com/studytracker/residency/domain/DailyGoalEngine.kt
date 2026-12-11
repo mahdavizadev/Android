@@ -88,6 +88,22 @@ object DailyGoalEngine {
     fun reviewedDueCardCount(dueCardIds: Set<Long>, reviewedCardIds: Set<Long>): Int =
         dueCardIds.intersect(reviewedCardIds).size
 
+    /**
+     * Recover a missed first-of-day snapshot. When no snapshot exists, or when the stored
+     * snapshot is smaller than the number of distinct cards already rated today, include
+     * those rated cards alongside the cards still due. Once the snapshot is large enough,
+     * keep it unchanged on subsequent refreshes.
+     */
+    fun recoverDailyReviewBaseline(
+        existingBaseline: Set<Long>?,
+        dueNow: Set<Long>,
+        reviewedToday: Set<Long>
+    ): Set<Long> = when {
+        existingBaseline == null -> dueNow + reviewedToday
+        reviewedToday.size > existingBaseline.size -> existingBaseline + reviewedToday
+        else -> existingBaseline
+    }
+
     private fun safeDays(days: Int) = days.coerceAtLeast(1)
 
     /**
