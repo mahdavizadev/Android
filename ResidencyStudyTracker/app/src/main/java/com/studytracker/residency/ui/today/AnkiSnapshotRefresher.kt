@@ -13,6 +13,36 @@ import java.time.ZoneId
  * to Today, the widget and the quiet notification. Returns false only when the connected
  * AnkiDroid provider does not expose its per-card last-review timestamp.
  */
+/**
+ * Ask Anki's own browser search to identify cards due now. This includes review cards and
+ * learning cards Anki currently considers due, without interpreting raw scheduler due values.
+ * The first result set is frozen for the local calendar day; later refreshes only update which
+ * baseline cards have been answered (rated:1). Both queries are read-only.
+ */
+internal fun refreshDailyAnkiReviewGoal(context: Context) {
+    val resolver = context.contentResolver
+    val cardsUri = Uri.parse("content://com.ichi2.anki.flashcards/cards")
+    val today = LocalDate.now()
+    val baseline = DailyGoalPreferencesStore.loadAnkiReviewBaseline(context, today)
+        ?: queryCardIds(resolver, cardsUri, "is:due")
+    val reviewedToday = queryCardIds(resolver, cardsUri, "rated:1")
+    DailyGoalPreferencesStore.saveAnkiReviewProgress(context, today, baseline, reviewedToday)
+}
+
+private fun queryCardIds(
+    resolver: android.content.ContentResolver,
+    cardsUri: Uri,
+    ankiSearch: String
+): Set<Long> {
+    val ids = linkedSetOf<Long>()
+    resolver.query(cardsUri, arrayOf("_id"), ankiSearch, null, null)
+        ?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow("_id")
+            while (cursor.moveToNext()) ids += cursor.getLong(idColumn)
+        } ?: throw IllegalStateException("AnkiDroid did not return card data for $ankiSearch.")
+    return ids
+}
+
 internal suspend fun refreshAnkiSnapshot(
     context: Context,
     currentBookSubjects: Set<String> = emptySet(),
@@ -101,5 +131,8 @@ internal suspend fun refreshAnkiSnapshot(
         currentlySuspendedCardIds, eligibleSuspendedCompensationIds
     )
     StudyPlanSurfaceUpdater.refreshNow(context.applicationContext)
+    // Keep this separate from the collection snapshot: it uses Anki's own due search and
+    // freezes the daily target, while the completion query only intersects today's rated cards.
+    runCatching { refreshDailyAnkiReviewGoal(context.applicationContext) }
     return reviewTimestampAvailable
 }
