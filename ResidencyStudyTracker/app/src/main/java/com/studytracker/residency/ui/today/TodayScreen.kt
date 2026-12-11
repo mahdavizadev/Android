@@ -104,7 +104,7 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     val dueGoalEnabled = readyForDueCapture != null &&
         DailyTask.ANKI_REVIEWS in readyForDueCapture.dailyGoalSettings.enabled
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, dueGoalEnabled) {
+    DisposableEffect(lifecycleOwner, dueGoalEnabled, readyForDueCapture?.today) {
         if (dueGoalEnabled &&
             context.checkSelfPermission(ANKI_READ_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
