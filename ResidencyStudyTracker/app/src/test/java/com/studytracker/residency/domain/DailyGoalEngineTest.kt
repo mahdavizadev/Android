@@ -26,6 +26,27 @@ class DailyGoalEngineTest {
         assertFalse(plan.dayComplete)
     }
 
+    @Test fun daily_anki_review_baseline_recovers_when_first_capture_happens_after_studying() {
+        val remainingDue = (1L..7L).toSet()
+        val alreadyReviewed = (8L..167L).toSet()
+        val recovered = DailyGoalEngine.recoverDailyReviewBaseline(
+            existingBaseline = remainingDue,
+            dueNow = remainingDue,
+            reviewedToday = alreadyReviewed
+        )
+        assertEquals(167, recovered.size)
+        assertEquals(160, DailyGoalEngine.reviewedDueCardCount(recovered, alreadyReviewed))
+    }
+
+    @Test fun daily_anki_review_baseline_stays_frozen_after_recovery() {
+        val frozen = (1L..167L).toSet()
+        val reviewedToday = (8L..167L).toSet()
+        assertEquals(
+            frozen,
+            DailyGoalEngine.recoverDailyReviewBaseline(frozen, setOf(168L, 169L), reviewedToday)
+        )
+    }
+
     @Test fun daily_anki_review_goal_credits_only_distinct_cards_from_the_start_of_day_due_set() {
         val dueAtStart = setOf(10L, 20L, 30L, 40L)
         val reviewedToday = setOf(10L, 30L, 50L, 60L)
