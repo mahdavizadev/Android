@@ -116,15 +116,16 @@
 
 ## Current change — Anki due reviews as a daily objective
 - [x] Add a separate, enabled-by-default daily goal for Anki reviews due today; automatically add it once to existing users' daily-goal preferences without overriding later user choices.
-- [x] Capture the start-of-day due-card IDs once per local calendar day using AnkiDroid's read-only `is:due` browser search, which includes due review and learning cards; freeze the target across later refreshes.
-- [x] Count completion only when a card from that fixed baseline appears in Anki's `rated:1` search for today; newly introduced cards and unrelated reviews do not inflate the objective.
+- [x] Capture only green review cards due today using AnkiDroid's read-only `is:due -is:learn` search; exclude the red learning queue.
+- [x] Count completion only for baseline cards found by Anki's `rated:1 is:review` search, which excludes first-time learning cards while retaining review cards that enter relearning after an Again answer.
 - [x] Update the baseline/progress on first Today visit when read permission is already granted, and on the existing Anki refresh action; do not prompt unexpectedly at app launch.
 - [x] Keep all reads local and read-only; no Anki card, scheduling, Room schema, migration, or daily-log changes.
 - [ ] Run unit tests and the signed release APK build for this exact commit; verify provider search compatibility on the user's installed AnkiDroid version.
 
-## Current fix — recover Anki due-review objective after late first open
-- [x] Reconstruct a missed daily baseline from distinct cards already rated today plus cards still due, without double-counting card IDs.
-- [x] Repair an undersized baseline captured after the user had already studied; freeze the recovered set on later refreshes.
-- [x] Add unit tests for late-capture recovery and subsequent baseline freezing.
+## Current fix — count only Anki's green review workload
+- [x] Replace the broad `is:due` baseline with `is:due -is:learn`, matching the green review count rather than including red learning cards.
+- [x] Replace broad `rated:1` completion/recovery with `rated:1 is:review`, excluding first-time learning cards while retaining review cards that lapse into relearning today.
+- [x] Add a one-time query-version migration that invalidates the old inflated baseline and reconstructs today's target with the corrected searches.
+- [x] Add unit tests showing late recovery excludes newly learning cards.
 - [ ] Run unit tests and verify the signed release APK for the exact PR commit.
 - [ ] User to review and merge; do not merge automatically.

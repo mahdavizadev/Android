@@ -89,10 +89,9 @@ object DailyGoalEngine {
         dueCardIds.intersect(reviewedCardIds).size
 
     /**
-     * Recover a missed first-of-day snapshot. When no snapshot exists, or when the stored
-     * snapshot is smaller than the number of distinct cards already rated today, include
-     * those rated cards alongside the cards still due. Once the snapshot is large enough,
-     * keep it unchanged on subsequent refreshes.
+     * Recover a missed first-of-day snapshot from the cards still due plus distinct cards
+     * answered today that Anki identifies as review-type cards. The caller must exclude
+     * first-time learning cards from both input sets. Once recovered, keep the set frozen.
      */
     fun recoverDailyReviewBaseline(
         existingBaseline: Set<Long>?,

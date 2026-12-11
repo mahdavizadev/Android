@@ -350,7 +350,7 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
         )
         GoalToggle(
             title = "Anki reviews due today",
-            description = "Captures Anki's due queue once per day, including learning cards currently due. Only cards from that baseline count as completed.",
+            description = "Tracks Anki's green review cards due today. Excludes new cards in learning; reviewed cards from today's green workload count as completed.",
             checked = DailyTask.ANKI_REVIEWS in settings.enabled,
             onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.ANKI_REVIEWS, it))) }
         )
