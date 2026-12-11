@@ -277,6 +277,7 @@ internal fun TodayContent(
                     }
                     if (showMore) {
                         item(key = "daily-goals-details") { DailyGoalsCard(ui) }
+                        item(key = "recommendations")                    if (showMore) {
                         item(key = "recommendations") { Recommendations(ui) }
                         ui.yesterday?.let { y ->
                             item(key = "yesterday") {
@@ -360,11 +361,10 @@ private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
         }
         if (DailyTask.ANKI in enabled) {
             ui.linkedAnki?.let { GoalStatusLine("Book cards", "Tomorrow · ${it.tomorrowLoad} cards", colors.brand) }
-            if ((compensation?.totalCards ?: 0) > 0 || (tomorrowCompensation?.totalCards ?: 0) > 0) {
+            if (compensation != null && compensation.totalCards > 0) {
                 val today = ui.compensationCompleted.coerceAtLeast(0)
-                val todayTarget = compensation?.cards ?: 0
-                GoalStatusLine("Compensation", "${today} / $todayTarget today · ${tomorrowCompensation?.cards ?: 0} tomorrow",
-                    if (todayTarget > 0 && today >= todayTarget) colors.ok else colors.brand)
+                GoalStatusLine("Compensation", "${today} / ${compensation.cards} today · ${tomorrowCompensation?.cards ?: 0} tomorrow",
+                    if (compensation.cards > 0 && today >= compensation.cards) colors.ok else colors.brand)
             }
         }
     }
@@ -380,6 +380,7 @@ private fun GoalStatusLine(title: String, value: String, tint: androidx.compose.
 }
 
 @Composable
+private fun AnkiRefreshAction(@Composable
 private fun AnkiRefreshAction(
     onRefresh: () -> Unit,
     refreshing: Boolean,
@@ -550,6 +551,8 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
                         style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 }
                 Text(
+                    "Kept: ${compensation.keptCards} · Suspended: ${compensation.suspendedCards} · " +
+                        "$poolRemaining remaining across ${compensation.remainingDays} study days.",                Text(
                     "Kept: ${compensation.keptCards} · Suspended: ${compensation.suspendedCards} · " +
                         "$poolRemaining remaining across ${compensation.remainingDays} study days.",
                     style = AppText.caption,

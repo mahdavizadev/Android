@@ -47,14 +47,14 @@ import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
 
 private enum class SettingsPage(val title: String, val description: String) {
-    PLAN("Study plan", "Dates, daily hours and pace calculation"),
-    DAILY_GOALS("Daily goals", "Choose activities and Anki compensation subjects"),
+    PLAN("Schedule & pace", "Exam date, daily hours and pace calculation"),
+    ROUNDS("Rounds & mocks", "Round dates, pace round and mock-day exclusions"),
+    GROUPS("Reading groups", "Group order, page totals and reading segments"),
+    SUBJECTS("Books & page counts", "Book sequence, groups and page limits"),
+    DAILY_GOALS("Daily goals", "Choose daily activities and compensation workload"),
     ANKI("Anki", "Deck selection, book mapping, display and timer"),
-    ROUNDS("Rounds & mocks", "Round dates, pace round and mock days"),
-    GROUPS("Groups", "Group order, page totals and reading segments"),
-    SUBJECTS("Books & order", "Set book sequence, groups and page counts"),
     APPEARANCE("Appearance", "Color palette and light or dark mode"),
-    REMINDERS("Reminders & backup", "Daily notifications and data backup")
+    REMINDERS("Reminders & data", "Daily notifications, backup and restore")
 }
 
 @Composable

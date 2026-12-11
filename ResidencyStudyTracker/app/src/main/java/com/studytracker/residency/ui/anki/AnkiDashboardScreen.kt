@@ -2,12 +2,16 @@ package com.studytracker.residency.ui.anki
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +47,10 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
     var selectedIds by remember {
         mutableStateOf(prefs.getStringSet(ANKI_SELECTED_DECKS, emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet())
     }
+    var sortMode by remember {
+        mutableStateOf(prefs.getString("deck_progress_sort", "NAME") ?: "NAME")
+    }
+    var sortExpanded by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, prefs) {
         val observer = LifecycleEventObserver { _, event ->
@@ -61,11 +69,16 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
             } == true
         }
     }
-    val selected = if (selectedRoots.isEmpty()) emptyList() else snapshots.filter { deck ->
+    val selectedUnsorted = if (selectedRoots.isEmpty()) emptyList() else snapshots.filter { deck ->
         selectedRoots.any { root -> deck.name == root || deck.name.startsWith("$root::") }
     }.filter { deck ->
         !snapshots.any { other -> other.name.startsWith("${deck.name}::") }
-    }.sortedBy { it.name.lowercase() }
+    }
+    val selected = when (sortMode) {
+        "PROGRESS_ASC" -> selectedUnsorted.sortedBy { if (it.total > 0) (it.kept + it.suspended).toDouble() / it.total else 0.0 }
+        "PROGRESS_DESC" -> selectedUnsorted.sortedByDescending { if (it.total > 0) (it.kept + it.suspended).toDouble() / it.total else 0.0 }
+        else -> selectedUnsorted.sortedBy { it.name.lowercase() }
+    }
 
     val colors = LocalAppColors.current
     ResponsiveContent {
@@ -88,6 +101,32 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
                     }
                 }
             } else {
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Box {
+                            OutlinedButton(onClick = { sortExpanded = true }) {
+                                Text(when (sortMode) {
+                                    "PROGRESS_ASC" -> "Progress ↑"
+                                    "PROGRESS_DESC" -> "Progress ↓"
+                                    else -> "Name A–Z"
+                                })
+                            }
+                            DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
+                                listOf(
+                                    "NAME" to "Name (A–Z)",
+                                    "PROGRESS_ASC" to "Progress (lowest first)",
+                                    "PROGRESS_DESC" to "Progress (highest first)"
+                                ).forEach { (value, label) ->
+                                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                                        sortMode = value
+                                        prefs.edit().putString("deck_progress_sort", value).apply()
+                                        sortExpanded = false
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
                 val total = selected.sumOf { it.total }
                 val kept = selected.sumOf { it.kept }
                 val suspended = selected.sumOf { it.suspended }
