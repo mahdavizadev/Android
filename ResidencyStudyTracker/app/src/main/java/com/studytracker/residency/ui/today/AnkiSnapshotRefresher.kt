@@ -9,23 +9,37 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Ask Anki's own browser search to identify cards due now. This includes review cards and
- * learning cards Anki currently considers due, without interpreting raw scheduler due values.
- * The first result set is frozen for the local calendar day; later refreshes only update which
- * baseline cards have been answered (rated:1). Both queries are read-only.
+ * Capture Anki's green review workload, not its red learning queue. Anki's is:due search
+ * includes both review and learning cards, so exclude is:learn. For late-open recovery,
+ * rated:1 is:review includes answered review cards (including reviews that lapsed into
+ * relearning) but excludes first-time learning cards. All provider queries are read-only.
  */
+private const val DAILY_ANKI_REVIEW_FILTER_VERSION = 2
+
 internal fun refreshDailyAnkiReviewGoal(context: Context) {
     val resolver = context.contentResolver
     val cardsUri = Uri.parse("content://com.ichi2.anki.flashcards/cards")
     val today = LocalDate.now()
-    val existingBaseline = DailyGoalPreferencesStore.loadAnkiReviewBaseline(context, today)
-    val dueNow = queryCardIds(resolver, cardsUri, "is:due")
-    val reviewedToday = queryCardIds(resolver, cardsUri, "rated:1")
+    val prefs = context.getSharedPreferences("daily_goal_preferences", Context.MODE_PRIVATE)
 
-    // If Round was first opened after studying, the stored "baseline" may contain only
-    // the few cards still due. Recover the missing start-of-day workload from today's
-    // distinct rated cards plus the cards that remain due. The size check makes this a
-    // one-time repair: after the recovered set is saved, later refreshes keep it frozen.
+    // Invalidate the old is:due/rated:1 baseline once so today's inflated learning-card
+    // count is rebuilt using the green-review-only searches below.
+    if (prefs.getInt("anki_review_goal_filter_version", 0) != DAILY_ANKI_REVIEW_FILTER_VERSION) {
+        prefs.edit()
+            .remove("anki_review_goal_date")
+            .remove("anki_review_goal_card_ids")
+            .putBoolean("anki_review_goal_captured", false)
+            .putInt("anki_review_goal_filter_version", DAILY_ANKI_REVIEW_FILTER_VERSION)
+            .apply()
+    }
+
+    val existingBaseline = DailyGoalPreferencesStore.loadAnkiReviewBaseline(context, today)
+    val dueNow = queryCardIds(resolver, cardsUri, "is:due -is:learn")
+    val reviewedToday = queryCardIds(resolver, cardsUri, "rated:1 is:review")
+
+    // If Round was first opened after studying, recover from the green reviews still due
+    // plus distinct review-type cards answered today. The search excludes first-time learning
+    // cards, so studying new cards cannot inflate this daily review objective.
     val baseline = com.studytracker.residency.domain.DailyGoalEngine.recoverDailyReviewBaseline(
         existingBaseline, dueNow, reviewedToday
     )
@@ -145,8 +159,8 @@ internal suspend fun refreshAnkiSnapshot(
         currentlySuspendedCardIds, eligibleSuspendedCompensationIds
     )
     StudyPlanSurfaceUpdater.refreshNow(context.applicationContext)
-    // Keep this separate from the collection snapshot: it uses Anki's own due search and
-    // freezes the daily target, while the completion query only intersects today's rated cards.
+    // Keep this separate from the collection snapshot: it captures green reviews only,
+    // while completion intersects the baseline with today's answered review-type cards.
     runCatching { refreshDailyAnkiReviewGoal(context.applicationContext) }
     return reviewTimestampAvailable
 }
