@@ -54,6 +54,7 @@ object DailyGoalPreferencesStore {
     private const val DECK_SNAPSHOT = "deck_snapshot"
     private const val ACHIEVEMENT_DATE = "compensation_achievement_date"
     private const val ACHIEVEMENT_IDS = "compensation_achievement_card_ids"
+    private const val COMPENSATION_SUSPENDED_IDS = "compensation_suspended_card_ids"
     private const val SEP = "\u001F"
     private val settingsState = MutableStateFlow(DailyGoalSettings())
     private val ankiState = MutableStateFlow<List<AnkiBookProgress>>(emptyList())
@@ -99,16 +100,26 @@ object DailyGoalPreferencesStore {
      * Store distinct card IDs, not refresh counts. Repeated refreshes therefore cannot
      * award the same reviewed/suspended card twice in one local calendar day.
      */
-    fun recordCompensationAchievement(context: Context, date: LocalDate, cardIds: Set<Long>) {
+    fun recordCompensationAchievement(
+        context: Context,
+        date: LocalDate,
+        cardIds: Set<Long>,
+        currentlySuspendedCardIds: Set<Long>
+    ) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dateKey = date.toString()
         val ids = if (prefs.getString(ACHIEVEMENT_DATE, null) == dateKey) {
             prefs.getStringSet(ACHIEVEMENT_IDS, emptySet()).orEmpty().toMutableSet()
         } else mutableSetOf()
         ids.addAll(cardIds.filter { it > 0L }.map(Long::toString))
+        val previousSuspended = prefs.getStringSet(COMPENSATION_SUSPENDED_IDS, null)
+        if (previousSuspended != null) {
+            ids.addAll(currentlySuspendedCardIds.map(Long::toString) - previousSuspended)
+        }
         prefs.edit()
             .putString(ACHIEVEMENT_DATE, dateKey)
             .putStringSet(ACHIEVEMENT_IDS, ids)
+            .putStringSet(COMPENSATION_SUSPENDED_IDS, currentlySuspendedCardIds.map(Long::toString).toSet())
             .apply()
         achievementState.value = DailyCompensationAchievement(dateKey, ids.size)
         achievementInitialized = true
