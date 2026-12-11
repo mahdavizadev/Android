@@ -26,16 +26,33 @@ class DailyGoalEngineTest {
         assertFalse(plan.dayComplete)
     }
 
-    @Test fun daily_anki_review_baseline_recovers_when_first_capture_happens_after_studying() {
-        val remainingDue = (1L..7L).toSet()
-        val alreadyReviewed = (8L..167L).toSet()
+    @Test fun daily_anki_review_baseline_recovers_green_reviews_without_new_learning_cards() {
+        val remainingGreenReviews = (1L..7L).toSet()
+        val alreadyAnsweredGreenReviews = (8L..167L).toSet()
+        // Newly introduced cards that entered learning are intentionally absent from the
+        // rated:1 is:review result supplied by AnkiDroid.
+        val newlyLearningCards = (168L..637L).toSet()
         val recovered = DailyGoalEngine.recoverDailyReviewBaseline(
-            existingBaseline = remainingDue,
-            dueNow = remainingDue,
-            reviewedToday = alreadyReviewed
+            existingBaseline = null,
+            dueNow = remainingGreenReviews,
+            reviewedToday = alreadyAnsweredGreenReviews
         )
         assertEquals(167, recovered.size)
-        assertEquals(160, DailyGoalEngine.reviewedDueCardCount(recovered, alreadyReviewed))
+        assertEquals(160, DailyGoalEngine.reviewedDueCardCount(recovered, alreadyAnsweredGreenReviews))
+        assertTrue(recovered.intersect(newlyLearningCards).isEmpty())
+    }
+
+    @Test fun daily_anki_review_baseline_repairs_old_undersized_capture_without_learning_cards() {
+        val remainingGreenReviews = (1L..7L).toSet()
+        val alreadyAnsweredGreenReviews = (8L..167L).toSet()
+        val oldPartialCapture = remainingGreenReviews
+        val recovered = DailyGoalEngine.recoverDailyReviewBaseline(
+            existingBaseline = oldPartialCapture,
+            dueNow = remainingGreenReviews,
+            reviewedToday = alreadyAnsweredGreenReviews
+        )
+        assertEquals(167, recovered.size)
+        assertEquals(160, DailyGoalEngine.reviewedDueCardCount(recovered, alreadyAnsweredGreenReviews))
     }
 
     @Test fun daily_anki_review_baseline_stays_frozen_after_recovery() {
