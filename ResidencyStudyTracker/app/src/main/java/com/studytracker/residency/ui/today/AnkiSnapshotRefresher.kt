@@ -9,11 +9,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Reads the current AnkiDroid collection locally and publishes one consistent snapshot
- * to Today, the widget and the quiet notification. Returns false only when the connected
- * AnkiDroid provider does not expose its per-card last-review timestamp.
- */
-/**
  * Ask Anki's own browser search to identify cards due now. This includes review cards and
  * learning cards Anki currently considers due, without interpreting raw scheduler due values.
  * The first result set is frozen for the local calendar day; later refreshes only update which
@@ -43,6 +38,11 @@ private fun queryCardIds(
     return ids
 }
 
+/**
+ * Reads the current AnkiDroid collection locally and publishes one consistent snapshot
+ * to Today, the widget and the quiet notification. Returns false only when the connected
+ * AnkiDroid provider does not expose its per-card last-review timestamp.
+ */
 internal suspend fun refreshAnkiSnapshot(
     context: Context,
     currentBookSubjects: Set<String> = emptySet(),

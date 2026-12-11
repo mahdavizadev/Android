@@ -6,6 +6,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DailyGoalEngineTest {
+    @Test fun daily_goal_completion_includes_the_anki_due_reviews_objective() {
+        val plan = DailyGoalEngine.completion(
+            settings = DailyGoalSettings(enabled = setOf(DailyTask.ANKI_REVIEWS)),
+            isMockDay = false,
+            mockCompleted = false,
+            mainBookTarget = 0,
+            mainBookDone = 0,
+            ankiTarget = 0,
+            ankiDone = 0,
+            ankiReviewsTarget = 8,
+            ankiReviewsDone = 5
+        )
+        val goal = plan.goals.single()
+        assertEquals(DailyTask.ANKI_REVIEWS, goal.task)
+        assertEquals(8, goal.target)
+        assertEquals(5, goal.completed)
+        assertEquals(3, goal.remaining)
+        assertFalse(plan.dayComplete)
+    }
+
     @Test fun daily_anki_review_goal_credits_only_distinct_cards_from_the_start_of_day_due_set() {
         val dueAtStart = setOf(10L, 20L, 30L, 40L)
         val reviewedToday = setOf(10L, 30L, 50L, 60L)

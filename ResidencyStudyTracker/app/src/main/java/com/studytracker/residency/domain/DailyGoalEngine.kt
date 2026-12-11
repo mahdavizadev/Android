@@ -251,7 +251,9 @@ object DailyGoalEngine {
         rapidReviewTarget: Int = 0,
         rapidReviewDone: Int = 0,
         testTarget: Int = 0,
-        testDone: Int = 0
+        testDone: Int = 0,
+        ankiReviewsTarget: Int = 0,
+        ankiReviewsDone: Int = 0
     ): DailyGoalPlan {
         fun result(task: DailyTask, target: Int, done: Int, optional: Boolean = false): GoalResult {
             val t = target.coerceAtLeast(0)
@@ -268,6 +270,7 @@ object DailyGoalEngine {
         val goals = buildList {
             if (DailyTask.MAIN_BOOK in settings.enabled) add(result(DailyTask.MAIN_BOOK, mainBookTarget, mainBookDone, isMockDay))
             if (DailyTask.ANKI in settings.enabled) add(result(DailyTask.ANKI, ankiTarget, ankiDone, isMockDay))
+            if (DailyTask.ANKI_REVIEWS in settings.enabled) add(result(DailyTask.ANKI_REVIEWS, ankiReviewsTarget, ankiReviewsDone, isMockDay))
             if (DailyTask.RAPID_REVIEW in settings.enabled) add(result(DailyTask.RAPID_REVIEW, rapidReviewTarget, rapidReviewDone, isMockDay))
             if (DailyTask.TEST in settings.enabled) add(result(DailyTask.TEST, testTarget, testDone, isMockDay))
         }
