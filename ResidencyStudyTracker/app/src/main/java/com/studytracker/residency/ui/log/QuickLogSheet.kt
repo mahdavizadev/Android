@@ -80,7 +80,6 @@ fun QuickLogSheet(
     var confirmDelete by remember { mutableStateOf(false) }
     val colors = LocalAppColors.current
     val enabledDailyTasks = remember(container) { DailyGoalPreferencesStore.load(container.appContext).enabled }
-    val showCompensationLog = DailyTask.ANKI in enabledDailyTasks
     val showRapidReviewLog = DailyTask.RAPID_REVIEW in enabledDailyTasks
     val showTestLog = DailyTask.TEST in enabledDailyTasks
 
@@ -256,22 +255,6 @@ private fun LogDayTab(
         }
     }
     OutlinedButton(onClick = vm::addEntry, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) { Text("Add other subject") }
-
-    if (showCompensationLog) {
-        SectionHeader("Anki compensation")
-        Text(
-            "Log the number of cards completed toward today's compensation target. This is tracked separately from book-linked Anki progress.",
-            style = AppText.caption, color = colors.muted
-        )
-        Field(
-            value = st.anki,
-            onChange = vm::setAnki,
-            label = "Compensation cards completed",
-            modifier = Modifier.fillMaxWidth(),
-            error = err("anki"),
-            number = true
-        )
-    }
 
     if (showRapidReviewLog || showTestLog) {
         SectionHeader("Parallel daily tasks")
