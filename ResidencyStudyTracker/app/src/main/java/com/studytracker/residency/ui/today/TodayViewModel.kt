@@ -135,14 +135,15 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    val ui: StateFlow<TodayUi> = combine(
-        repo.config,
-        repo.log,
-        _today,
+    private val dailyGoalState = combine(
         DailyGoalPreferencesStore.observeSettings(container.appContext),
         DailyGoalPreferencesStore.observeAnkiProgress(container.appContext),
         DailyGoalPreferencesStore.observeCompensationAchievement(container.appContext)
-    ) { c, log, t, goals, anki, achievement -> build(c, log, t, goals, anki, achievement) }
+    ) { goals, anki, achievement -> Triple(goals, anki, achievement) }
+
+    val ui: StateFlow<TodayUi> = combine(repo.config, repo.log, _today, dailyGoalState) { c, log, t, goals ->
+        build(c, log, t, goals.first, goals.second, goals.third)
+    }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi.Loading)
 
