@@ -455,18 +455,22 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
             }
             val compensation = ui.compensation
             if (compensation != null && compensation.totalCards > 0) {
-                if (compensation.cards > 0 && compensation.subject != null) {
-                    val loggedToday = ui.compensationCompleted.coerceAtLeast(0)
+                val loggedToday = ui.compensationCompleted.coerceAtLeast(0)
+                if ((compensation.cards > 0 && compensation.subject != null) || loggedToday > 0) {
                     val dailyTarget = compensation.cards
                     val remainingToday = (dailyTarget - loggedToday).coerceAtLeast(0)
                     GoalProgressBar(
                         title = "Compensation cards",
-                        subtitle = "Today's pace · ${compensation.subject}",
-                        trailing = "$dailyTarget cards",
-                        progress = if (dailyTarget > 0) (loggedToday.toFloat() / dailyTarget).coerceIn(0f, 1f) else 0f,
-                        progressLabel = "$loggedToday / $dailyTarget cards logged today",
-                        detail = if (remainingToday == 0) "Daily target reached" else "$remainingToday left today",
-                        tint = if (remainingToday == 0) colors.ok else colors.brand
+                        subtitle = "Today's achievement" + (compensation.subject?.let { " · $it" } ?: ""),
+                        trailing = if (dailyTarget > 0) "$dailyTarget target" else "Recorded",
+                        progress = if (dailyTarget > 0) (loggedToday.toFloat() / dailyTarget).coerceIn(0f, 1f) else 1f,
+                        progressLabel = if (dailyTarget > 0) "$loggedToday / $dailyTarget cards today" else "$loggedToday cards credited today",
+                        detail = when {
+                            dailyTarget <= 0 -> "No compensation workload remains"
+                            remainingToday == 0 -> "Daily target reached"
+                            else -> "$remainingToday left today"
+                        },
+                        tint = if (dailyTarget <= 0 || remainingToday == 0) colors.ok else colors.brand
                     )
                 }
                 val poolTotal = compensation.totalCards
