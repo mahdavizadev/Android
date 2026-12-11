@@ -40,7 +40,8 @@ internal suspend fun refreshAnkiSnapshot(
     val subjectByDeck = DailyGoalPreferencesStore.loadDeckMappings(context)
     val excludedSubjects = currentBookSubjects.map { it.trim().lowercase() }.toSet()
     val achievementCardIds = linkedSetOf<Long>()
-    val currentlySuspendedCompensationIds = linkedSetOf<Long>()
+    val currentlySuspendedCardIds = linkedSetOf<Long>()
+    val eligibleSuspendedCompensationIds = linkedSetOf<Long>()
 
     val reviewColumns = arrayOf("_id", "deck_id", "reps", "queue", "last_review_time_secs")
     var reviewTimestampAvailable = true
@@ -75,20 +76,17 @@ internal suspend fun refreshAnkiSnapshot(
                 hasBeenReviewed -> row.kept++
             }
 
+            if (queueValue == -1) currentlySuspendedCardIds += id
             val subject = subjectByDeck[deckId]?.trim()?.lowercase()
-            if (subject != null) {
-                // Snapshot every mapped deck, not just today's selected pool. This prevents
-                // old suspensions being misreported if a book is deselected and later reselected.
-                if (queueValue == -1) currentlySuspendedCompensationIds += id
-                if (subject in selectedSubjects && subject !in excludedSubjects) {
-                    if (lastReview >= 0 && !cards.isNull(lastReview)) {
-                        val reviewedAt = cards.getLong(lastReview)
-                        if (reviewedAt >= dayStart && reviewedAt < nextDayStart) achievementCardIds += id
-                    }
-                    // Cards suspended by Round's confirmed preview are credited on the day
-                    // the suspension is applied, even if their first review was earlier.
-                    if (id in additionallySuspendedCardIds && queueValue == -1) achievementCardIds += id
+            if (subject != null && subject in selectedSubjects && subject !in excludedSubjects) {
+                if (queueValue == -1) eligibleSuspendedCompensationIds += id
+                if (lastReview >= 0 && !cards.isNull(lastReview)) {
+                    val reviewedAt = cards.getLong(lastReview)
+                    if (reviewedAt >= dayStart && reviewedAt < nextDayStart) achievementCardIds += id
                 }
+                // Cards suspended by Round's confirmed preview are credited on the day
+                // the suspension is applied, even if their first review was earlier.
+                if (id in additionallySuspendedCardIds && queueValue == -1) achievementCardIds += id
             }
         }
     }
@@ -99,7 +97,8 @@ internal suspend fun refreshAnkiSnapshot(
     }
     DailyGoalPreferencesStore.saveDeckSnapshot(context.applicationContext, snapshot)
     DailyGoalPreferencesStore.recordCompensationAchievement(
-        context.applicationContext, today, achievementCardIds, currentlySuspendedCompensationIds
+        context.applicationContext, today, achievementCardIds,
+        currentlySuspendedCardIds, eligibleSuspendedCompensationIds
     )
     StudyPlanSurfaceUpdater.refreshNow(context.applicationContext)
     return reviewTimestampAvailable
