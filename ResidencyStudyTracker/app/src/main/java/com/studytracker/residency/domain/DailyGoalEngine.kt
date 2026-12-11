@@ -12,10 +12,10 @@ import kotlin.math.roundToInt
  * after any log or card-state change recalculates every remaining-day target without rewriting
  * historical logs.
  */
-enum class DailyTask { MAIN_BOOK, ANKI, RAPID_REVIEW, TEST }
+enum class DailyTask { MAIN_BOOK, ANKI, ANKI_REVIEWS, RAPID_REVIEW, TEST }
 
 data class DailyGoalSettings(
-    val enabled: Set<DailyTask> = setOf(DailyTask.MAIN_BOOK, DailyTask.ANKI),
+    val enabled: Set<DailyTask> = setOf(DailyTask.MAIN_BOOK, DailyTask.ANKI, DailyTask.ANKI_REVIEWS),
     /** Previously studied books eligible for Anki compensation, in the user's chosen order. */
     val compensationSubjects: List<String> = emptyList()
 )
@@ -84,6 +84,10 @@ data class DailyGoalPlan(
 )
 
 object DailyGoalEngine {
+    /** Only cards in the fixed start-of-day due set earn this objective's completion credit. */
+    fun reviewedDueCardCount(dueCardIds: Set<Long>, reviewedCardIds: Set<Long>): Int =
+        dueCardIds.intersect(reviewedCardIds).size
+
     private fun safeDays(days: Int) = days.coerceAtLeast(1)
 
     /**
@@ -247,7 +251,9 @@ object DailyGoalEngine {
         rapidReviewTarget: Int = 0,
         rapidReviewDone: Int = 0,
         testTarget: Int = 0,
-        testDone: Int = 0
+        testDone: Int = 0,
+        ankiReviewsTarget: Int = 0,
+        ankiReviewsDone: Int = 0
     ): DailyGoalPlan {
         fun result(task: DailyTask, target: Int, done: Int, optional: Boolean = false): GoalResult {
             val t = target.coerceAtLeast(0)
@@ -264,6 +270,7 @@ object DailyGoalEngine {
         val goals = buildList {
             if (DailyTask.MAIN_BOOK in settings.enabled) add(result(DailyTask.MAIN_BOOK, mainBookTarget, mainBookDone, isMockDay))
             if (DailyTask.ANKI in settings.enabled) add(result(DailyTask.ANKI, ankiTarget, ankiDone, isMockDay))
+            if (DailyTask.ANKI_REVIEWS in settings.enabled) add(result(DailyTask.ANKI_REVIEWS, ankiReviewsTarget, ankiReviewsDone, isMockDay))
             if (DailyTask.RAPID_REVIEW in settings.enabled) add(result(DailyTask.RAPID_REVIEW, rapidReviewTarget, rapidReviewDone, isMockDay))
             if (DailyTask.TEST in settings.enabled) add(result(DailyTask.TEST, testTarget, testDone, isMockDay))
         }

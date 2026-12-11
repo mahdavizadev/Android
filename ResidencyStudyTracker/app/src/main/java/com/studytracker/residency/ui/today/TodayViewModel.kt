@@ -19,6 +19,7 @@ import com.studytracker.residency.domain.PlanConfig
 import com.studytracker.residency.domain.Segment
 import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.settings.DailyCompensationAchievement
+import com.studytracker.residency.ui.settings.DailyAnkiReviewAchievement
 import com.studytracker.residency.ui.common.BannerInfo
 import com.studytracker.residency.ui.common.ScreenLogic
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,7 @@ sealed interface TodayUi {
         val yesterday: Yesterday?,
         val todayPages: Int,
         val compensationCompleted: Int = 0,
+        val ankiReviewAchievement: DailyAnkiReviewAchievement = DailyAnkiReviewAchievement(""),
         val rapidReviewDone: Boolean = false,
         val testDone: Boolean = false,
         val blockMinutes: Int,
@@ -136,14 +138,24 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private data class DailyGoalInputs(
+        val settings: DailyGoalSettings,
+        val anki: List<com.studytracker.residency.domain.AnkiBookProgress>,
+        val compensation: DailyCompensationAchievement,
+        val ankiReviews: DailyAnkiReviewAchievement
+    )
+
     private val dailyGoalState = combine(
         DailyGoalPreferencesStore.observeSettings(container.appContext),
         DailyGoalPreferencesStore.observeAnkiProgress(container.appContext),
-        DailyGoalPreferencesStore.observeCompensationAchievement(container.appContext)
-    ) { goals, anki, achievement -> Triple(goals, anki, achievement) }
+        DailyGoalPreferencesStore.observeCompensationAchievement(container.appContext),
+        DailyGoalPreferencesStore.observeAnkiReviewAchievement(container.appContext)
+    ) { goals, anki, achievement, ankiReviews ->
+        DailyGoalInputs(goals, anki, achievement, ankiReviews)
+    }
 
     val ui: StateFlow<TodayUi> = combine(repo.config, repo.log, _today, dailyGoalState) { c, log, t, goals ->
-        build(c, log, t, goals.first, goals.second, goals.third)
+        build(c, log, t, goals.settings, goals.anki, goals.compensation, goals.ankiReviews)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi.Loading)
@@ -165,7 +177,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         today: LocalDate,
         goalSettings: DailyGoalSettings,
         ankiProgress: List<com.studytracker.residency.domain.AnkiBookProgress>,
-        compensationAchievement: DailyCompensationAchievement
+        compensationAchievement: DailyCompensationAchievement,
+        ankiReviewAchievement: DailyAnkiReviewAchievement
     ): TodayUi {
         return try {
             val header = ScreenLogic.header(c, today)
@@ -307,6 +320,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 yesterday = yesterday,
                 todayPages = todayPages,
                 compensationCompleted = compensationAchievement.count.takeIf { compensationAchievement.date == today.toString() } ?: 0,
+                ankiReviewAchievement = ankiReviewAchievement.takeIf { it.date == today.toString() }
+                    ?: DailyAnkiReviewAchievement(today.toString()),
                 rapidReviewDone = log.firstOrNull { it.date == today }?.rapidReviewDone ?: false,
                 testDone = log.firstOrNull { it.date == today }?.testDone ?: false,
                 ahead = ahead,

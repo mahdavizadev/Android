@@ -112,3 +112,12 @@
 - [x] Replace the Anki tab's configuration-heavy screen with a read-only deck-statistics dashboard; move deck selection, book mapping, display, and timer controls into Settings.
 - [x] Add a dedicated Anki settings destination while preserving the existing local AnkiDroid provider and suspension-confirmation workflow.
 - [ ] Run unit tests and the signed release APK build for this exact commit; inspect the full diff and verify dashboard statistics on-device.
+
+
+## Current change — Anki due reviews as a daily objective
+- [x] Add a separate, enabled-by-default daily goal for Anki reviews due today; automatically add it once to existing users' daily-goal preferences without overriding later user choices.
+- [x] Capture the start-of-day due-card IDs once per local calendar day using AnkiDroid's read-only `is:due` browser search, which includes due review and learning cards; freeze the target across later refreshes.
+- [x] Count completion only when a card from that fixed baseline appears in Anki's `rated:1` search for today; newly introduced cards and unrelated reviews do not inflate the objective.
+- [x] Update the baseline/progress on first Today visit when read permission is already granted, and on the existing Anki refresh action; do not prompt unexpectedly at app launch.
+- [x] Keep all reads local and read-only; no Anki card, scheduling, Room schema, migration, or daily-log changes.
+- [ ] Run unit tests and the signed release APK build for this exact commit; verify provider search compatibility on the user's installed AnkiDroid version.
