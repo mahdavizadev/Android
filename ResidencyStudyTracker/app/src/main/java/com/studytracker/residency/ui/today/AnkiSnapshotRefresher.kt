@@ -76,11 +76,11 @@ internal suspend fun refreshAnkiSnapshot(
             }
 
             val subject = subjectByDeck[deckId]?.trim()?.lowercase()
-            if (subject != null && subject in selectedSubjects) {
-                // Keep the suspension baseline for every selected book, including today's
-                // book-linked books, so changing the active book cannot create false credits.
+            if (subject != null) {
+                // Snapshot every mapped deck, not just today's selected pool. This prevents
+                // old suspensions being misreported if a book is deselected and later reselected.
                 if (queueValue == -1) currentlySuspendedCompensationIds += id
-                if (subject !in excludedSubjects) {
+                if (subject in selectedSubjects && subject !in excludedSubjects) {
                     if (lastReview >= 0 && !cards.isNull(lastReview)) {
                         val reviewedAt = cards.getLong(lastReview)
                         if (reviewedAt >= dayStart && reviewedAt < nextDayStart) achievementCardIds += id
