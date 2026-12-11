@@ -10,6 +10,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +42,17 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
     val prefs = remember { context.getSharedPreferences(ANKI_STATS_PREFS, Context.MODE_PRIVATE) }
     var selectedIds by remember {
         mutableStateOf(prefs.getStringSet(ANKI_SELECTED_DECKS, emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet())
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, prefs) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                selectedIds = prefs.getStringSet(ANKI_SELECTED_DECKS, emptySet())
+                    .orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val selectedRoots = snapshots.filter { it.id in selectedIds }.map { it.name }.filter { root ->
         selectedIds.none { id ->
