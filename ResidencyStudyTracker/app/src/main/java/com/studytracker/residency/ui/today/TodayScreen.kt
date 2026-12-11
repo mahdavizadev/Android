@@ -277,7 +277,6 @@ internal fun TodayContent(
                     }
                     if (showMore) {
                         item(key = "daily-goals-details") { DailyGoalsCard(ui) }
-                        item(key = "recommendations")                    if (showMore) {
                         item(key = "recommendations") { Recommendations(ui) }
                         ui.yesterday?.let { y ->
                             item(key = "yesterday") {
@@ -380,7 +379,6 @@ private fun GoalStatusLine(title: String, value: String, tint: androidx.compose.
 }
 
 @Composable
-private fun AnkiRefreshAction(@Composable
 private fun AnkiRefreshAction(
     onRefresh: () -> Unit,
     refreshing: Boolean,
@@ -551,8 +549,6 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
                         style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 }
                 Text(
-                    "Kept: ${compensation.keptCards} · Suspended: ${compensation.suspendedCards} · " +
-                        "$poolRemaining remaining across ${compensation.remainingDays} study days.",                Text(
                     "Kept: ${compensation.keptCards} · Suspended: ${compensation.suspendedCards} · " +
                         "$poolRemaining remaining across ${compensation.remainingDays} study days.",
                     style = AppText.caption,
