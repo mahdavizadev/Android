@@ -12,10 +12,10 @@ import kotlin.math.roundToInt
  * after any log or card-state change recalculates every remaining-day target without rewriting
  * historical logs.
  */
-enum class DailyTask { MAIN_BOOK, ANKI, RAPID_REVIEW, TEST }
+enum class DailyTask { MAIN_BOOK, ANKI, ANKI_REVIEWS, RAPID_REVIEW, TEST }
 
 data class DailyGoalSettings(
-    val enabled: Set<DailyTask> = setOf(DailyTask.MAIN_BOOK, DailyTask.ANKI),
+    val enabled: Set<DailyTask> = setOf(DailyTask.MAIN_BOOK, DailyTask.ANKI, DailyTask.ANKI_REVIEWS),
     /** Previously studied books eligible for Anki compensation, in the user's chosen order. */
     val compensationSubjects: List<String> = emptyList()
 )
@@ -84,6 +84,10 @@ data class DailyGoalPlan(
 )
 
 object DailyGoalEngine {
+    /** Only cards in the fixed start-of-day due set earn this objective's completion credit. */
+    fun reviewedDueCardCount(dueCardIds: Set<Long>, reviewedCardIds: Set<Long>): Int =
+        dueCardIds.intersect(reviewedCardIds).size
+
     private fun safeDays(days: Int) = days.coerceAtLeast(1)
 
     /**

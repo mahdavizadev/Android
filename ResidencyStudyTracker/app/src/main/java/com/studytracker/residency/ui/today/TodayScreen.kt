@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,21 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     var showSuspensionConfirm by remember { mutableStateOf(false) }
     val vm = appViewModel(container) { TodayViewModel(it) }
     val ui by vm.ui.collectAsStateWithLifecycle()
+
+    // Capture once on the first Today visit of each day when Anki permission is already granted.
+    // Never prompt unexpectedly on launch; the existing Refresh action handles permission.
+    val readyForDueCapture = ui as? TodayUi.Ready
+    LaunchedEffect(
+        readyForDueCapture?.today,
+        readyForDueCapture?.dailyGoalSettings?.enabled?.contains(DailyTask.ANKI_REVIEWS)
+    ) {
+        if (readyForDueCapture != null &&
+            DailyTask.ANKI_REVIEWS in readyForDueCapture.dailyGoalSettings.enabled &&
+            context.checkSelfPermission(ANKI_READ_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            withContext(Dispatchers.IO) { runCatching { refreshDailyAnkiReviewGoal(context) } }
+        }
+    }
 
     // One shared workflow is used by both the Today button and pull-to-refresh.
     // First preview the count, then ask once before applying the existing suspension rule.
@@ -358,6 +374,15 @@ private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
             GoalStatusLine("Tests", if (ui.testDone) "Done" else "Pending",
                 if (ui.testDone) colors.ok else colors.muted)
         }
+        if (DailyTask.ANKI_REVIEWS in enabled) {
+            val reviews = ui.ankiReviewAchievement
+            val captured = reviews.captured && reviews.date == ui.today.toString()
+            GoalStatusLine(
+                "Anki reviews",
+                if (captured) "${reviews.completed} / ${reviews.target} due today" else "Refresh Anki to capture today's due cards",
+                if (captured && reviews.completed >= reviews.target) colors.ok else colors.brand
+            )
+        }
         if (DailyTask.ANKI in enabled) {
             ui.linkedAnki?.let { GoalStatusLine("Book cards", "Tomorrow · ${it.tomorrowLoad} cards", colors.brand) }
             if (compensation != null && compensation.totalCards > 0) {
@@ -473,6 +498,27 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
                 progressLabel = if (done) "Completed today" else "Pending",
                 detail = if (done) "Marked complete" else "Mark it done in the daily log",
                 tint = if (done) colors.ok else colors.brand
+            )
+        }
+        if (DailyTask.ANKI_REVIEWS in settings.enabled) {
+            HorizontalDivider(color = colors.outline)
+            val reviews = ui.ankiReviewAchievement
+            val captured = reviews.captured && reviews.date == ui.today.toString()
+            val target = reviews.target.coerceAtLeast(0)
+            val completed = reviews.completed.coerceIn(0, target)
+            GoalProgressBar(
+                title = "Anki reviews due today",
+                subtitle = "Anki due queue, including learning cards",
+                trailing = if (captured) "$target cards" else "Not captured",
+                progress = if (!captured) 0f else if (target == 0) 1f else completed.toFloat() / target,
+                progressLabel = if (captured) "$completed / $target reviewed" else "Open Anki refresh to capture today's due cards",
+                detail = when {
+                    !captured -> "Waiting for AnkiDroid read access or a refresh"
+                    target == 0 -> "Anki reported no cards due at the daily snapshot"
+                    completed >= target -> "Daily due-review target reached"
+                    else -> "${target - completed} cards remaining from the start-of-day due list"
+                },
+                tint = if (captured && completed >= target) colors.ok else colors.brand
             )
         }
         if (DailyTask.ANKI in settings.enabled) {
