@@ -91,6 +91,8 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
     var refreshMessage by remember { mutableStateOf<String?>(null) }
     var pendingSuspensionPreview by remember { mutableStateOf<EasyCardSuspensionPreview?>(null) }
     var showSuspensionConfirm by remember { mutableStateOf(false) }
+    val vm = appViewModel(container) { TodayViewModel(it) }
+    val ui by vm.ui.collectAsStateWithLifecycle()
 
     // One shared workflow is used by both the Today button and pull-to-refresh.
     // First preview the count, then ask once before applying the existing suspension rule.
@@ -104,8 +106,14 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
                     pendingSuspensionPreview = preview
                     showSuspensionConfirm = true
                 } else {
-                    withContext(Dispatchers.IO) { refreshAnkiSnapshot(context) }
-                    refreshMessage = "Anki refreshed. No cards matched the suspension rule."
+                    val trackingAvailable = withContext(Dispatchers.IO) {
+                        refreshAnkiSnapshot(context, (ui as? TodayUi.Ready)?.activeAnkiBooks?.toSet().orEmpty())
+                    }
+                    refreshMessage = if (trackingAvailable) {
+                        "Anki refreshed. No cards matched the suspension rule."
+                    } else {
+                        "Anki totals refreshed, but this AnkiDroid version does not expose daily review timestamps."
+                    }
                 }
             } catch (e: Exception) {
                 refreshMessage = e.message ?: "Could not read AnkiDroid or check the suspension rule."
@@ -123,8 +131,6 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
             runAnkiRefresh()
         } else permissionLauncher.launch(ANKI_READ_PERMISSION)
     }
-    val vm = appViewModel(container) { TodayViewModel(it) }
-    val ui by vm.ui.collectAsStateWithLifecycle()
     var showSheet by rememberSaveable { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<BookReadingRange?>(null) }
 
@@ -176,11 +182,17 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
                                 val result = withContext(Dispatchers.IO) {
                                     val ids = pendingSuspensionPreview?.cardIds.orEmpty()
                                     val counts = suspendPreviewedEasyCards(context, ids)
-                                    refreshAnkiSnapshot(context)
-                                    counts
+                                    val trackingAvailable = refreshAnkiSnapshot(
+                                        context,
+                                        (ui as? TodayUi.Ready)?.activeAnkiBooks?.toSet().orEmpty(),
+                                        ids
+                                    )
+                                    counts to trackingAvailable
                                 }
                                 pendingSuspensionPreview = null
-                                refreshMessage = "Suspended ${result.first} card(s); ${result.second} skipped. Anki and Round are refreshed."
+                                refreshMessage = "Suspended ${result.first} card(s); ${result.second} skipped. " +
+                                    if (result.second) "Anki and Round are refreshed." else
+                                        "Anki totals refreshed; daily review timestamps are unavailable in this AnkiDroid version."
                             } catch (e: Exception) {
                                 refreshMessage = e.message ?: "Suspension or Anki refresh failed."
                             } finally {
@@ -243,7 +255,12 @@ internal fun TodayContent(
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
-                    item(key = "daily-goals") { DailyGoalsCard(ui, onRefreshAnki, isRefreshingAnki, ankiRefreshMessage) }
+                    if (DailyTask.ANKI in ui.dailyGoalSettings.enabled) {
+                        item(key = "anki-refresh") {
+                            AnkiRefreshAction(onRefreshAnki, isRefreshingAnki, ankiRefreshMessage)
+                        }
+                    }
+                    item(key = "daily-goals") { DailyGoalsCard(ui) }
                     item(key = "anki-timer") { AnkiTimerLaunchCard() }
                     item(key = "more-toggle") {
                         TextButton(
@@ -304,7 +321,36 @@ internal fun TodayContent(
 
 
 @Composable
-private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, isRefreshingAnki: Boolean = false, ankiRefreshMessage: String? = null) {
+private fun AnkiRefreshAction(
+    onRefresh: () -> Unit,
+    refreshing: Boolean,
+    message: String?
+) {
+    val colors = LocalAppColors.current
+    AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Anki sync check", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Updates book-linked cards and your compensation pool together.",
+                    style = AppText.caption,
+                    color = colors.muted
+                )
+            }
+            Button(onClick = onRefresh, enabled = !refreshing) {
+                Text(if (refreshing) "Refreshing…" else "↻  Refresh")
+            }
+        }
+        message?.let { Text(it, style = AppText.caption, color = colors.muted) }
+    }
+}
+
+@Composable
+private fun DailyGoalsCard(ui: TodayUi.Ready) {
     val colors = LocalAppColors.current
     val settings = ui.dailyGoalSettings
     val isMock = ui.target is DayTarget.MockDay
@@ -383,19 +429,6 @@ private fun DailyGoalsCard(ui: TodayUi.Ready, onRefreshAnki: () -> Unit = {}, is
             } else {
                 Text("ANKI", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.muted)
             }
-            Text(
-                "One refresh updates both book-linked cards and your selected compensation pool.",
-                style = AppText.caption,
-                color = colors.muted
-            )
-            Button(
-                onClick = onRefreshAnki,
-                enabled = !isRefreshingAnki,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (isRefreshingAnki) "Refreshing all Anki trackers…" else "Refresh all Anki trackers")
-            }
-            ankiRefreshMessage?.let { Text(it, style = AppText.caption, color = colors.muted) }
             if (linked != null && linked.eligibleTotal > 0) {
                 val ankiProgress = if (linked.expectedByPage > 0) {
                     (linked.studied.toFloat() / linked.expectedByPage.toFloat()).coerceIn(0f, 1f)
