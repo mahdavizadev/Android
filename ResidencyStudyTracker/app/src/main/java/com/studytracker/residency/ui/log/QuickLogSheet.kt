@@ -114,7 +114,7 @@ fun QuickLogSheet(
                         Text("Paste report")
                     }
                 }
-                if (st.tab == 0) LogDayTab(st, vm, showCompensationLog, showRapidReviewLog, showTestLog) else ReportTab(st, vm)
+                if (st.tab == 0) LogDayTab(st, vm, showRapidReviewLog, showTestLog) else ReportTab(st, vm)
                 st.message?.let { Text(it, color = colors.bad, style = MaterialTheme.typography.bodyMedium) }
                 if (st.tab == 0 && st.existing) {
                     TextButton(
@@ -212,7 +212,6 @@ private fun DayPickerRow(
 private fun LogDayTab(
     st: QuickLogState,
     vm: QuickLogViewModel,
-    showCompensationLog: Boolean,
     showRapidReviewLog: Boolean,
     showTestLog: Boolean
 ) {
