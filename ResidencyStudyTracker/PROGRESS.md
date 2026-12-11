@@ -91,3 +91,12 @@
 - [x] Move the refresh control directly under the shared ANKI heading, before either book-linked or compensation progress.
 - [x] Label it as refreshing all Anki trackers and explain that one refresh updates both the current-book tracker and the selected compensation pool.
 - [ ] Run build/tests and verify the APK for the exact PR commit.
+
+
+## Current change — automatic Anki compensation daily achievement
+- [x] Read each card's local AnkiDroid last-review timestamp when the provider supports it; count distinct selected compensation cards reviewed today.
+- [x] Credit cards suspended through Round's confirmed suspension action on the day they are suspended, even when their first review was earlier.
+- [x] Persist distinct card IDs per local calendar day so repeated refreshes cannot double-count achievement; exclude today's book-linked decks.
+- [x] Replace the manual compensation achievement display with the automatic daily count; keep pool completion and daily achievement separate.
+- [x] Promote the Anki refresh action to a dedicated card immediately below the Today hero, separate from the daily-goal details.
+- [ ] Verify unit tests and the signed APK from the exact PR commit; confirm provider timestamp compatibility on the user's installed AnkiDroid version.
