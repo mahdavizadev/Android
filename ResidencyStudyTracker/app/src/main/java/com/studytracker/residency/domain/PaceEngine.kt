@@ -72,6 +72,15 @@ object PaceEngine {
         return c.subjects.firstOrNull { it.name.trim().equals(canonical, ignoreCase = true) }
     }
 
+    /** Distinct nonblank log names that do not resolve to a configured subject or alias. */
+    fun unmatchedSubjects(c: PlanConfig, log: List<DayLog>): List<String> =
+        log.asSequence()
+            .flatMap { it.entries.asSequence() }
+            .map { it.subject.trim() }
+            .filter { it.isNotEmpty() && resolveSubject(c, it) == null }
+            .distinctBy { it.lowercase() }
+            .toList()
+
     /** Group of a subject name; unknown subjects belong to group B. */
     fun groupOfSubject(c: PlanConfig, name: String): GroupId =
         resolveSubject(c, name)?.group ?: GroupId.B
@@ -394,12 +403,24 @@ object PaceEngine {
         val n = range.last
         if (n < 1) return emptyList()
         val perDay = DoubleArray(n)
+        val mocks = mockDays(c).toSet()
         for (g in GroupId.values()) {
             val total = effectiveGroupTotal(c, g)
-            val days = readingDays(c, g)
-            if (days.isEmpty() || total <= 0) continue
-            val each = total.toDouble() / days.size
-            for (d in days) if (d in 1..n) perDay[d - 1] += each
+            if (total <= 0) continue
+            val days = effectiveSegments(c)
+                .filter { it.group == g }
+                .flatMap { it.fromDay..it.toDay }
+                .filter { it in range }
+            if (days.isEmpty()) continue
+            fun weight(day: Int): Double =
+                if (day in mocks) {
+                    1.0 - (c.mockDayExclusions[c.dateOf(day)] ?: 1.0).coerceIn(0.5, 1.0)
+                } else 1.0
+            val totalWeight = days.sumOf(::weight)
+            if (totalWeight <= 0.0) continue
+            for (d in days) {
+                if (d in 1..n) perDay[d - 1] += total.toDouble() * weight(d) / totalWeight
+            }
         }
         return cumulative(perDay)
     }
@@ -413,7 +434,7 @@ object PaceEngine {
         for (dl in log) {
             val day = c.dayOf(dl.date)
             // Keep absolute chart indexes, but scope the studied line to this pace round.
-            if (day in range) {
+            if (day in range && day >= 1) {
                 for (e in dl.entries) perDay[day - 1] += max(0, e.pages).toDouble()
             }
         }

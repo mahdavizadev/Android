@@ -144,5 +144,15 @@
 - [x] Compensation daily target continues into the next selected book (in Settings order) when the first book has fewer cards left than today's share; the full daily share is always shown.
 - [x] Carryover only comes from groups whose scheduled segments have all ended before the current segment; a group never carries its own unfinished pages and a group with a later segment is not treated as finished (manual A, B, A layouts).
 - [x] Unit tests added for all three.
-- [ ] Known cosmetic gap: the Today compensation subtitle still names only the first book when a day spills into the next; `CompensationTarget.allocations` holds the per-book split for a follow-up.
+- [x] Today compensation subtitle shows the per-book allocation when a daily quota spills across selected books.
 - [ ] Run unit tests and verify the signed APK build for the exact PR commit; user to review and merge.
+
+
+## Current fix — pace chart integrity, unknown book warnings, and compensation split
+- [x] Guard the cumulative study chart against day-zero/negative indexes when a pace round begins before the configured anchor.
+- [x] Distribute each group's ahead/behind baseline across weighted reading capacity, including half-day mock exclusions.
+- [x] Detect distinct unknown or misspelled book names in logs and show a warning; retain the existing Group B fallback so calculations are not silently reclassified.
+- [x] Scope last-page history by round identity, preventing completed-round pages from leaking into dates outside every round.
+- [x] Show the per-book card allocation in the Today compensation subtitle when the daily quota spans multiple books.
+- [x] Add unit coverage for the day-zero guard, half-day baseline weighting, unmatched subjects, and out-of-round log scope.
+- [ ] Run unit tests and verify the signed release APK from this exact commit; user to review and merge.

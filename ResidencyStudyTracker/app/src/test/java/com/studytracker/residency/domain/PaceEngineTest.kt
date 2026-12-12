@@ -640,4 +640,52 @@ class PaceEngineTest {
             PaceEngine.groupState(updated, emptyList(), GroupId.A, 1).total)
     }
 
+
+    @Test
+    fun studied_cumulative_ignores_day_zero_when_round_starts_before_anchor() {
+        val base = cfg()
+        val c = base.copy(
+            rounds = base.rounds.map {
+                if (it.id == 1) it.copy(start = anchor.minusDays(2)) else it
+            },
+            segments = emptyList()
+        )
+        val log = listOf(
+            DayLog(anchor.minusDays(1), listOf(Entry("Pulmonology", 40)), null, null, null, "")
+        )
+
+        val cumulative = PaceEngine.studiedCumulative(c, log)
+        assertEquals(PaceEngine.roundDayRange(c)!!.last, cumulative.size)
+        assertEquals(0.0, cumulative.first(), 0.0)
+    }
+
+    @Test
+    fun baseline_cumulative_weights_half_excluded_mock_day_as_half_reading_day() {
+        val c = cfg().copy(
+            segments = listOf(
+                Segment(GroupId.A, 1, 6),
+                Segment(GroupId.B, 7, 42),
+                Segment(GroupId.C, 43, 53)
+            ),
+            mockDayExclusions = mapOf(anchor.plusDays(13) to 0.5)
+        )
+
+        val baseline = PaceEngine.baselineCumulative(c)
+        val expectedDay14 = 5450.0 * 0.5 / 31.5 // 36 B days less 4 full mocks and half a mock.
+
+        assertEquals(expectedDay14, baseline[13] - baseline[12], 1e-9)
+    }
+
+    @Test
+    fun unmatched_subjects_reports_unknown_names_once_without_changing_group_fallback() {
+        val c = cfg()
+        val log = listOf(day(c, 1,
+            "Mystery book" to 10,
+            " mystery BOOK " to 5,
+            "pulmo" to 3
+        ))
+
+        assertEquals(listOf("Mystery book"), PaceEngine.unmatchedSubjects(c, log))
+        assertEquals(GroupId.B, PaceEngine.groupOfSubject(c, "Mystery book"))
+    }
 }

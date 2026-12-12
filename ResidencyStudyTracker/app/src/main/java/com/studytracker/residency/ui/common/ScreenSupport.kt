@@ -87,6 +87,10 @@ object ScreenLogic {
             msgs += "Group ${it.group.name} overrun: ${it.overrunPages} pages missing"
             error = true
         }
+        val unmatched = PaceEngine.unmatchedSubjects(c, log)
+        if (unmatched.isNotEmpty()) {
+            msgs += "Unrecognized book names in the reading log: ${unmatched.joinToString(", ")}. These entries are currently assigned to Group B."
+        }
         val integrity = PaceEngine.integrity(c)
         if (!integrity.ok) {
             error = true
