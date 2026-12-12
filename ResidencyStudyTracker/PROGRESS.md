@@ -184,3 +184,10 @@
 - [x] Include direct parent-level cards once in the visible Anki progress totals as an unassigned bucket until moved to a subdeck.
 - [x] Keep assignment destinations limited to descendants of the relevant parent deck; user chooses each card's destination.
 - [ ] Run unit tests and signed release APK build for this exact commit; verify the artifact before asking the user to merge.
+
+
+## Follow-up — make card assignment discoverable
+- [x] Always show parent decks that contain subdecks in the Anki dashboard assignment area, regardless of which decks are selected for progress statistics or whether cached direct-card totals are positive.
+- [x] Always expose the same parent-deck assignment entry in Anki settings; direct cards are read from AnkiDroid only when the user opens a parent deck.
+- [x] Keep assignment per-card and user-directed; no automatic moves.
+- [ ] Build and test this exact commit, then verify the APK artifact.

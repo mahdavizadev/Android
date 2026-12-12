@@ -567,10 +567,12 @@ fun AnkiScreen(
                             val chosen = selectedDecks(current.data, selectedIds)
                             // Find parent decks for the selected subdecks even when the user selected
                             // only the 27 leaf decks. Assignment must not depend on selecting the parent.
+                            // Always expose parent decks that have subdecks. The assignment
+                            // manager itself reads direct parent cards on demand, so its entry point
+                            // must not disappear merely because the parent was not selected for stats.
                             val parentDecks = current.data.decks.filter { parent ->
-                                parent.totalCards > 0 && current.data.decks.any { child ->
-                                    child.name.startsWith("${parent.name}::") &&
-                                        chosen.any { selected -> selected.id == child.id || selected.name.startsWith("${child.name}::") }
+                                current.data.decks.any { child ->
+                                    child.name.startsWith("${parent.name}::")
                                 }
                             }
                             // Count direct parent-level cards once as an unassigned bucket, alongside
@@ -769,9 +771,8 @@ fun AnkiScreen(
                             Text("Suspended cards are excluded. The saved snapshot appears immediately; tap Refresh to read the latest counts from AnkiDroid.", style = MaterialTheme.typography.bodySmall)
                             } else {
                                 Text("Deck statistics are shown on the Anki tab. Manage deck selection and mappings here.", style = MaterialTheme.typography.bodySmall)
-                                val settingsParents = selectedDecks(current.data, selectedIds).filter { deck ->
-                                    current.data.decks.any { it.name.startsWith("${deck.name}::") } &&
-                                        deck.totalCards > 0
+                                val settingsParents = current.data.decks.filter { deck ->
+                                    current.data.decks.any { it.name.startsWith("${deck.name}::") }
                                 }
                                 if (settingsParents.isNotEmpty()) {
                                     SectionHeader("Unassigned parent-deck cards")
