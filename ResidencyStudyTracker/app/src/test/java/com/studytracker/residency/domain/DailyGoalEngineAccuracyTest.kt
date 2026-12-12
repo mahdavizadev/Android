@@ -83,4 +83,56 @@ class DailyGoalEngineAccuracyTest {
         assertEquals(10, t.cards)
         assertEquals(listOf(CompensationAllocation("Pulmonology", 10)), t.allocations)
     }
+
+    private fun pool(kept: Int) = listOf(AnkiBookProgress("Pulmonology", 300, kept, 0))
+
+    @Test
+    fun compensation_target_stays_fixed_while_cards_are_studied_today() {
+        // Pool of 300, 10 days left: 30 cards today, no matter how many are already done.
+        for (done in listOf(0, 10, 29, 30)) {
+            val t = DailyGoalEngine.compensationTarget(
+                selectedSubjects = listOf("Pulmonology"),
+                progress = pool(kept = done),
+                remainingDays = 10,
+                creditedToday = done
+            )
+            assertEquals("done=$done", 30, t.cards)
+        }
+    }
+
+    @Test
+    fun compensation_allocation_covers_only_what_is_left_of_todays_target() {
+        val t = DailyGoalEngine.compensationTarget(
+            selectedSubjects = listOf("Pulmonology"),
+            progress = pool(kept = 10),
+            remainingDays = 10,
+            creditedToday = 10
+        )
+        assertEquals(30, t.cards)
+        assertEquals(listOf(CompensationAllocation("Pulmonology", 20)), t.allocations)
+    }
+
+    @Test
+    fun compensation_last_day_does_not_report_done_at_half_the_workload() {
+        val t = DailyGoalEngine.compensationTarget(
+            selectedSubjects = listOf("Pulmonology"),
+            progress = pool(kept = 150),
+            remainingDays = 1,
+            creditedToday = 150
+        )
+        assertEquals(300, t.cards)
+    }
+
+    @Test
+    fun compensation_target_survives_finishing_the_whole_pool_today() {
+        val t = DailyGoalEngine.compensationTarget(
+            selectedSubjects = listOf("Pulmonology"),
+            progress = pool(kept = 300),
+            remainingDays = 1,
+            creditedToday = 300
+        )
+        assertEquals(300, t.cards)
+        assertEquals(null, t.subject)
+        assertEquals(emptyList<CompensationAllocation>(), t.allocations)
+    }
 }
