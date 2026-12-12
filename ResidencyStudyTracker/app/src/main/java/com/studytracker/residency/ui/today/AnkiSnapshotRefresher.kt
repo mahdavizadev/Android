@@ -2,11 +2,11 @@ package com.studytracker.residency.ui.today
 
 import android.content.Context
 import android.net.Uri
+import com.studytracker.residency.domain.AnkiDay
 import com.studytracker.residency.domain.CompensationCredit
 import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.settings.DeckCardSnapshot
 import com.studytracker.residency.work.StudyPlanSurfaceUpdater
-import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -15,16 +15,16 @@ import java.time.ZoneId
  * rated:1 is:review includes answered review cards (including reviews that lapsed into
  * relearning) but excludes first-time learning cards. All provider queries are read-only.
  */
-private const val DAILY_ANKI_REVIEW_FILTER_VERSION = 2
+private const val DAILY_ANKI_REVIEW_FILTER_VERSION = 3
 
 internal fun refreshDailyAnkiReviewGoal(context: Context) {
     val resolver = context.contentResolver
     val cardsUri = Uri.parse("content://com.ichi2.anki.flashcards/cards")
-    val today = LocalDate.now()
+    val today = DailyGoalPreferencesStore.ankiToday(context)
     val prefs = context.getSharedPreferences("daily_goal_preferences", Context.MODE_PRIVATE)
 
-    // Invalidate the old is:due/rated:1 baseline once so today's inflated learning-card
-    // count is rebuilt using the green-review-only searches below.
+    // Version 3: the baseline is no longer grown after capture, excludes cards first learned
+    // today, and follows Anki's day rollover. Rebuild today's baseline once under those rules.
     if (prefs.getInt("anki_review_goal_filter_version", 0) != DAILY_ANKI_REVIEW_FILTER_VERSION) {
         prefs.edit()
             .remove("anki_review_goal_date")
@@ -37,19 +37,16 @@ internal fun refreshDailyAnkiReviewGoal(context: Context) {
     val existingBaseline = DailyGoalPreferencesStore.loadAnkiReviewBaseline(context, today)
     val dueNow = queryCardIds(resolver, cardsUri, "is:due -is:learn")
     val reviewedToday = queryCardIds(resolver, cardsUri, "rated:1 is:review")
+    // Cards first answered today can graduate to review type within the day, but they were
+    // never part of this morning's due reviews. Null when this AnkiDroid cannot run the search.
+    val introducedToday = runCatching { queryCardIds(resolver, cardsUri, "introduced:1") }.getOrNull()
 
     // If Round was first opened after studying, recover from the green reviews still due
     // plus distinct review-type cards answered today. The search excludes first-time learning
     // cards, so studying new cards cannot inflate this daily review objective.
     val baseline = com.studytracker.residency.domain.DailyGoalEngine.recoverDailyReviewBaseline(
-        existingBaseline, dueNow, reviewedToday
+        existingBaseline, dueNow, reviewedToday, introducedToday
     )
-    if (existingBaseline != null && baseline != existingBaseline) {
-        context.getSharedPreferences("daily_goal_preferences", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("anki_review_goal_captured", false)
-            .apply()
-    }
     DailyGoalPreferencesStore.saveAnkiReviewProgress(context, today, baseline, reviewedToday)
 }
 
@@ -105,10 +102,13 @@ internal suspend fun refreshAnkiSnapshot(
     data class Counts(var total: Int = 0, var kept: Int = 0, var suspended: Int = 0, var reviewed: Int = 0)
     val counts = mutableMapOf<Long, Counts>()
     val cardsUri = Uri.parse("content://com.ichi2.anki.flashcards/cards")
-    val today = LocalDate.now()
+    // Anki's day, not the calendar day: it rolls over at the configured hour (4 AM by default),
+    // matching what introduced:1 / rated:1 / is:due use.
+    val rolloverHour = DailyGoalPreferencesStore.loadAnkiRolloverHour(context)
+    val today = DailyGoalPreferencesStore.ankiToday(context)
     val zone = ZoneId.systemDefault()
-    val dayStart = today.atStartOfDay(zone).toEpochSecond()
-    val nextDayStart = today.plusDays(1).atStartOfDay(zone).toEpochSecond()
+    val dayStart = AnkiDay.startEpochSecond(today, zone, rolloverHour)
+    val nextDayStart = AnkiDay.endEpochSecond(today, zone, rolloverHour)
     val selectedSubjects = DailyGoalPreferencesStore.load(context).compensationSubjects
         .map { it.trim().lowercase() }.toSet()
     val subjectByDeck = DailyGoalPreferencesStore.loadDeckMappings(context)
@@ -192,5 +192,6 @@ internal suspend fun refreshAnkiSnapshot(
     // Keep this separate from the collection snapshot: it captures green reviews only,
     // while completion intersects the baseline with today's answered review-type cards.
     runCatching { refreshDailyAnkiReviewGoal(context.applicationContext) }
+        .onFailure { android.util.Log.w("AnkiSnapshot", "Daily review goal refresh failed", it) }
     return reviewTimestampAvailable
 }
