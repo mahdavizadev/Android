@@ -565,16 +565,22 @@ fun AnkiScreen(
                         is ScreenState.Ready -> {
                             if (!settingsOnly) {
                             val chosen = selectedDecks(current.data, selectedIds)
-                            // Parent decks with direct cards stay visible as an explicit unassigned bucket.
-                            // This prevents those cards from disappearing from totals while the user sorts them.
-                            val parentDecks = chosen.filter { deck ->
-                                current.data.decks.any { it.name.startsWith("${deck.name}::") } &&
-                                    deck.totalCards > 0
+                            // Find parent decks for the selected subdecks even when the user selected
+                            // only the 27 leaf decks. Assignment must not depend on selecting the parent.
+                            val parentDecks = current.data.decks.filter { parent ->
+                                parent.totalCards > 0 && current.data.decks.any { child ->
+                                    child.name.startsWith("${parent.name}::") &&
+                                        chosen.any { selected -> selected.id == child.id || selected.name.startsWith("${child.name}::") }
+                                }
                             }
-                            val visibleDecks = chosen.filter { deck ->
-                                val hasChildren = current.data.decks.any { it.name.startsWith("${deck.name}::") }
-                                !hasChildren || deck.totalCards > 0
-                            }.filter { it.totalCards > 0 }
+                            // Count direct parent-level cards once as an unassigned bucket, alongside
+                            // selected subdecks, until the user moves each card into its destination.
+                            val visibleDecks = (
+                                chosen.filter { deck ->
+                                    val hasChildren = current.data.decks.any { it.name.startsWith("${deck.name}::") }
+                                    !hasChildren || deck.totalCards > 0
+                                } + parentDecks
+                            ).distinctBy { it.id }.filter { it.totalCards > 0 }
                             if (selectedIds.isEmpty()) {
                                 Text("No decks selected yet. Choose one or more decks to begin.")
                             } else if (visibleDecks.isEmpty()) {
