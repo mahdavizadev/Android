@@ -201,30 +201,6 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
                             Text("${group.cardCount} cards · $timeLabel", style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
                         }
                     }
-                    val repeated = preview?.repeatedCardsByDeck.orEmpty()
-                    if (repeated.isNotEmpty()) {
-                        Text(
-                            "Other cards with more than 1 repetition (shown for identification only; not suspension candidates):",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            repeated.forEach { deck ->
-                                item(key = "repeated-deck-${deck.deckName}") {
-                                    Text(deck.deckName, style = MaterialTheme.typography.labelMedium)
-                                }
-                                items(deck.cards, key = { it.cardId }) { card ->
-                                    Text(
-                                        "• ${card.questionPreview} · ${card.repetitions} reps",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LocalAppColors.current.muted
-                                    )
-                                }
-                            }
-                        }
-                    }
                     Text(
                         "Cards without a valid study timestamp are excluded. Round will re-check the same study time, deck, and repetition count immediately before suspending; changed cards will be skipped.",
                         style = MaterialTheme.typography.bodySmall
