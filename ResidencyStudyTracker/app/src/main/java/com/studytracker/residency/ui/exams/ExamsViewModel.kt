@@ -49,7 +49,11 @@ sealed interface ExamsUi {
 class ExamsViewModel(private val container: AppContainer) : ViewModel() {
     private val repo = container.repo
     private val _today = MutableStateFlow(container.today())
-    private val _unticked = MutableStateFlow<Set<Int>>(emptySet())
+    private val autoUntickedPrefs = container.appContext.getSharedPreferences("exam_auto_completion", android.content.Context.MODE_PRIVATE)
+    private val _unticked = MutableStateFlow(
+        autoUntickedPrefs.getStringSet("unticked_exam_ids", emptySet()).orEmpty()
+            .mapNotNull { it.toIntOrNull() }.toSet()
+    )
     private val _message = MutableStateFlow<String?>(null)
     private val autoWritten = HashSet<Int>()
 
@@ -108,8 +112,20 @@ class ExamsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setDone(row: ExamRow, checked: Boolean) {
         val id = row.exam.id
-        if (!checked && row.autoDone) _unticked.update { it + id }
-        if (checked) _unticked.update { it - id }
+        if (!checked && row.autoDone) {
+            _unticked.update { updated ->
+                (updated + id).also { ids ->
+                    autoUntickedPrefs.edit().putStringSet("unticked_exam_ids", ids.map { it.toString() }.toSet()).apply()
+                }
+            }
+        }
+        if (checked) {
+            _unticked.update { updated ->
+                (updated - id).also { ids ->
+                    autoUntickedPrefs.edit().putStringSet("unticked_exam_ids", ids.map { it.toString() }.toSet()).apply()
+                }
+            }
+        }
         viewModelScope.launch {
             try {
                 repo.setExamDone(id, checked)

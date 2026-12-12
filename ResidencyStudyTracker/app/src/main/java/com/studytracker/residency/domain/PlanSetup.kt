@@ -101,7 +101,12 @@ object PlanSetup {
             }
         }
 
-        val weights = roundWeights.takeLast(reading.size).drop(completed.size)
+        // The stored round dates are the source of truth: they already encode either the
+        // default ratio or the user's custom durations. Reuse those proportions instead of
+        // silently replacing custom schedules with the built-in defaults.
+        val weights = remaining.map { oldRound ->
+            (ChronoUnit.DAYS.between(oldRound.start, oldRound.end) + 1L).toDouble().coerceAtLeast(1.0)
+        }
         val lengths = if (remaining.isEmpty()) emptyList() else {
             val exact = weights.map { available * it / weights.sum() }
             val result = exact.map { floor(it).toInt() }.toMutableList()

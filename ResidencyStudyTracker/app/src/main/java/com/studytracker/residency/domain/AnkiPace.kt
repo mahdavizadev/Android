@@ -27,7 +27,11 @@ data class DeckSnapshot(
     /** Cards still in the New queue. */
     val newCount: Int,
     /** Cards in the Learning queue (new cards on their learning steps). */
-    val learningCount: Int
+    val learningCount: Int,
+    /** IDs of new cards currently in learning; distinguishes simultaneous graduation/introduction. */
+    val learningCardIds: Set<Long> = emptySet(),
+    /** True only when the provider supplied card type, allowing new-learning cards to be identified. */
+    val learningIdentityAvailable: Boolean = false
 )
 
 enum class CardTimerState { RELAXED, TIGHT, OVER, MOVE_ON }
@@ -66,6 +70,8 @@ class PaceTracker(val config: PaceConfig) {
     private var prev: DeckSnapshot? = null
     private var introduced = 0
     private var oldLearning = 0
+    private var oldLearningIds: Set<Long> = emptySet()
+    private var learningIdentityAvailable = false
     private var completed = 0
     private var pending = 0
     private var answers = 0
@@ -103,6 +109,8 @@ class PaceTracker(val config: PaceConfig) {
         answers = 0
         prev = snapshot
         oldLearning = snapshot?.learningCount ?: 0
+        oldLearningIds = snapshot?.learningCardIds.orEmpty()
+        learningIdentityAvailable = snapshot?.learningIdentityAvailable == true
         newLeft = snapshot?.newCount ?: 0
         refreshBudget()
     }
@@ -116,10 +124,14 @@ class PaceTracker(val config: PaceConfig) {
         if (p == null) {
             prev = b
             oldLearning = b.learningCount
+            oldLearningIds = b.learningCardIds
+            learningIdentityAvailable = b.learningIdentityAvailable
             newLeft = b.newCount
         } else {
             prev = DeckSnapshot(p.totalReps + b.totalReps, p.newCount + b.newCount, p.learningCount + b.learningCount)
             oldLearning += b.learningCount
+            oldLearningIds = oldLearningIds + b.learningCardIds
+            learningIdentityAvailable = learningIdentityAvailable || b.learningIdentityAvailable
         }
     }
 
@@ -185,6 +197,8 @@ class PaceTracker(val config: PaceConfig) {
         if (p == null) {
             prev = snapshot
             oldLearning = snapshot.learningCount
+            oldLearningIds = snapshot.learningCardIds
+            learningIdentityAvailable = snapshot.learningIdentityAvailable
             newLeft = snapshot.newCount
             return
         }
@@ -214,7 +228,13 @@ class PaceTracker(val config: PaceConfig) {
         }
         // Learning cards left over from earlier days are not ours; once they leave, forget them.
         oldLearning = minOf(oldLearning, snapshot.learningCount)
-        pending = (snapshot.learningCount - oldLearning).coerceAtLeast(0)
+        learningIdentityAvailable = learningIdentityAvailable || snapshot.learningIdentityAvailable
+        pending = if (learningIdentityAvailable) {
+            snapshot.learningCardIds.count { it !in oldLearningIds }
+        } else {
+            // Compatibility fallback for providers that do not expose card type/identity.
+            (snapshot.learningCount - oldLearning).coerceAtLeast(0)
+        }
         val raw = (introduced - pending).coerceAtLeast(0)
         completed = if (dReps < 0) raw else maxOf(completed, raw)
         newLeft = snapshot.newCount
@@ -321,8 +341,14 @@ class DeckFocus {
     companion object {
         fun sum(m: Map<Long, DeckSnapshot>, ids: Set<Long>): DeckSnapshot {
             var r = 0L; var n = 0; var l = 0
-            for (id in ids) m[id]?.let { r += it.totalReps; n += it.newCount; l += it.learningCount }
-            return DeckSnapshot(r, n, l)
+            val learningIds = linkedSetOf<Long>()
+            var identityAvailable = ids.isNotEmpty()
+            for (id in ids) m[id]?.let {
+                r += it.totalReps; n += it.newCount; l += it.learningCount
+                learningIds += it.learningCardIds
+                identityAvailable = identityAvailable && it.learningIdentityAvailable
+            }
+            return DeckSnapshot(r, n, l, learningIds, identityAvailable)
         }
     }
 }

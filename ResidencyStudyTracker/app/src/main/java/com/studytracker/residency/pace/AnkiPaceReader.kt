@@ -129,7 +129,7 @@ class AnkiPaceReader(private val context: Context) {
     /** Reads card rows. With [column] and [ids], asks AnkiDroid for just those decks. */
     private fun scanCards(column: String?, ids: Set<Long>?): Scan {
         fun query(withType: Boolean): Scan {
-            val projection = if (withType) arrayOf("deck_id", "reps", "queue", "type")
+            val projection = if (withType) arrayOf("_id", "deck_id", "reps", "queue", "type")
             else arrayOf("deck_id", "reps", "queue")
             val selection = if (column != null && ids != null)
                 "$column IN (${ids.joinToString(",") { "?" }})" else null
@@ -137,9 +137,10 @@ class AnkiPaceReader(private val context: Context) {
             val reps = HashMap<Long, Long>()
             val fresh = HashMap<Long, Int>()
             val learning = HashMap<Long, Int>()
-            val seen = HashSet<Long>()
+            val learningIds = HashMap<Long, MutableSet<Long>>()
             var outside = false
             context.contentResolver.query(CARDS_URI, projection, selection, args, null)?.use { c ->
+                val cardId = if (withType) c.getColumnIndexOrThrow("_id") else -1
                 val deck = c.getColumnIndexOrThrow("deck_id")
                 val rep = c.getColumnIndexOrThrow("reps")
                 val queue = c.getColumnIndexOrThrow("queue")
@@ -148,16 +149,27 @@ class AnkiPaceReader(private val context: Context) {
                     val d = c.getLong(deck)
                     if (d !in selectedIds) continue
                     if (ids != null && d !in ids) outside = true
-                    seen += d
                     reps[d] = (reps[d] ?: 0L) + c.getLong(rep)
                     when (c.getInt(queue)) {
                         0 -> fresh[d] = (fresh[d] ?: 0) + 1
                         // Queue 1 = learning. With "type" we skip lapsed review cards (relearning, type 3).
-                        1 -> if (!withType || c.getInt(type) == 1) learning[d] = (learning[d] ?: 0) + 1
+                        1 -> if (!withType || c.getInt(type) == 1) {
+                            learning[d] = (learning[d] ?: 0) + 1
+                            if (withType) learningIds.getOrPut(d) { linkedSetOf() }.add(c.getLong(cardId))
+                        }
                     }
                 }
             } ?: throw IllegalStateException("AnkiDroid returned no card data")
-            return Scan(seen.associateWith { DeckSnapshot(reps[it] ?: 0L, fresh[it] ?: 0, learning[it] ?: 0) }, outside)
+            val snapshots = selectedIds.associateWith { id ->
+                DeckSnapshot(
+                    totalReps = reps[id] ?: 0L,
+                    newCount = fresh[id] ?: 0,
+                    learningCount = learning[id] ?: 0,
+                    learningCardIds = learningIds[id].orEmpty(),
+                    learningIdentityAvailable = withType
+                )
+            }
+            return Scan(snapshots, outside)
         }
         return when (hasType) {
             false -> query(false)

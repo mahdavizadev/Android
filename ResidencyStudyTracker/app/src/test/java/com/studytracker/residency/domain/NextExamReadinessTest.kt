@@ -62,6 +62,18 @@ class NextExamReadinessTest {
     }
 
     @Test
+    fun manualUntickOverridePreventsMockLogFromHidingExam() {
+        val c = config()
+        val mockLog = listOf(
+            DayLog(anchor.plusDays(7), emptyList(), null, null, Mock(1, null), "")
+        )
+
+        assertNull(NextExamReadinessCalculator.calculate(c, mockLog, anchor))
+        val result = NextExamReadinessCalculator.calculate(c, mockLog, anchor, setOf(2))
+        assertEquals(2, result?.exam?.id)
+    }
+
+    @Test
     fun returnsNullWhenNoUpcomingUnfinishedExamExists() {
         val c = config().copy(exams = config().exams.map { it.copy(done = true) })
 

@@ -76,6 +76,30 @@ class PlanSetupTest {
     }
 
     @Test
+    fun futureRecalculationPreservesCustomRoundDurationProportions() {
+        val today = LocalDate.of(2026, 1, 20)
+        val original = listOf(
+            Round(1, "Round 1", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 10)),
+            Round(2, "Round 2", LocalDate.of(2026, 1, 11), LocalDate.of(2026, 2, 9)),
+            Round(3, "Round 3", LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 19)),
+            Round(4, "Rapid review", LocalDate.of(2026, 2, 20), LocalDate.of(2026, 2, 26))
+        )
+
+        val updated = PlanSetup.recalculateFutureRounds(
+            original, today, LocalDate.of(2026, 2, 16), rapidReviewDays = 7
+        )
+        val reading = updated.filterNot { it.name.contains("review", ignoreCase = true) }
+        val durations = reading.map {
+            ChronoUnit.DAYS.between(it.start, it.end).toInt() + 1
+        }
+
+        assertEquals(original.first(), reading.first())
+        assertEquals(original[1].start, reading[1].start)
+        assertEquals(15, durations[1])
+        assertEquals(5, durations[2])
+    }
+
+    @Test
     fun subjectsAreParsedWithOptionalGroup() {
         val subjects = PlanSetup.parseSubjects(
             "Cardiology | 470 | A\nSurgery | 850",
