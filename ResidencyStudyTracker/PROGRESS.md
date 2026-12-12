@@ -129,3 +129,12 @@
 - [x] Add unit tests showing late recovery excludes newly learning cards.
 - [ ] Run unit tests and verify the signed release APK for the exact PR commit.
 - [ ] User to review and merge; do not merge automatically.
+
+
+## Current fix — Anki debt, compensation spill-over and carryover accounting
+- [x] Book-linked Anki debt: cards reviewed and then suspended stay in the expected total as completed work; only never-reviewed suspended cards leave it. Previously debt was understated by the number of suspended-after-review cards.
+- [x] Compensation daily target continues into the next selected book (in Settings order) when the first book has fewer cards left than today's share; the full daily share is always shown.
+- [x] Carryover only comes from groups whose scheduled segments have all ended before the current segment; a group never carries its own unfinished pages and a group with a later segment is not treated as finished (manual A, B, A layouts).
+- [x] Unit tests added for all three.
+- [ ] Known cosmetic gap: the Today compensation subtitle still names only the first book when a day spills into the next; `CompensationTarget.allocations` holds the per-book split for a follow-up.
+- [ ] Run unit tests and verify the signed APK build for the exact PR commit; user to review and merge.
