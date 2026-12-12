@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +24,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,12 +39,20 @@ import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.components.StatChip
 import com.studytracker.residency.ui.components.ThinProgressBar
 import com.studytracker.residency.ui.theme.LocalAppColors
+import com.studytracker.residency.pace.AnkiPaceReader
+import com.studytracker.residency.ui.today.refreshAnkiSnapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val ANKI_STATS_PREFS = "anki_progress_preferences"
 private const val ANKI_SELECTED_DECKS = "selected_deck_ids"
 
 @Composable
-fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
+fun AnkiDashboardScreen(
+    onOpenSettings: () -> Unit,
+    onAssignParentCards: () -> Unit
+) {
     val context = LocalContext.current
     val snapshots by DailyGoalPreferencesStore.observeDeckSnapshot(context).collectAsStateWithLifecycle()
     val prefs = remember { context.getSharedPreferences(ANKI_STATS_PREFS, Context.MODE_PRIVATE) }
@@ -51,6 +63,9 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
         mutableStateOf(prefs.getString("deck_progress_sort", "NAME") ?: "NAME")
     }
     var sortExpanded by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, prefs) {
         val observer = LifecycleEventObserver { _, event ->
@@ -72,7 +87,8 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
     val selectedUnsorted = if (selectedRoots.isEmpty()) emptyList() else snapshots.filter { deck ->
         selectedRoots.any { root -> deck.name == root || deck.name.startsWith("$root::") }
     }.filter { deck ->
-        !snapshots.any { other -> other.name.startsWith("${deck.name}::") }
+        val hasSubdecks = snapshots.any { other -> other.name.startsWith("${deck.name}::") }
+        !hasSubdecks || deck.total > 0
     }
     val selected = when (sortMode) {
         "PROGRESS_ASC" -> selectedUnsorted.sortedBy { if (it.total > 0) (it.kept + it.suspended).toDouble() / it.total else 0.0 }
@@ -88,6 +104,58 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                            Text("Refresh Anki collection", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Read the latest card counts directly from AnkiDroid.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted
+                            )
+                        }
+                        Button(
+                            enabled = !refreshing,
+                            onClick = {
+                                if (!AnkiPaceReader.hasPermission(context)) {
+                                    refreshMessage = "Connect AnkiDroid in settings to refresh the collection."
+                                    onAssignParentCards()
+                                } else {
+                                    refreshing = true
+                                    refreshMessage = null
+                                    scope.launch {
+                                        try {
+                                            val timestampsAvailable = withContext(Dispatchers.IO) {
+                                                refreshAnkiSnapshot(context)
+                                            }
+                                            refreshMessage = if (timestampsAvailable) {
+                                                "Anki collection updated."
+                                            } else {
+                                                "Card counts updated; AnkiDroid did not expose review timestamps."
+                                            }
+                                        } catch (e: Exception) {
+                                            refreshMessage = "Refresh failed: ${e.message ?: "AnkiDroid could not be read."}"
+                                        } finally {
+                                            refreshing = false
+                                        }
+                                    }
+                                }
+                            }
+                        ) {
+                            if (refreshing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Text("Refresh")
+                        }
+                    }
+                    refreshMessage?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    }
+                }
+            }
             if (selected.isEmpty()) {
                 item {
                     AppCard {
@@ -154,20 +222,42 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = colors.muted)
                     }
                 }
-                items(selected, key = { it.id }) { deck -> DeckStatsCard(deck) }
+                items(selected, key = { it.id }) { deck ->
+                    val isUnassignedParent = snapshots.any { other ->
+                        other.name.startsWith("${deck.name}::")
+                    }
+                    DeckStatsCard(deck, isUnassignedParent, onAssignParentCards)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DeckStatsCard(deck: DeckCardSnapshot) {
+private fun DeckStatsCard(
+    deck: DeckCardSnapshot,
+    isUnassignedParent: Boolean,
+    onAssignParentCards: () -> Unit
+) {
     val colors = LocalAppColors.current
     val newCards = (deck.total - deck.kept - deck.suspended).coerceAtLeast(0)
     val noLongerNew = (deck.kept + deck.suspended).coerceAtMost(deck.total)
     val keptPercent = if (deck.total > 0) deck.kept * 100.0 / deck.total else 0.0
     AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(deck.name, style = MaterialTheme.typography.titleSmall)
+        Text(
+            if (isUnassignedParent) "Unassigned · ${deck.name}" else deck.name,
+            style = MaterialTheme.typography.titleSmall
+        )
+        if (isUnassignedParent) {
+            Text(
+                "These cards are still stored directly in the parent deck.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted
+            )
+            OutlinedButton(onClick = onAssignParentCards, modifier = Modifier.fillMaxWidth()) {
+                Text("Assign cards to subdecks")
+            }
+        }
         ThinProgressBar(
             progress = if (deck.total > 0) noLongerNew.toFloat() / deck.total else 0f,
             color = colors.ok,

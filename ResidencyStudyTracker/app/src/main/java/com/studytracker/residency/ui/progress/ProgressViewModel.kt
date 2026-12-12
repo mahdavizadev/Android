@@ -64,6 +64,9 @@ sealed interface ProgressUi {
 
 class ProgressViewModel(private val container: AppContainer) : ViewModel() {
     private val repo = container.repo
+    private val autoUntickedPrefs = container.appContext.getSharedPreferences(
+        "exam_auto_completion", android.content.Context.MODE_PRIVATE
+    )
     private val _today = MutableStateFlow(container.today())
 
     init {
@@ -159,7 +162,13 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
                 chartMockDays = c.mockDates.map(c::dayOf).filter { range != null && it in range },
                 chartTodayDay = if (range == null) 0 else n.coerceIn(0, range.last),
                 chartDayLabels = (1..baseline.size).map { Jalali.formatShort(c.dateOf(it)) },
-                nextExamReadiness = NextExamReadinessCalculator.calculate(c, log, today)
+                nextExamReadiness = NextExamReadinessCalculator.calculate(
+                    c,
+                    log,
+                    today,
+                    autoUntickedPrefs.getStringSet("unticked_exam_ids", emptySet()).orEmpty()
+                        .mapNotNull { it.toIntOrNull() }.toSet()
+                )
             )
         } catch (e: Exception) {
             ProgressUi.Error(e.message ?: "The plan could not be evaluated")

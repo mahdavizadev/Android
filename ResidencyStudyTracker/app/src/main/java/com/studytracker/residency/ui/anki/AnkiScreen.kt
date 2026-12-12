@@ -73,8 +73,33 @@ private val SCHEDULE_URI = Uri.parse("content://com.ichi2.anki.flashcards/schedu
 private const val DAUGHTER_DECK = "The Daughter"
 private const val EASY_CARD_SEARCH = """deck:"The Daughter" -is:new -is:suspended prop:reps=1"""
 
-private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int, val reviewed: Int, val suspended: Int, val totalCards: Int)
+private data class DeckProgress(
+    val id: Long,
+    val name: String,
+    val newCards: Int,
+    val studied: Int,
+    val reviewed: Int,
+    val suspended: Int,
+    val totalCards: Int
+)
 private data class AnkiData(val decks: List<DeckProgress>)
+private data class ParentCard(
+    val cardId: Long,
+    val noteId: Long,
+    val ordinal: Int,
+    val questionPreview: String
+)
+internal data class RepeatedCardPreview(
+    val cardId: Long,
+    val questionPreview: String,
+    val repetitions: Int
+)
+internal data class RepeatedCardDeckSummary(
+    val deckName: String,
+    val cards: List<RepeatedCardPreview>
+) {
+    val cardCount: Int get() = cards.size
+}
 private data class EasyCardCandidate(
     val cardId: Long,
     val noteId: Long,
@@ -91,65 +116,12 @@ internal data class EasyCardPreviewGroup(
 )
 internal data class EasyCardSuspensionPreview(
     val cardIds: Set<Long>,
-    val groups: List<EasyCardPreviewGroup>
+    val groups: List<EasyCardPreviewGroup>,
+    val repeatedCardsByDeck: List<RepeatedCardDeckSummary> = emptyList()
 ) {
     val totalCards: Int get() = cardIds.size
 }
 private data class SuspendResult(val suspended: Int, val skipped: Int)
-
-private data class RecentDeckActivity(
-    val deckName: String,
-    val cardCount: Int,
-    val oneRepCount: Int,
-    val lastReviewedAtSeconds: Long
-) {
-    val allTooEasy: Boolean get() = cardCount > 0 && oneRepCount == cardCount
-}
-
-private fun readRecentActivity(
-    context: Context,
-    data: AnkiData,
-    selectedIds: Set<Long>,
-    windowMinutes: Int
-): List<RecentDeckActivity> {
-    val chosen = selectedDecks(data, selectedIds)
-    val visible = chosen.filterNot { deck ->
-        selectedIds.contains(deck.id) && data.decks.any { it.name.startsWith("${deck.name}::") }
-    }.filter { it.totalCards > 0 }
-    val deckNames = visible.associate { it.id to it.name }
-    if (deckNames.isEmpty()) return emptyList()
-
-    val projection = arrayOf("_id", "deck_id", "reps", "queue", "last_review_time_secs")
-    val cursor = context.contentResolver.query(CARDS_URI, projection, null, null, null)
-        ?: throw IllegalStateException("AnkiDroid did not return recent-review data.")
-    data class Counts(var total: Int = 0, var oneRep: Int = 0, var latest: Long = 0L)
-    val counts = mutableMapOf<Long, Counts>()
-    val nowSeconds = System.currentTimeMillis() / 1000L
-    val cutoff = nowSeconds - windowMinutes * 60L
-    cursor.use { c ->
-        val deckColumn = c.getColumnIndexOrThrow("deck_id")
-        val repsColumn = c.getColumnIndexOrThrow("reps")
-        val queueColumn = c.getColumnIndexOrThrow("queue")
-        val timeColumn = c.getColumnIndex("last_review_time_secs")
-        if (timeColumn < 0) {
-            throw IllegalStateException("Your AnkiDroid version does not expose last-review timestamps. Update AnkiDroid to use recent study activity.")
-        }
-        while (c.moveToNext()) {
-            val deckId = c.getLong(deckColumn)
-            if (deckId !in deckNames || c.getInt(queueColumn) == -1 || c.isNull(timeColumn)) continue
-            val reviewedAt = c.getLong(timeColumn)
-            if (reviewedAt < cutoff || reviewedAt > nowSeconds + 60L) continue
-            val row = counts.getOrPut(deckId) { Counts() }
-            row.total++
-            if (c.getInt(repsColumn) == 1) row.oneRep++
-            if (reviewedAt > row.latest) row.latest = reviewedAt
-        }
-    }
-    return counts.mapNotNull { (id, value) ->
-        val name = deckNames[id] ?: return@mapNotNull null
-        RecentDeckActivity(name, value.total, value.oneRep, value.latest)
-    }.sortedBy { it.deckName.lowercase() }
-}
 
 // Keep the last local snapshot in memory so reopening this tab never starts blank.
 private object AnkiDataCache {
@@ -196,8 +168,80 @@ private fun readAnkiData(context: Context): AnkiData {
 
     return AnkiData(names.map { (id, name) ->
         val count = counts[id] ?: (0 to 0)
-        DeckProgress(id, name, count.first, count.second, reviewedCounts[id] ?: 0, suspendedCounts[id] ?: 0, totals[id] ?: 0)
+        DeckProgress(
+            id, name, count.first, count.second, reviewedCounts[id] ?: 0,
+            suspendedCounts[id] ?: 0, totals[id] ?: 0
+        )
     }.sortedBy { it.name.lowercase() })
+}
+
+private fun readParentDeckCards(context: Context, parentDeckId: Long): List<ParentCard> {
+    val projection = arrayOf("_id", "note_id", "ord", "deck_id", "question")
+    val cursor = context.contentResolver.query(CARDS_URI, projection, null, null, null)
+        ?: throw IllegalStateException("AnkiDroid did not return parent-deck cards.")
+    val cards = mutableListOf<ParentCard>()
+    cursor.use { c ->
+        val cardId = c.getColumnIndexOrThrow("_id")
+        val noteId = c.getColumnIndexOrThrow("note_id")
+        val ordinal = c.getColumnIndexOrThrow("ord")
+        val deckId = c.getColumnIndexOrThrow("deck_id")
+        val question = c.getColumnIndexOrThrow("question")
+        while (c.moveToNext()) {
+            if (c.getLong(deckId) != parentDeckId) continue
+            val preview = Html.fromHtml(
+                c.getString(question).orEmpty(), Html.FROM_HTML_MODE_COMPACT
+            ).toString().replace(Regex("\\s+"), " ").trim().take(180)
+            cards += ParentCard(
+                c.getLong(cardId), c.getLong(noteId), c.getInt(ordinal),
+                preview.ifBlank { "(No text preview available)" }
+            )
+        }
+    }
+    return cards.sortedBy { it.cardId }
+}
+
+private fun readRepeatedCards(
+    context: Context,
+    data: AnkiData
+): List<RepeatedCardDeckSummary> {
+    val deckNames = data.decks.associate { it.id to it.name }
+    val projection = arrayOf("_id", "deck_id", "reps", "question")
+    val cursor = context.contentResolver.query(CARDS_URI, projection, null, null, null)
+        ?: throw IllegalStateException("AnkiDroid did not return card data for the repetition preview.")
+    val groups = linkedMapOf<String, MutableList<RepeatedCardPreview>>()
+    cursor.use { c ->
+        val cardId = c.getColumnIndexOrThrow("_id")
+        val deckId = c.getColumnIndexOrThrow("deck_id")
+        val reps = c.getColumnIndexOrThrow("reps")
+        val question = c.getColumnIndexOrThrow("question")
+        while (c.moveToNext()) {
+            val repetitionCount = c.getInt(reps)
+            if (repetitionCount <= 1) continue
+            val deckName = deckNames[c.getLong(deckId)] ?: continue
+            if (deckName != DAUGHTER_DECK && !deckName.startsWith("$DAUGHTER_DECK::")) continue
+            val preview = Html.fromHtml(
+                c.getString(question).orEmpty(), Html.FROM_HTML_MODE_COMPACT
+            ).toString().replace(Regex("\\s+"), " ").trim().take(140)
+            groups.getOrPut(deckName) { mutableListOf() } += RepeatedCardPreview(
+                c.getLong(cardId),
+                preview.ifBlank { "(No text preview available)" },
+                repetitionCount
+            )
+        }
+    }
+    return groups.map { (deckName, cards) ->
+        RepeatedCardDeckSummary(deckName, cards.sortedBy { it.cardId })
+    }.sortedBy { it.deckName.lowercase() }
+}
+
+/** Move one card through AnkiDroid's supported note-scoped Card update endpoint. */
+private fun moveParentCardToSubdeck(context: Context, card: ParentCard, destinationDeckId: Long) {
+    val noteUri = Uri.withAppendedPath(NOTES_URI, card.noteId.toString())
+    val cardsUri = Uri.withAppendedPath(noteUri, "cards")
+    val cardUri = Uri.withAppendedPath(cardsUri, card.ordinal.toString())
+    val values = ContentValues().apply { put("deck_id", destinationDeckId) }
+    val updated = context.contentResolver.update(cardUri, values, null, null)
+    if (updated <= 0) throw IllegalStateException("AnkiDroid did not move this card.")
 }
 
 private fun findEasyCards(context: Context, data: AnkiData): List<EasyCardCandidate> {
@@ -304,7 +348,8 @@ internal fun previewEasyCardsForSuspension(context: Context): EasyCardSuspension
             lastStudiedAtSeconds = cards.maxOf { it.studiedAtSeconds }
         )
     }.sortedBy { it.deckName.lowercase() }
-    return EasyCardSuspensionPreview(matches.map { it.cardId }.toSet(), groups)
+    val repeated = readRepeatedCards(context, latestCollection)
+    return EasyCardSuspensionPreview(matches.map { it.cardId }.toSet(), groups, repeated)
 }
 
 internal fun suspendPreviewedEasyCards(
@@ -340,7 +385,8 @@ private fun loadSavedSnapshot(prefs: android.content.SharedPreferences): AnkiDat
         val name = latest.optString("name").takeIf { it.isNotBlank() } ?: continue
         decks += DeckProgress(
             id, name, latest.optInt("new"), latest.optInt("studied"),
-            latest.optInt("reviewed", latest.optInt("studied")), latest.optInt("suspended"), latest.optInt("total")
+            latest.optInt("reviewed", latest.optInt("studied")), latest.optInt("suspended"),
+            latest.optInt("total")
         )
     }
     return decks.takeIf { it.isNotEmpty() }?.let { AnkiData(it.sortedBy { d -> d.name.lowercase() }) }
@@ -369,7 +415,8 @@ private fun saveDailySnapshot(
         (0 until old.length()).mapNotNull { old.optJSONObject(it) }
             .filter { it.optString("date") != today }.takeLast(29).forEach { next.put(it) }
         next.put(JSONObject().put("date", today).put("name", deck.name).put("new", deck.newCards)
-            .put("studied", deck.studied).put("suspended", deck.suspended).put("total", deck.totalCards))
+            .put("studied", deck.studied).put("suspended", deck.suspended)
+            .put("total", deck.totalCards))
         root.put(key, next)
     }
     val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd MMM · HH:mm"))
@@ -416,9 +463,12 @@ fun AnkiScreen(
     var showSuspendConfirm by remember { mutableStateOf(false) }
     var easyActionLoading by remember { mutableStateOf(false) }
     var easyActionNote by remember { mutableStateOf<String?>(null) }
-    var recentWindowMinutes by remember { mutableStateOf(60) }
-    var recentActivity by remember { mutableStateOf<List<RecentDeckActivity>>(emptyList()) }
-    var recentActivityError by remember { mutableStateOf<String?>(null) }
+    var assignmentParent by remember { mutableStateOf<DeckProgress?>(null) }
+    var assignmentTargets by remember { mutableStateOf<List<DeckProgress>>(emptyList()) }
+    var parentCards by remember { mutableStateOf<List<ParentCard>>(emptyList()) }
+    var assignmentLoading by remember { mutableStateOf(false) }
+    var assignmentError by remember { mutableStateOf<String?>(null) }
+    var expandedAssignmentCardId by remember { mutableStateOf<Long?>(null) }
     var showMappingDialog by remember { mutableStateOf(false) }
     var mappingDraft by remember { mutableStateOf(DailyGoalPreferencesStore.loadDeckMappings(context)) }
     var availableBookNames by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -478,9 +528,6 @@ fun AnkiScreen(
                         }
                     }
                     val validIds = selectedIds.intersect(data.decks.map { it.id }.toSet())
-                    val recentResult = runCatching { readRecentActivity(context, data, validIds, recentWindowMinutes) }
-                    recentActivity = recentResult.getOrDefault(emptyList())
-                    recentActivityError = recentResult.exceptionOrNull()?.message
                     if (validIds != selectedIds) {
                         selectedIds = validIds
                         prefs.edit().putStringSet(KEY_SELECTED, validIds.map { it.toString() }.toSet()).apply()
@@ -499,23 +546,6 @@ fun AnkiScreen(
         }
     }
 
-
-    val loadRecent: (Int) -> Unit = { minutes ->
-        recentWindowMinutes = minutes
-        val currentData = (state as? ScreenState.Ready)?.data
-        if (currentData != null && selectedIds.isNotEmpty()) {
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching { readRecentActivity(context, currentData, selectedIds, minutes) }
-                }
-                recentActivity = result.getOrDefault(emptyList())
-                recentActivityError = result.exceptionOrNull()?.message
-            }
-        } else {
-            recentActivity = emptyList()
-            recentActivityError = null
-        }
-    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -582,11 +612,15 @@ fun AnkiScreen(
                         is ScreenState.Ready -> {
                             if (!settingsOnly) {
                             val chosen = selectedDecks(current.data, selectedIds)
-                            // Hide selected parent decks when their subdecks are present; the subject list
-                            // should contain the actual subdecks, not an empty parent row.
-                            val visibleDecks = chosen.filterNot { deck ->
-                                selectedIds.contains(deck.id) &&
-                                    current.data.decks.any { it.name.startsWith("${deck.name}::") }
+                            // Parent decks with direct cards stay visible as an explicit unassigned bucket.
+                            // This prevents those cards from disappearing from totals while the user sorts them.
+                            val parentDecks = chosen.filter { deck ->
+                                current.data.decks.any { it.name.startsWith("${deck.name}::") } &&
+                                    deck.totalCards > 0
+                            }
+                            val visibleDecks = chosen.filter { deck ->
+                                val hasChildren = current.data.decks.any { it.name.startsWith("${deck.name}::") }
+                                !hasChildren || deck.totalCards > 0
                             }.filter { it.totalCards > 0 }
                             if (selectedIds.isEmpty()) {
                                 Text("No decks selected yet. Choose one or more decks to begin.")
@@ -598,11 +632,11 @@ fun AnkiScreen(
                                 val allTotal = visibleDecks.sumOf { it.totalCards }
                                 val keptPercent = if (allTotal > 0) studiedTotal * 100.0 / allTotal else 0.0
                                 val startedSubjects = visibleDecks.filter {
-                                    it.totalCards > 0 && it.studied > 0
+                                    it !in parentDecks && it.totalCards > 0 && it.studied > 0
                                 }
                                 val averageKeptPerStartedSubject =
                                     if (startedSubjects.isNotEmpty()) {
-                                        studiedTotal.toDouble() / startedSubjects.size
+                                        startedSubjects.sumOf { it.studied }.toDouble() / startedSubjects.size
                                     } else null
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -630,56 +664,48 @@ fun AnkiScreen(
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
                                 }
 
-                                AppCard(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    SectionHeader("Recent study activity")
-                                    Text("Cards whose latest Anki review falls within:", style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                        listOf(60 to "1 hour", 180 to "3 hours", 1440 to "24 hours").forEach { (minutes, label) ->
-                                            if (recentWindowMinutes == minutes) {
-                                                Button(onClick = { loadRecent(minutes) }, modifier = Modifier.weight(1f)) { Text(label) }
-                                            } else {
-                                                OutlinedButton(onClick = { loadRecent(minutes) }, modifier = Modifier.weight(1f)) { Text(label) }
-                                            }
-                                        }
-                                    }
-                                    if (recentActivityError != null) {
-                                        Text(recentActivityError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
-                                    } else if (recentActivity.isEmpty()) {
-                                        Text("No cards were reviewed in this time window.", style = MaterialTheme.typography.bodyMedium)
-                                    } else {
-                                        val recentTotal = recentActivity.sumOf { it.cardCount }
-                                        val recentAllEasy = recentActivity.all { it.allTooEasy }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            StatChip("Cards studied", recentTotal.toString(), Modifier.weight(1f))
-                                            StatChip("All too easy?", if (recentAllEasy) "Yes" else "No", Modifier.weight(1f))
-                                        }
-                                        recentActivity.forEach { activity ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(activity.deckName.substringAfterLast("::"), style = MaterialTheme.typography.bodyMedium)
-                                                    Text(
-                                                        "${activity.cardCount} studied · last at ${java.time.Instant.ofEpochSecond(activity.lastReviewedAtSeconds).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = LocalAppColors.current.muted
-                                                    )
-                                                }
-                                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(if (activity.allTooEasy) "Yes" else "No", style = MaterialTheme.typography.labelLarge)
-                                                    Text("All too easy?", style = MaterialTheme.typography.labelSmall, color = LocalAppColors.current.muted)
-                                                }
-                                            }
-                                        }
+                                if (parentDecks.isNotEmpty()) {
+                                    AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SectionHeader("Unassigned parent-deck cards")
                                         Text(
-                                            "“Yes” means every card in that subdeck reviewed during this window currently has exactly 1 repetition.",
+                                            "Cards stored directly in a parent deck are not yet assigned to a subject subdeck. Assign each card below; moved cards will immediately leave this list.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = LocalAppColors.current.muted
                                         )
+                                        parentDecks.forEach { parent ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(parent.name, style = MaterialTheme.typography.labelLarge)
+                                                    Text("${parent.totalCards} unassigned card(s)", style = MaterialTheme.typography.bodySmall)
+                                                }
+                                                OutlinedButton(onClick = {
+                                                    assignmentParent = parent
+                                                    assignmentTargets = current.data.decks
+                                                        .filter { it.name.startsWith("${parent.name}::") }
+                                                        .sortedBy { it.name.lowercase() }
+                                                    assignmentError = null
+                                                    assignmentLoading = true
+                                                    scope.launch {
+                                                        try {
+                                                            parentCards = withContext(Dispatchers.IO) {
+                                                                readParentDeckCards(context, parent.id)
+                                                            }
+                                                        } catch (e: Exception) {
+                                                            assignmentError = e.message ?: "Could not read parent-deck cards."
+                                                        } finally {
+                                                            assignmentLoading = false
+                                                        }
+                                                    }
+                                                }) { Text("Assign cards") }
+                                            }
+                                        }
                                     }
                                 }
+
                                 val deckBookOrder = DailyGoalPreferencesStore.loadDeckMappings(context)
                                 val sortedDecks = when (sortMode) {
                                     "BOOK_REVERSE" -> visibleDecks.sortedWith(compareBy<DeckProgress> {
@@ -721,7 +747,33 @@ fun AnkiScreen(
                                 if (separateSubdecks) {
                                     sortedDecks.forEach { deck ->
                                         AppCard(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                            Text(deck.name, style = MaterialTheme.typography.titleSmall)
+                                            val isUnassignedParent = deck in parentDecks
+                                            Text(
+                                                if (isUnassignedParent) "Unassigned · ${deck.name}" else deck.name,
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                            if (isUnassignedParent) {
+                                                Text("These cards still belong to the parent deck.", style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+                                                OutlinedButton(onClick = {
+                                                    assignmentParent = deck
+                                                    assignmentTargets = current.data.decks
+                                                        .filter { it.name.startsWith("${deck.name}::") }
+                                                        .sortedBy { it.name.lowercase() }
+                                                    assignmentError = null
+                                                    assignmentLoading = true
+                                                    scope.launch {
+                                                        try {
+                                                            parentCards = withContext(Dispatchers.IO) {
+                                                                readParentDeckCards(context, deck.id)
+                                                            }
+                                                        } catch (e: Exception) {
+                                                            assignmentError = e.message ?: "Could not read parent-deck cards."
+                                                        } finally {
+                                                            assignmentLoading = false
+                                                        }
+                                                    }
+                                                }) { Text("Assign to subdecks") }
+                                            }
                                             val noLongerNew = deck.studied + deck.suspended
                                             val progress = if (deck.totalCards > 0) noLongerNew.toFloat() / deck.totalCards else 0f
                                             val appColors = LocalAppColors.current
@@ -758,6 +810,49 @@ fun AnkiScreen(
                             Text("Suspended cards are excluded. The saved snapshot appears immediately; tap Refresh to read the latest counts from AnkiDroid.", style = MaterialTheme.typography.bodySmall)
                             } else {
                                 Text("Deck statistics are shown on the Anki tab. Manage deck selection and mappings here.", style = MaterialTheme.typography.bodySmall)
+                                val settingsParents = selectedDecks(current.data, selectedIds).filter { deck ->
+                                    current.data.decks.any { it.name.startsWith("${deck.name}::") } &&
+                                        deck.totalCards > 0
+                                }
+                                if (settingsParents.isNotEmpty()) {
+                                    SectionHeader("Unassigned parent-deck cards")
+                                    Text(
+                                        "Choose Assign cards to decide which subject subdeck each parent-level card belongs to.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LocalAppColors.current.muted
+                                    )
+                                    settingsParents.forEach { parent ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(parent.name, style = MaterialTheme.typography.labelLarge)
+                                                Text("${parent.totalCards} unassigned card(s)", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            OutlinedButton(onClick = {
+                                                assignmentParent = parent
+                                                assignmentTargets = current.data.decks
+                                                    .filter { it.name.startsWith("${parent.name}::") }
+                                                    .sortedBy { it.name.lowercase() }
+                                                assignmentError = null
+                                                assignmentLoading = true
+                                                scope.launch {
+                                                    try {
+                                                        parentCards = withContext(Dispatchers.IO) {
+                                                            readParentDeckCards(context, parent.id)
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        assignmentError = e.message ?: "Could not read parent-deck cards."
+                                                    } finally {
+                                                        assignmentLoading = false
+                                                    }
+                                                }
+                                            }) { Text("Assign cards") }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -798,6 +893,107 @@ fun AnkiScreen(
                 }
             }
         }
+    }
+
+    if (assignmentParent != null) {
+        val parent = assignmentParent!!
+        AlertDialog(
+            onDismissRequest = {
+                if (!assignmentLoading) {
+                    assignmentParent = null
+                    parentCards = emptyList()
+                    expandedAssignmentCardId = null
+                }
+            },
+            title = { Text("Assign cards · ${parent.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Choose the correct subdeck for each card. Moving a card changes its deck in AnkiDroid; it does not edit the card or its review history.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (assignmentLoading) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Loading / updating cards…")
+                        }
+                    }
+                    assignmentError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (assignmentTargets.isEmpty()) {
+                        Text("This parent deck has no subdecks to assign cards to.")
+                    } else if (!assignmentLoading && parentCards.isEmpty()) {
+                        Text("All cards in this parent deck have been assigned.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(parentCards, key = { it.cardId }) { card ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(card.questionPreview, style = MaterialTheme.typography.bodySmall)
+                                    Box {
+                                        OutlinedButton(
+                                            enabled = !assignmentLoading,
+                                            onClick = { expandedAssignmentCardId = card.cardId }
+                                        ) { Text("Choose subdeck") }
+                                        DropdownMenu(
+                                            expanded = expandedAssignmentCardId == card.cardId,
+                                            onDismissRequest = { expandedAssignmentCardId = null }
+                                        ) {
+                                            assignmentTargets.forEach { target ->
+                                                DropdownMenuItem(
+                                                    text = { Text(target.name.removePrefix("${parent.name}::")) },
+                                                    onClick = {
+                                                        expandedAssignmentCardId = null
+                                                        assignmentLoading = true
+                                                        assignmentError = null
+                                                        scope.launch {
+                                                            try {
+                                                                withContext(Dispatchers.IO) {
+                                                                    moveParentCardToSubdeck(context, card, target.id)
+                                                                }
+                                                                val refreshed = withContext(Dispatchers.IO) { readAnkiData(context) }
+                                                                DailyGoalPreferencesStore.saveDeckSnapshot(
+                                                                    context,
+                                                                    refreshed.decks.map {
+                                                                        DeckCardSnapshot(it.id, it.name, it.totalCards, it.studied, it.suspended, it.reviewed)
+                                                                    }
+                                                                )
+                                                                AnkiDataCache.data = refreshed
+                                                                availableDecks = refreshed.decks
+                                                                state = ScreenState.Ready(refreshed)
+                                                                snapshotNote = saveDailySnapshot(prefs, refreshed, selectedIds)
+                                                                parentCards = withContext(Dispatchers.IO) {
+                                                                    readParentDeckCards(context, parent.id)
+                                                                }
+                                                                assignmentParent = refreshed.decks.firstOrNull { it.id == parent.id } ?: parent
+                                                            } catch (e: Exception) {
+                                                                assignmentError = e.message ?: "Could not move this card."
+                                                            } finally {
+                                                                assignmentLoading = false
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    assignmentParent = null
+                    parentCards = emptyList()
+                    expandedAssignmentCardId = null
+                }) { Text("Done") }
+            }
+        )
     }
 
     if (showMappingDialog) {

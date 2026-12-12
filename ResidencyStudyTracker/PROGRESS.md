@@ -156,3 +156,17 @@
 - [x] Show the per-book card allocation in the Today compensation subtitle when the daily quota spans multiple books.
 - [x] Add unit coverage for the day-zero guard, half-day baseline weighting, unmatched subjects, and out-of-round log scope.
 - [ ] Run unit tests and verify the signed release APK from this exact commit; user to review and merge.
+
+## Current change — preserve custom schedules, correct Anki learning identity, and classify parent-deck cards
+- [x] Preserve the stored relative durations of unfinished rounds when the exam date changes; recalculation no longer silently substitutes the default ratio for a custom schedule.
+- [x] Track new-learning card IDs from AnkiDroid so a card graduating at the same time as another enters learning does not cause premature timer credit. Retain the count-based compatibility fallback when the provider cannot expose card type.
+- [x] Persist manual opt-outs for automatically completed mock exams and apply the same override to the Progress → Next exam readiness calculation.
+- [x] Remove the Anki tab's recent study activity panel.
+- [x] Put a direct AnkiDroid refresh action near the top of the main Anki tab, reusing the shared snapshot updater for dashboard, widget, and notification data.
+- [x] Keep parent-deck cards in collection totals as a clearly labeled unassigned bucket instead of hiding them when subdecks exist.
+- [x] Add a per-card assignment flow that lets the user choose a descendant subdeck; moving a card uses AnkiDroid's note-scoped card update and preserves its review history.
+- [x] Show a separate compact, by-deck list of individual cards with more than one repetition in the Today suspension preview, showing each card preview and repetition count while keeping the deck name only once.
+- [x] Add regression tests for custom schedule proportions, simultaneous Anki learning/graduation, deck-focus identity aggregation, persistent exam-override calculation, and concrete Today book/page ranges.
+- [x] No Room schema, migration, package ID, signing, or app-data changes.
+- [ ] Run unit tests and the signed release APK build for the exact PR commit; verify the artifact and report any provider behavior that still requires on-device confirmation.
+- [ ] User to review and merge; do not merge automatically.

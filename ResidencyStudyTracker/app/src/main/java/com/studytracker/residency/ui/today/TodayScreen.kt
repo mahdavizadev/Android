@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -197,6 +199,30 @@ fun TodayScreen(container: AppContainer, onOpenSettings: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(group.deckName, style = MaterialTheme.typography.bodyMedium)
                             Text("${group.cardCount} cards · $timeLabel", style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
+                        }
+                    }
+                    val repeated = preview?.repeatedCardsByDeck.orEmpty()
+                    if (repeated.isNotEmpty()) {
+                        Text(
+                            "Other cards with more than 1 repetition (shown for identification only; not suspension candidates):",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            repeated.forEach { deck ->
+                                item(key = "repeated-deck-${deck.deckName}") {
+                                    Text(deck.deckName, style = MaterialTheme.typography.labelMedium)
+                                }
+                                items(deck.cards, key = { it.cardId }) { card ->
+                                    Text(
+                                        "• ${card.questionPreview} · ${card.repetitions} reps",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LocalAppColors.current.muted
+                                    )
+                                }
+                            }
                         }
                     }
                     Text(

@@ -29,12 +29,18 @@ data class NextExamReadiness(
  * against configured book names and aliases; unmatched text is never guessed.
  */
 object NextExamReadinessCalculator {
-    fun calculate(config: PlanConfig, log: List<DayLog>, today: LocalDate): NextExamReadiness? {
+    fun calculate(
+        config: PlanConfig,
+        log: List<DayLog>,
+        today: LocalDate,
+        autoCompletionOverrides: Set<Int> = emptySet()
+    ): NextExamReadiness? {
         val next = config.exams
             .filter { exam ->
                 !exam.date.isBefore(today) &&
                     !exam.done &&
                     !(exam.roundId == config.settings.paceRoundId &&
+                        exam.id !in autoCompletionOverrides &&
                         log.any { it.date == exam.date && it.mock != null })
             }
             .minByOrNull { it.date } ?: return null
