@@ -48,6 +48,15 @@
 - [ ] Run the full Android unit tests and signed APK build before delivery.
 
 
+## Current fix — Anki daily tracker accuracy
+- [x] Compensation: the day's target is computed from the pool as it stood this morning (remaining + cards credited today), so it no longer shrinks while you study and the bar cannot hit 100% early (on the last day it used to finish at half the workload). Today screen and the ongoing notification both use it.
+- [x] Due-reviews goal: the start-of-day baseline is never grown after capture; the late-open rebuild excludes cards first learned today (`introduced:1`) even if they graduated to review type. Baseline rebuilt once (filter version 3).
+- [x] Anki day: Anki goals use Anki's rollover hour (default 4, configurable in Settings → Daily goals) instead of midnight, for the baseline date, compensation credit window and Today display. The reading plan still uses the calendar day.
+- [x] Optional "max reviews/day" setting (0 = none) caps the due-reviews target and completed count.
+- [x] Daily-review refresh failures are now logged instead of silently swallowed.
+- [x] Unit tests added/updated (DailyGoalEngineTest, DailyGoalEngineAccuracyTest, AnkiDayTest). Engine logic compiled with kotlinc and the new scenarios passed; the Android/Compose layers were not built.
+- [ ] Run the full unit-test suite and a debug build; on the phone check that `introduced:1` and `rated:1 is:review` work on the installed AnkiDroid, and that the rollover hour matches Anki's setting.
+
 ## Current change — compact, time-aware Anki suspension preview
 - [x] Build a compact preview grouped by deck, showing card count and the first/last recorded study time instead of a long card-by-card list.
 - [x] Keep the existing safety rule: only cards in The Daughter (or its subdecks) with exactly one repetition and not already suspended qualify; one repetition indicates they were new before their first study.
