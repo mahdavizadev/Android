@@ -122,6 +122,14 @@
 - [x] Keep all reads local and read-only; no Anki card, scheduling, Room schema, migration, or daily-log changes.
 - [ ] Run unit tests and the signed release APK build for this exact commit; verify provider search compatibility on the user's installed AnkiDroid version.
 
+## Current fix — compensation credit only for first-time study
+- [x] A compensation-book card earns daily credit only if it was answered for the first time today (Anki `introduced:1`) and its last review is today; due reviews of already-studied cards no longer raise the compensation counter.
+- [x] Fallback if `introduced:1` is unsupported: exclude cards in today's start-of-day due-review list.
+- [x] One-time reset of today's stored compensation credit (rules version 2) so the old, inflated count disappears after installing.
+- [x] Round-confirmed suspensions and newly suspended pool cards still earn credit.
+- [ ] Verify on the phone: first-time cards count, due reviews do not; confirm `introduced:1` works on the installed AnkiDroid (otherwise the fallback is used).
+- [ ] Run unit tests and verify the signed APK build for the exact PR commit; user to review and merge.
+
 ## Current fix — count only Anki's green review workload
 - [x] Replace the broad `is:due` baseline with `is:due -is:learn`, matching the green review count rather than including red learning cards.
 - [x] Replace broad `rated:1` completion/recovery with `rated:1 is:review`, excluding first-time learning cards while retaining review cards that lapse into relearning today.
