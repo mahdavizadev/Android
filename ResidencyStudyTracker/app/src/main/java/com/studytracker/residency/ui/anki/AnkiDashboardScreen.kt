@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.settings.DeckCardSnapshot
+import com.studytracker.residency.domain.AnkiReviewForecast
 import com.studytracker.residency.ui.components.AppCard
 import com.studytracker.residency.ui.components.AppTopBar
 import com.studytracker.residency.ui.components.ResponsiveContent
@@ -55,6 +61,7 @@ fun AnkiDashboardScreen(
 ) {
     val context = LocalContext.current
     val snapshots by DailyGoalPreferencesStore.observeDeckSnapshot(context).collectAsStateWithLifecycle()
+    val forecast by DailyGoalPreferencesStore.observeAnkiForecast(context).collectAsStateWithLifecycle()
     val prefs = remember { context.getSharedPreferences(ANKI_STATS_PREFS, Context.MODE_PRIVATE) }
     var selectedIds by remember {
         mutableStateOf(prefs.getStringSet(ANKI_SELECTED_DECKS, emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet())
@@ -156,6 +163,7 @@ fun AnkiDashboardScreen(
                     }
                 }
             }
+            item { AnkiForecastCard(forecast) }
             if (selected.isEmpty()) {
                 item {
                     AppCard {
@@ -229,6 +237,62 @@ fun AnkiDashboardScreen(
                     DeckStatsCard(deck, isUnassignedParent, onAssignParentCards)
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun AnkiForecastCard(forecast: AnkiReviewForecast) {
+    val colors = LocalAppColors.current
+    AppCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader("Next 7 days · review load")
+        Text(
+            "Collection-wide scheduled reviews if you clear each day's due cards. New cards and future answer outcomes are not predicted.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted
+        )
+        if (forecast.isAvailable) {
+            StatChip("Backlog · overdue", forecast.backlog.toString(), Modifier.fillMaxWidth())
+            val peak = forecast.dailyCounts.maxOrNull()?.coerceAtLeast(1) ?: 1
+            Row(
+                modifier = Modifier.fillMaxWidth().height(132.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                forecast.dailyCounts.forEachIndexed { index, count ->
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        Text(count.toString(), style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = androidx.compose.ui.Alignment.BottomCenter
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.58f)
+                                    .fillMaxHeight((count.toFloat() / peak).coerceIn(0.04f, 1f))
+                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                            )
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text("D+${index + 1}", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                    }
+                }
+            }
+            Text(
+                "Tomorrow: ${forecast.dailyCounts.firstOrNull() ?: 0} reviews",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        } else {
+            Text(
+                forecast.error ?: "Refresh Anki from Today to calculate the forecast.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted
+            )
         }
     }
 }
