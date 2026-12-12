@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.AnkiBookProgress
+import com.studytracker.residency.domain.AnkiDay
 import com.studytracker.residency.domain.DailyGoalSettings
 import com.studytracker.residency.domain.DailyTask
 import com.studytracker.residency.domain.PlanConfig
@@ -33,6 +34,7 @@ import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
 data class DailyCompensationAchievement(val date: String, val count: Int)
 data class DailyAnkiReviewAchievement(
@@ -67,6 +69,8 @@ object DailyGoalPreferencesStore {
     private const val ANKI_REVIEW_COMPLETED = "anki_review_goal_completed"
     private const val ANKI_REVIEW_CAPTURED = "anki_review_goal_captured"
     private const val ANKI_REVIEW_DEFAULT_APPLIED = "anki_review_goal_default_applied"
+    private const val ANKI_ROLLOVER_HOUR = "anki_day_rollover_hour"
+    private const val ANKI_REVIEW_CAP = "anki_review_daily_cap"
     private const val SEP = "\u001F"
     private val deckSnapshotState = MutableStateFlow<List<DeckCardSnapshot>>(emptyList())
     @Volatile private var deckSnapshotInitialized = false
@@ -120,10 +124,38 @@ object DailyGoalPreferencesStore {
         return ankiState
     }
 
+    /** Hour at which Anki starts a new study day (Anki's "next day starts at", default 4). */
+    fun loadAnkiRolloverHour(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(ANKI_ROLLOVER_HOUR, AnkiDay.DEFAULT_ROLLOVER_HOUR).coerceIn(0, 23)
+
+    fun saveAnkiRolloverHour(context: Context, hour: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(ANKI_ROLLOVER_HOUR, hour.coerceIn(0, 23)).apply()
+    }
+
+    /** Anki's "maximum reviews/day"; 0 means no cap. */
+    fun loadAnkiReviewCap(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(ANKI_REVIEW_CAP, 0).coerceAtLeast(0)
+
+    fun saveAnkiReviewCap(context: Context, cap: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(ANKI_REVIEW_CAP, cap.coerceAtLeast(0)).apply()
+    }
+
+    /** The current Anki study day, which can lag the calendar date until the rollover hour. */
+    fun ankiToday(context: Context): LocalDate =
+        AnkiDay.today(ZonedDateTime.now(), loadAnkiRolloverHour(context))
+
+    /** Compensation cards already credited in the current Anki day (0 after the rollover). */
+    fun compensationCreditedToday(context: Context): Int =
+        loadCompensationAchievement(context, ankiToday(context)).count
+
     fun observeCompensationAchievement(context: Context): StateFlow<DailyCompensationAchievement> {
         if (!achievementInitialized) synchronized(this) {
             if (!achievementInitialized) {
-                achievementState.value = loadCompensationAchievement(context, LocalDate.now())
+                achievementState.value = loadCompensationAchievement(context, ankiToday(context))
                 achievementInitialized = true
             }
         }
@@ -133,7 +165,7 @@ object DailyGoalPreferencesStore {
     fun observeAnkiReviewAchievement(context: Context): StateFlow<DailyAnkiReviewAchievement> {
         if (!ankiReviewAchievementInitialized) synchronized(this) {
             if (!ankiReviewAchievementInitialized) {
-                ankiReviewAchievementState.value = loadAnkiReviewAchievement(context, LocalDate.now())
+                ankiReviewAchievementState.value = loadAnkiReviewAchievement(context, ankiToday(context))
                 ankiReviewAchievementInitialized = true
             }
         }
@@ -173,16 +205,20 @@ object DailyGoalPreferencesStore {
         val dateKey = date.toString()
         val existing = loadAnkiReviewBaseline(context, date)
         val fixedBaseline = existing ?: baseline.filter { it > 0L }.toSet()
-        val completed = com.studytracker.residency.domain.DailyGoalEngine
+        val rawCompleted = com.studytracker.residency.domain.DailyGoalEngine
             .reviewedDueCardCount(fixedBaseline, reviewedToday)
+        // Anki serves at most "maximum reviews/day" cards; without this the target could be
+        // larger than anything Anki will ever show. The stored ID set itself stays uncapped.
+        val (target, completed) = com.studytracker.residency.domain.DailyGoalEngine
+            .applyReviewCap(fixedBaseline.size, rawCompleted, loadAnkiReviewCap(context))
         prefs.edit()
             .putString(ANKI_REVIEW_DATE, dateKey)
             .putStringSet(ANKI_REVIEW_IDS, fixedBaseline.map(Long::toString).toSet())
-            .putInt(ANKI_REVIEW_TARGET, fixedBaseline.size)
+            .putInt(ANKI_REVIEW_TARGET, target)
             .putInt(ANKI_REVIEW_COMPLETED, completed)
             .putBoolean(ANKI_REVIEW_CAPTURED, true)
             .apply()
-        val result = DailyAnkiReviewAchievement(dateKey, fixedBaseline.size, completed, true)
+        val result = DailyAnkiReviewAchievement(dateKey, target, completed, true)
         ankiReviewAchievementState.value = result
         ankiReviewAchievementInitialized = true
         return result
@@ -350,7 +386,7 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
         )
         GoalToggle(
             title = "Anki reviews due today",
-            description = "Tracks Anki's green review cards due today. Excludes new cards in learning; reviewed cards from today's green workload count as completed.",
+            description = "Tracks Anki's green review cards due today. The list is fixed once per Anki day; new cards you learn today never count toward it.",
             checked = DailyTask.ANKI_REVIEWS in settings.enabled,
             onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.ANKI_REVIEWS, it))) }
         )
@@ -367,6 +403,36 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
             checked = DailyTask.TEST in settings.enabled, enabled = futureRound,
             onCheckedChange = { update(settings.copy(enabled = settings.enabled.toggle(DailyTask.TEST, it))) }
         )
+    }
+
+    AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader("Anki day and review limit")
+        Text(
+            "Anki's day rolls over at its \"next day starts at\" hour (4 by default), not at midnight. " +
+                "Set the same hour here so studying after midnight counts for the right day. " +
+                "If Anki limits reviews per day, enter that limit so the goal never exceeds it (0 = no limit).",
+            style = AppText.caption, color = colors.muted
+        )
+        var rolloverHour by remember { mutableStateOf(DailyGoalPreferencesStore.loadAnkiRolloverHour(container.appContext)) }
+        var reviewCap by remember { mutableStateOf(DailyGoalPreferencesStore.loadAnkiReviewCap(container.appContext)) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CommitField("Day starts at (0-23)", rolloverHour.toString(), Modifier.weight(1f)) { text ->
+                val v = parseInt(text)
+                if (v == null || v !in 0..23) false else {
+                    rolloverHour = v
+                    DailyGoalPreferencesStore.saveAnkiRolloverHour(container.appContext, v)
+                    true
+                }
+            }
+            CommitField("Max reviews/day (0 = none)", reviewCap.toString(), Modifier.weight(1f)) { text ->
+                val v = parseInt(text)
+                if (v == null || v < 0) false else {
+                    reviewCap = v
+                    DailyGoalPreferencesStore.saveAnkiReviewCap(container.appContext, v)
+                    true
+                }
+            }
+        }
     }
 
     AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {

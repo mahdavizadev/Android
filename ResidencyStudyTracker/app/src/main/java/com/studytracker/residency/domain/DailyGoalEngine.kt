@@ -93,18 +93,34 @@ object DailyGoalEngine {
         dueCardIds.intersect(reviewedCardIds).size
 
     /**
-     * Recover a missed first-of-day snapshot from the cards still due plus distinct cards
-     * answered today that Anki identifies as review-type cards. The caller must exclude
-     * first-time learning cards from both input sets. Once recovered, keep the set frozen.
+     * Build the start-of-day review baseline. The set is captured once per Anki day and then
+     * never changes: an existing baseline is returned untouched, even if more cards were
+     * reviewed afterwards, so neither the target nor the completed count can drift.
+     *
+     * When the app is first opened after studying, the baseline is rebuilt from the cards still
+     * due plus distinct cards answered today that Anki identifies as review-type. Cards first
+     * answered today ([introducedToday]) are removed from both: a new card that graduates
+     * during the day is never part of the morning's due reviews. Pass null when the provider
+     * cannot run `introduced:1`.
      */
     fun recoverDailyReviewBaseline(
         existingBaseline: Set<Long>?,
         dueNow: Set<Long>,
-        reviewedToday: Set<Long>
-    ): Set<Long> = when {
-        existingBaseline == null -> dueNow + reviewedToday
-        reviewedToday.size > existingBaseline.size -> existingBaseline + reviewedToday
-        else -> existingBaseline
+        reviewedToday: Set<Long>,
+        introducedToday: Set<Long>? = null
+    ): Set<Long> = existingBaseline
+        ?: ((dueNow + reviewedToday) - (introducedToday ?: emptySet()))
+
+    /**
+     * Anki shows at most "maximum reviews/day" cards, however many are due. A cap of 0 (or less)
+     * means no cap. Returns the capped (target, completed) pair.
+     */
+    fun applyReviewCap(target: Int, completed: Int, cap: Int): Pair<Int, Int> {
+        val t = target.coerceAtLeast(0)
+        val d = completed.coerceAtLeast(0)
+        if (cap <= 0) return t to minOf(d, t)
+        val cappedTarget = minOf(t, cap)
+        return cappedTarget to minOf(d, cappedTarget)
     }
 
     private fun safeDays(days: Int) = days.coerceAtLeast(1)
@@ -196,13 +212,20 @@ object DailyGoalEngine {
      * their cards are handled by the page-linked tracker. Kept and suspended cards both count as
      * completed; only cards that are neither kept nor suspended remain in the daily workload.
      * The daily quota continues into the next selected book in order when one book runs out.
+     *
+     * [creditedToday] is how many pool cards were already completed today. Those cards are
+     * already missing from the live pool, so the day's quota is computed from the pool as it
+     * stood this morning (remaining + credited). Otherwise the target would shrink while you
+     * study and the goal would look complete early. [CompensationTarget.cards] is the full
+     * day's target; [CompensationTarget.allocations] covers only what is still left to do.
      */
     fun compensationTarget(
         selectedSubjects: List<String>,
         currentBook: String? = null,
         progress: List<AnkiBookProgress>,
         currentBooks: Set<String> = emptySet(),
-        remainingDays: Int
+        remainingDays: Int,
+        creditedToday: Int = 0
     ): CompensationTarget {
         val current = (currentBooks + listOfNotNull(currentBook)).map { it.trim().lowercase() }.toSet()
         val selected = selectedSubjects.map { it.trim() }.filter { it.isNotEmpty() }
@@ -217,20 +240,21 @@ object DailyGoalEngine {
             .coerceAtMost(totalCards)
         val completed = (totalCards - remaining).coerceAtLeast(0)
         val days = safeDays(remainingDays)
+        val credited = creditedToday.coerceAtLeast(0)
         val remainingBooks = selectedProgress.filter { it.eligibleRemaining > 0 }
-        if (remainingBooks.isEmpty()) {
+        if (remainingBooks.isEmpty() && credited == 0) {
             return CompensationTarget(
                 subject = null, cards = 0, totalEligibleRemaining = remaining, remainingDays = days,
                 totalCards = totalCards, completedCards = completed, keptCards = kept, suspendedCards = suspended
             )
         }
 
-        val daily = ceil(remaining.toDouble() / days).toInt().coerceAtLeast(1)
-        val firstBook = remainingBooks.first()
-        // Fill today's quota in the user's book order. When the first book has fewer cards left
-        // than the quota, continue into the next selected book instead of dropping the rest
-        // (which pushed work onto later days and made targets creep upward).
-        var quota = minOf(daily, remaining)
+        val startOfDayRemaining = remaining + credited
+        val daily = ceil(startOfDayRemaining.toDouble() / days).toInt().coerceAtLeast(1)
+        val fullQuota = minOf(daily, startOfDayRemaining)
+        // Fill what is still left of today's quota in the user's book order. When the first
+        // book has fewer cards left than the quota, continue into the next selected book.
+        var quota = (fullQuota - credited).coerceIn(0, remaining)
         val allocations = mutableListOf<CompensationAllocation>()
         for (book in remainingBooks) {
             if (quota <= 0) break
@@ -239,8 +263,8 @@ object DailyGoalEngine {
             quota -= take
         }
         return CompensationTarget(
-            subject = firstBook.subject,
-            cards = allocations.sumOf { it.cards },
+            subject = remainingBooks.firstOrNull()?.subject,
+            cards = fullQuota,
             totalEligibleRemaining = remaining,
             remainingDays = days,
             totalCards = totalCards,

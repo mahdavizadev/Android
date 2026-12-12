@@ -181,6 +181,10 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
         ankiReviewAchievement: DailyAnkiReviewAchievement
     ): TodayUi {
         return try {
+            // Anki goals follow Anki's study day (rollover hour), which can lag the calendar day.
+            val ankiDayKey = DailyGoalPreferencesStore.ankiToday(container.appContext).toString()
+            val compensationCreditedToday = compensationAchievement.count
+                .takeIf { compensationAchievement.date == ankiDayKey } ?: 0
             val header = ScreenLogic.header(c, today)
             val n = c.dayOf(today)
             val range = PaceEngine.roundDayRange(c)
@@ -272,7 +276,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                     currentBook = currentBook?.subject,
                     progress = ankiProgress,
                     currentBooks = activeBooks.map { it.subject }.toSet(),
-                    remainingDays = remainingStudyDays
+                    remainingDays = remainingStudyDays,
+                    creditedToday = compensationCreditedToday
                 )
             } else null
             val tomorrowReadingDays = if (range == null) 0 else
@@ -319,8 +324,11 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 mockExam = if (target is DayTarget.MockDay) c.exams.firstOrNull { it.date == today } else null,
                 yesterday = yesterday,
                 todayPages = todayPages,
-                compensationCompleted = compensationAchievement.count.takeIf { compensationAchievement.date == today.toString() } ?: 0,
-                ankiReviewAchievement = ankiReviewAchievement.takeIf { it.date == today.toString() }
+                compensationCompleted = compensationCreditedToday,
+                // The UI compares this date with the calendar day, so re-key it once it is
+                // confirmed to belong to the current Anki day.
+                ankiReviewAchievement = ankiReviewAchievement.takeIf { it.date == ankiDayKey }
+                    ?.copy(date = today.toString())
                     ?: DailyAnkiReviewAchievement(today.toString()),
                 rapidReviewDone = log.firstOrNull { it.date == today }?.rapidReviewDone ?: false,
                 testDone = log.firstOrNull { it.date == today }?.testDone ?: false,

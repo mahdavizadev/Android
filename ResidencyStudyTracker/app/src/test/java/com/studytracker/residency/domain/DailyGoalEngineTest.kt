@@ -42,17 +42,41 @@ class DailyGoalEngineTest {
         assertTrue(recovered.intersect(newlyLearningCards).isEmpty())
     }
 
-    @Test fun daily_anki_review_baseline_repairs_old_undersized_capture_without_learning_cards() {
-        val remainingGreenReviews = (1L..7L).toSet()
-        val alreadyAnsweredGreenReviews = (8L..167L).toSet()
-        val oldPartialCapture = remainingGreenReviews
+    @Test fun daily_anki_review_baseline_is_never_grown_once_captured() {
+        // Morning capture: 7 + 160 due reviews. Later, a new card that graduated today and a
+        // few extra cards show up as "reviewed today"; none of them may enter the baseline.
+        val morning = (1L..167L).toSet()
+        val reviewedToday = (8L..167L).toSet() + (900L..960L).toSet()
+        assertEquals(
+            morning,
+            DailyGoalEngine.recoverDailyReviewBaseline(morning, setOf(1L), reviewedToday, setOf(900L))
+        )
+    }
+
+    @Test fun late_recovery_leaves_out_cards_first_learned_today_even_after_they_graduate() {
+        val stillDue = (1L..7L).toSet()
+        val answeredGreen = (8L..167L).toSet()
+        val graduatedNewCards = (700L..739L).toSet() // new today, graduated to review today
         val recovered = DailyGoalEngine.recoverDailyReviewBaseline(
-            existingBaseline = oldPartialCapture,
-            dueNow = remainingGreenReviews,
-            reviewedToday = alreadyAnsweredGreenReviews
+            existingBaseline = null,
+            dueNow = stillDue,
+            reviewedToday = answeredGreen + graduatedNewCards,
+            introducedToday = graduatedNewCards
         )
         assertEquals(167, recovered.size)
-        assertEquals(160, DailyGoalEngine.reviewedDueCardCount(recovered, alreadyAnsweredGreenReviews))
+        assertTrue(recovered.intersect(graduatedNewCards).isEmpty())
+    }
+
+    @Test fun late_recovery_without_introduced_search_still_returns_due_plus_reviewed() {
+        val recovered = DailyGoalEngine.recoverDailyReviewBaseline(null, setOf(1L, 2L), setOf(3L), null)
+        assertEquals(setOf(1L, 2L, 3L), recovered)
+    }
+
+    @Test fun review_cap_limits_target_and_completed() {
+        assertEquals(200 to 120, DailyGoalEngine.applyReviewCap(500, 120, 200))
+        assertEquals(200 to 200, DailyGoalEngine.applyReviewCap(500, 300, 200))
+        assertEquals(150 to 90, DailyGoalEngine.applyReviewCap(150, 90, 200))
+        assertEquals(500 to 120, DailyGoalEngine.applyReviewCap(500, 120, 0))
     }
 
     @Test fun daily_anki_review_baseline_stays_frozen_after_recovery() {
