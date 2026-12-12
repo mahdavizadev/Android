@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.text.Html
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +70,8 @@ private val DECKS_URI = Uri.parse("content://com.ichi2.anki.flashcards/decks")
 private val NOTES_URI = Uri.parse("content://com.ichi2.anki.flashcards/notes")
 private val SCHEDULE_URI = Uri.parse("content://com.ichi2.anki.flashcards/schedule")
 private const val DAUGHTER_DECK = "The Daughter"
-private const val EASY_CARD_SEARCH = """deck:"The Daughter" -is:new -is:suspended prop:reps=1"""
+private const val EASY_CARD_SEARCH = """deck:"The Daughter" rated:2:4 -rated:2:1 -rated:2:2 -rated:2:3 -is:suspended"""
+private const val EASY_CARD_WINDOW_HOURS = 12
 
 private data class DeckProgress(val id: Long, val name: String, val newCards: Int, val studied: Int, val reviewed: Int, val suspended: Int, val totalCards: Int)
 private data class AnkiData(val decks: List<DeckProgress>)
@@ -80,63 +80,10 @@ private data class EasyCardCandidate(
     val noteId: Long,
     val cardOrd: Int,
     val deckName: String,
-    val questionPreview: String
+    val reps: Int,
+    val lastReviewedAtSeconds: Long
 )
 private data class SuspendResult(val suspended: Int, val skipped: Int)
-
-private data class RecentDeckActivity(
-    val deckName: String,
-    val cardCount: Int,
-    val oneRepCount: Int,
-    val lastReviewedAtSeconds: Long
-) {
-    val allTooEasy: Boolean get() = cardCount > 0 && oneRepCount == cardCount
-}
-
-private fun readRecentActivity(
-    context: Context,
-    data: AnkiData,
-    selectedIds: Set<Long>,
-    windowMinutes: Int
-): List<RecentDeckActivity> {
-    val chosen = selectedDecks(data, selectedIds)
-    val visible = chosen.filterNot { deck ->
-        selectedIds.contains(deck.id) && data.decks.any { it.name.startsWith("${deck.name}::") }
-    }.filter { it.totalCards > 0 }
-    val deckNames = visible.associate { it.id to it.name }
-    if (deckNames.isEmpty()) return emptyList()
-
-    val projection = arrayOf("_id", "deck_id", "reps", "queue", "last_review_time_secs")
-    val cursor = context.contentResolver.query(CARDS_URI, projection, null, null, null)
-        ?: throw IllegalStateException("AnkiDroid did not return recent-review data.")
-    data class Counts(var total: Int = 0, var oneRep: Int = 0, var latest: Long = 0L)
-    val counts = mutableMapOf<Long, Counts>()
-    val nowSeconds = System.currentTimeMillis() / 1000L
-    val cutoff = nowSeconds - windowMinutes * 60L
-    cursor.use { c ->
-        val deckColumn = c.getColumnIndexOrThrow("deck_id")
-        val repsColumn = c.getColumnIndexOrThrow("reps")
-        val queueColumn = c.getColumnIndexOrThrow("queue")
-        val timeColumn = c.getColumnIndex("last_review_time_secs")
-        if (timeColumn < 0) {
-            throw IllegalStateException("Your AnkiDroid version does not expose last-review timestamps. Update AnkiDroid to use recent study activity.")
-        }
-        while (c.moveToNext()) {
-            val deckId = c.getLong(deckColumn)
-            if (deckId !in deckNames || c.getInt(queueColumn) == -1 || c.isNull(timeColumn)) continue
-            val reviewedAt = c.getLong(timeColumn)
-            if (reviewedAt < cutoff || reviewedAt > nowSeconds + 60L) continue
-            val row = counts.getOrPut(deckId) { Counts() }
-            row.total++
-            if (c.getInt(repsColumn) == 1) row.oneRep++
-            if (reviewedAt > row.latest) row.latest = reviewedAt
-        }
-    }
-    return counts.mapNotNull { (id, value) ->
-        val name = deckNames[id] ?: return@mapNotNull null
-        RecentDeckActivity(name, value.total, value.oneRep, value.latest)
-    }.sortedBy { it.deckName.lowercase() }
-}
 
 // Keep the last local snapshot in memory so reopening this tab never starts blank.
 private object AnkiDataCache {
@@ -192,11 +139,13 @@ private fun findEasyCards(context: Context, data: AnkiData): List<EasyCardCandid
     if (deckNames.values.none { it == DAUGHTER_DECK || it.startsWith("$DAUGHTER_DECK::") }) {
         throw IllegalStateException("The Daughter deck was not found in AnkiDroid.")
     }
-    val projection = arrayOf("_id", "note_id", "ord", "deck_id", "reps", "queue", "question")
+    val projection = arrayOf("_id", "note_id", "ord", "deck_id", "reps", "queue", "last_review_time_secs")
     val cursor = context.contentResolver.query(
         CARDS_URI, projection, EASY_CARD_SEARCH, null, null
-    ) ?: throw IllegalStateException("AnkiDroid did not return the easy-card search results.")
+    ) ?: throw IllegalStateException("AnkiDroid did not return the recent Easy-card search results.")
     val matches = mutableListOf<EasyCardCandidate>()
+    val nowSeconds = System.currentTimeMillis() / 1000L
+    val cutoffSeconds = nowSeconds - EASY_CARD_WINDOW_HOURS * 3600L
     cursor.use { c ->
         val cardId = c.getColumnIndexOrThrow("_id")
         val noteId = c.getColumnIndexOrThrow("note_id")
@@ -204,21 +153,21 @@ private fun findEasyCards(context: Context, data: AnkiData): List<EasyCardCandid
         val deckId = c.getColumnIndexOrThrow("deck_id")
         val reps = c.getColumnIndexOrThrow("reps")
         val queue = c.getColumnIndexOrThrow("queue")
-        val question = c.getColumnIndexOrThrow("question")
+        val time = c.getColumnIndex("last_review_time_secs")
+        if (time < 0) {
+            throw IllegalStateException("This AnkiDroid version does not expose review timestamps, so the recent Easy-card check cannot be verified.")
+        }
         while (c.moveToNext()) {
             val name = deckNames[c.getLong(deckId)] ?: continue
             val repetitionCount = c.getInt(reps)
             val queueValue = c.getInt(queue)
-            // Re-check the essential conditions locally; never act on an unexpected provider row.
-            if (repetitionCount != 1 || queueValue == -1) continue
+            val reviewedAt = if (c.isNull(time)) 0L else c.getLong(time)
+            if (repetitionCount < 1 || queueValue == -1) continue
+            if (reviewedAt < cutoffSeconds || reviewedAt > nowSeconds + 60L) continue
             if (name != DAUGHTER_DECK && !name.startsWith("$DAUGHTER_DECK::")) continue
-            val plainQuestion = Html.fromHtml(
-                c.getString(question).orEmpty(),
-                Html.FROM_HTML_MODE_COMPACT
-            ).toString().replace(Regex("\\s+"), " ").trim().take(180)
             matches += EasyCardCandidate(
                 c.getLong(cardId), c.getLong(noteId), c.getInt(ord), name,
-                plainQuestion.ifBlank { "(No text preview available)" }
+                repetitionCount, reviewedAt
             )
         }
     }
@@ -239,7 +188,7 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
             val cardsUri = Uri.withAppendedPath(noteUri, "cards")
             val cardUri = Uri.withAppendedPath(cardsUri, card.cardOrd.toString())
             val stillMatches = context.contentResolver.query(
-                cardUri, arrayOf("_id", "deck_id", "reps", "queue"), null, null, null
+                cardUri, arrayOf("_id", "deck_id", "reps", "queue", "last_review_time_secs"), null, null, null
             )?.use { cursor ->
                 if (!cursor.moveToFirst()) {
                     false
@@ -248,7 +197,8 @@ private fun suspendEasyCards(context: Context, selectedCardIds: Set<Long>): Susp
                         it.id == cursor.getLong(cursor.getColumnIndexOrThrow("deck_id"))
                     }?.name
                     cursor.getLong(cursor.getColumnIndexOrThrow("_id")) == card.cardId &&
-                        cursor.getInt(cursor.getColumnIndexOrThrow("reps")) == 1 &&
+                        cursor.getInt(cursor.getColumnIndexOrThrow("reps")) == card.reps &&
+                        cursor.getLong(cursor.getColumnIndexOrThrow("last_review_time_secs")) == card.lastReviewedAtSeconds &&
                         cursor.getInt(cursor.getColumnIndexOrThrow("queue")) != -1 &&
                         currentDeckName == card.deckName
                 }
@@ -381,37 +331,10 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
     var showSuspendConfirm by remember { mutableStateOf(false) }
     var easyActionLoading by remember { mutableStateOf(false) }
     var easyActionNote by remember { mutableStateOf<String?>(null) }
-    var recentWindowMinutes by remember { mutableStateOf(60) }
-    var recentActivity by remember { mutableStateOf<List<RecentDeckActivity>>(emptyList()) }
-    var recentActivityError by remember { mutableStateOf<String?>(null) }
     var showMappingDialog by remember { mutableStateOf(false) }
     var mappingDraft by remember { mutableStateOf(DailyGoalPreferencesStore.loadDeckMappings(context)) }
     var availableBookNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var bookAliases by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-
-    val findEasyCardsAction: () -> Unit = {
-        if (context.checkSelfPermission(ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            state = ScreenState.Denied
-        } else if (!easyActionLoading && !loading) {
-            easyActionLoading = true
-            easyActionNote = null
-            scope.launch {
-                try {
-                    val found = withContext(Dispatchers.IO) {
-                        val latest = readAnkiData(context)
-                        findEasyCards(context, latest)
-                    }
-                    easyCards = found
-                    selectedEasyCardIds = found.map { it.cardId }.toSet()
-                    showEasyPreview = true
-                } catch (e: Exception) {
-                    easyActionNote = e.message ?: "Could not safely search for easy cards."
-                } finally {
-                    easyActionLoading = false
-                }
-            }
-        }
-    }
 
     val refresh: () -> Unit = {
         if (context.checkSelfPermission(ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -443,15 +366,24 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
                         }
                     }
                     val validIds = selectedIds.intersect(data.decks.map { it.id }.toSet())
-                    val recentResult = runCatching { readRecentActivity(context, data, validIds, recentWindowMinutes) }
-                    recentActivity = recentResult.getOrDefault(emptyList())
-                    recentActivityError = recentResult.exceptionOrNull()?.message
                     if (validIds != selectedIds) {
                         selectedIds = validIds
                         prefs.edit().putStringSet(KEY_SELECTED, validIds.map { it.toString() }.toSet()).apply()
                     }
                     if (prefs.getStringSet(KEY_SELECTED, null) == null) showDeckDialog = true
                     snapshotNote = saveDailySnapshot(prefs, data, validIds)
+                    state = ScreenState.Ready(data)
+                    val easyResult = runCatching {
+                        withContext(Dispatchers.IO) { findEasyCards(context, data) }
+                    }
+                    easyResult.onSuccess { found ->
+                        easyCards = found
+                        selectedEasyCardIds = found.map { it.cardId }.toSet()
+                        showEasyPreview = true
+                        easyActionNote = null
+                    }.onFailure { error ->
+                        easyActionNote = error.message ?: "Could not verify recently Easy-rated cards."
+                    }
                     ScreenState.Ready(data)
                 } catch (e: SecurityException) {
                     ScreenState.Denied
@@ -461,24 +393,6 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
                     loading = false
                 }
             }
-        }
-    }
-
-
-    val loadRecent: (Int) -> Unit = { minutes ->
-        recentWindowMinutes = minutes
-        val currentData = (state as? ScreenState.Ready)?.data
-        if (currentData != null && selectedIds.isNotEmpty()) {
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching { readRecentActivity(context, currentData, selectedIds, minutes) }
-                }
-                recentActivity = result.getOrDefault(emptyList())
-                recentActivityError = result.exceptionOrNull()?.message
-            }
-        } else {
-            recentActivity = emptyList()
-            recentActivityError = null
         }
     }
 
@@ -591,57 +505,10 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
                                 snapshotNote?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
                                 }
-
-                                AppCard(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    SectionHeader("Recent study activity")
-                                    Text("Cards whose latest Anki review falls within:", style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                        listOf(60 to "1 hour", 180 to "3 hours", 1440 to "24 hours").forEach { (minutes, label) ->
-                                            if (recentWindowMinutes == minutes) {
-                                                Button(onClick = { loadRecent(minutes) }, modifier = Modifier.weight(1f)) { Text(label) }
-                                            } else {
-                                                OutlinedButton(onClick = { loadRecent(minutes) }, modifier = Modifier.weight(1f)) { Text(label) }
-                                            }
-                                        }
-                                    }
-                                    if (recentActivityError != null) {
-                                        Text(recentActivityError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
-                                    } else if (recentActivity.isEmpty()) {
-                                        Text("No cards were reviewed in this time window.", style = MaterialTheme.typography.bodyMedium)
-                                    } else {
-                                        val recentTotal = recentActivity.sumOf { it.cardCount }
-                                        val recentAllEasy = recentActivity.all { it.allTooEasy }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            StatChip("Cards studied", recentTotal.toString(), Modifier.weight(1f))
-                                            StatChip("All too easy?", if (recentAllEasy) "Yes" else "No", Modifier.weight(1f))
-                                        }
-                                        recentActivity.forEach { activity ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(activity.deckName.substringAfterLast("::"), style = MaterialTheme.typography.bodyMedium)
-                                                    Text(
-                                                        "${activity.cardCount} studied · last at ${java.time.Instant.ofEpochSecond(activity.lastReviewedAtSeconds).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = LocalAppColors.current.muted
-                                                    )
-                                                }
-                                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(if (activity.allTooEasy) "Yes" else "No", style = MaterialTheme.typography.labelLarge)
-                                                    Text("All too easy?", style = MaterialTheme.typography.labelSmall, color = LocalAppColors.current.muted)
-                                                }
-                                            }
-                                        }
-                                        Text(
-                                            "“Yes” means every card in that subdeck reviewed during this window currently has exactly 1 repetition.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LocalAppColors.current.muted
-                                        )
-                                    }
+                                easyActionNote?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                 }
+
                                 val deckBookOrder = DailyGoalPreferencesStore.loadDeckMappings(context)
                                 val sortedDecks = when (sortMode) {
                                     "BOOK_REVERSE" -> visibleDecks.sortedWith(compareBy<DeckProgress> {
@@ -852,47 +719,38 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
     }
 
     if (showEasyPreview) {
+        val distinctDecks = easyCards.map { it.deckName }.distinct().sorted()
+        val moreThanOneRep = easyCards.count { it.reps > 1 }
+        val firstReview = easyCards.minOfOrNull { it.lastReviewedAtSeconds }
+        val lastReview = easyCards.maxOfOrNull { it.lastReviewedAtSeconds }
+        val clock = DateTimeFormatter.ofPattern("HH:mm")
+        val zone = java.time.ZoneId.systemDefault()
+        val reviewWindow = if (firstReview != null && lastReview != null) {
+            "${java.time.Instant.ofEpochSecond(firstReview).atZone(zone).format(clock)}–${java.time.Instant.ofEpochSecond(lastReview).atZone(zone).format(clock)}"
+        } else "—"
         AlertDialog(
             onDismissRequest = { showEasyPreview = false },
-            title = { Text("Review easy cards") },
+            title = { Text("Preview before suspension") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${easyCards.size} cards match the rule in The Daughter and its subdecks.")
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("${easyCards.size} recently Easy-rated card(s)", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Only checked cards will be considered. Each one will be checked again before suspension.",
+                        "Deck: ${distinctDecks.joinToString(", ").ifBlank { "—" }}",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    Text(
+                        "Any reps > 1: ${if (moreThanOneRep > 0) "Yes ($moreThanOneRep)" else "No"}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("Review time: $reviewWindow", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "12-hour window · Only cards still matching the Easy search will be suspended. Each card is rechecked before writing.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LocalAppColors.current.muted
+                    )
                     if (easyCards.isEmpty()) {
-                        Text("No unsuspended cards currently match: prop:reps=1.")
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(easyCards, key = { it.cardId }) { card ->
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Checkbox(
-                                        checked = card.cardId in selectedEasyCardIds,
-                                        onCheckedChange = { checked ->
-                                            selectedEasyCardIds = if (checked) {
-                                                selectedEasyCardIds + card.cardId
-                                            } else {
-                                                selectedEasyCardIds - card.cardId
-                                            }
-                                        }
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(card.deckName, style = MaterialTheme.typography.labelMedium)
-                                        Text(card.questionPreview, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
-                        }
+                        Text("No eligible cards found in the last 12 hours.")
                     }
-                    Text("${selectedEasyCardIds.size} selected", style = MaterialTheme.typography.labelMedium)
                 }
             },
             confirmButton = {
@@ -917,7 +775,7 @@ fun AnkiScreen(onOpenSettings: () -> Unit, onOpenTimerSettings: () -> Unit) {
             title = { Text("Confirm suspension") },
             text = {
                 Text(
-                    "Suspend exactly $countToSuspend selected cards? Rounds will re-check that each card still has exactly 1 repetition and is not already suspended. Cards that no longer match will be skipped."
+                    "Suspend exactly $countToSuspend selected cards? Rounds will re-check the recent Easy rating, repetition count, deck, and review timestamp. Cards that changed or no longer match will be skipped."
                 )
             },
             confirmButton = {

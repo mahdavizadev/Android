@@ -32,3 +32,11 @@
 - [x] Move the timer settings entry to the bottom of the Anki tab.
 - [x] Open timer configuration on its own screen instead of expanding the controls inline.
 - [ ] Run GitHub Actions tests and signed release APK build; user to review/merge the PR and install the signed release.
+
+
+## Current change — compact Anki suspension preview
+- [x] Remove the Recent study activity panel from the Anki tab.
+- [x] Make Refresh update Anki progress and then show a compact preview before any suspension.
+- [x] Preview the candidate count, unique deck name(s), whether any candidate has more than one repetition, and the first-to-last review time in HH:mm format.
+- [x] Restrict candidates to The Daughter deck and its subdecks, recently Easy-rated within a rolling 12-hour window; re-check deck, reps, review timestamp, and suspension state immediately before writing.
+- [ ] Run GitHub Actions tests and signed release APK build; user to review/merge the pull request and install the signed release.
