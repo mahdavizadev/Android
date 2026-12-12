@@ -2,6 +2,7 @@ package com.studytracker.residency.ui.today
 
 import android.content.Context
 import android.net.Uri
+import com.studytracker.residency.domain.CompensationCredit
 import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.settings.DeckCardSnapshot
 import com.studytracker.residency.work.StudyPlanSurfaceUpdater
@@ -71,6 +72,21 @@ private fun queryCardIds(
  * to Today, the widget and the quiet notification. Returns false only when the connected
  * AnkiDroid provider does not expose its per-card last-review timestamp.
  */
+/** Bump to discard compensation credit that was recorded under an older counting rule. */
+private const val COMPENSATION_ACHIEVEMENT_RULES_VERSION = 2
+
+private fun resetCompensationAchievementIfRulesChanged(context: Context) {
+    val prefs = context.getSharedPreferences("daily_goal_preferences", Context.MODE_PRIVATE)
+    if (prefs.getInt("compensation_achievement_rules_version", 0) != COMPENSATION_ACHIEVEMENT_RULES_VERSION) {
+        // Today's stored IDs were recorded with the old rule and include due reviews.
+        prefs.edit()
+            .remove("compensation_achievement_date")
+            .remove("compensation_achievement_card_ids")
+            .putInt("compensation_achievement_rules_version", COMPENSATION_ACHIEVEMENT_RULES_VERSION)
+            .apply()
+    }
+}
+
 internal suspend fun refreshAnkiSnapshot(
     context: Context,
     currentBookSubjects: Set<String> = emptySet(),
@@ -100,6 +116,8 @@ internal suspend fun refreshAnkiSnapshot(
     val achievementCardIds = linkedSetOf<Long>()
     val currentlySuspendedCardIds = linkedSetOf<Long>()
     val eligibleSuspendedCompensationIds = linkedSetOf<Long>()
+    val reviewedTodayPoolIds = linkedSetOf<Long>()
+    resetCompensationAchievementIfRulesChanged(context.applicationContext)
 
     val reviewColumns = arrayOf("_id", "deck_id", "reps", "queue", "last_review_time_secs")
     var reviewTimestampAvailable = true
@@ -140,7 +158,7 @@ internal suspend fun refreshAnkiSnapshot(
                 if (queueValue == -1) eligibleSuspendedCompensationIds += id
                 if (lastReview >= 0 && !cards.isNull(lastReview)) {
                     val reviewedAt = cards.getLong(lastReview)
-                    if (reviewedAt >= dayStart && reviewedAt < nextDayStart) achievementCardIds += id
+                    if (reviewedAt >= dayStart && reviewedAt < nextDayStart) reviewedTodayPoolIds += id
                 }
                 // Cards suspended by Round's confirmed preview are credited on the day
                 // the suspension is applied, even if their first review was earlier.
@@ -148,6 +166,18 @@ internal suspend fun refreshAnkiSnapshot(
             }
         }
     }
+
+    // Compensation credit is for first-time study only. Anki's introduced:1 search returns cards
+    // answered for the first time today; due reviews of already-studied cards are excluded. If
+    // this AnkiDroid cannot run that search, fall back to excluding today's due-review list.
+    val introducedToday = runCatching { queryCardIds(resolver, cardsUri, "introduced:1") }.getOrNull()
+    val dueReviewBaseline = DailyGoalPreferencesStore
+        .loadAnkiReviewBaseline(context.applicationContext, today).orEmpty()
+    achievementCardIds += CompensationCredit.firstStudyIds(
+        reviewedToday = reviewedTodayPoolIds,
+        introducedToday = introducedToday,
+        dueReviewBaseline = dueReviewBaseline
+    )
 
     val snapshot = deckNames.map { (id, name) ->
         val row = counts[id] ?: Counts()
