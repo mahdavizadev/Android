@@ -773,6 +773,49 @@ fun AnkiScreen(
                             Text("Suspended cards are excluded. The saved snapshot appears immediately; tap Refresh to read the latest counts from AnkiDroid.", style = MaterialTheme.typography.bodySmall)
                             } else {
                                 Text("Deck statistics are shown on the Anki tab. Manage deck selection and mappings here.", style = MaterialTheme.typography.bodySmall)
+                                val settingsParents = selectedDecks(current.data, selectedIds).filter { deck ->
+                                    current.data.decks.any { it.name.startsWith("${deck.name}::") } &&
+                                        deck.totalCards > 0
+                                }
+                                if (settingsParents.isNotEmpty()) {
+                                    SectionHeader("Unassigned parent-deck cards")
+                                    Text(
+                                        "Choose Assign cards to decide which subject subdeck each parent-level card belongs to.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LocalAppColors.current.muted
+                                    )
+                                    settingsParents.forEach { parent ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(parent.name, style = MaterialTheme.typography.labelLarge)
+                                                Text("${parent.totalCards} unassigned card(s)", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            OutlinedButton(onClick = {
+                                                assignmentParent = parent
+                                                assignmentTargets = current.data.decks
+                                                    .filter { it.name.startsWith("${parent.name}::") }
+                                                    .sortedBy { it.name.lowercase() }
+                                                assignmentError = null
+                                                assignmentLoading = true
+                                                scope.launch {
+                                                    try {
+                                                        parentCards = withContext(Dispatchers.IO) {
+                                                            readParentDeckCards(context, parent.id)
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        assignmentError = e.message ?: "Could not read parent-deck cards."
+                                                    } finally {
+                                                        assignmentLoading = false
+                                                    }
+                                                }
+                                            }) { Text("Assign cards") }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

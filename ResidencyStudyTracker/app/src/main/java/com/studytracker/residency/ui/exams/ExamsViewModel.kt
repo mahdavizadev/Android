@@ -43,8 +43,8 @@ sealed interface ExamsUi {
 /**
  * Auto-done rule: an exam of the pace round counts as done when a mock is logged on its date.
  * The derived tick is shown immediately and written once through setExamDone. If the user unticks
- * such an exam, the id is remembered in memory and the derived tick is no longer applied or
- * written for it (until the app process restarts).
+ * such an exam, the id is persisted locally and the derived tick remains disabled across app restarts
+ * until the user checks the exam again.
  */
 class ExamsViewModel(private val container: AppContainer) : ViewModel() {
     private val repo = container.repo
@@ -113,18 +113,18 @@ class ExamsViewModel(private val container: AppContainer) : ViewModel() {
     fun setDone(row: ExamRow, checked: Boolean) {
         val id = row.exam.id
         if (!checked && row.autoDone) {
-            _unticked.update { updated ->
-                (updated + id).also { ids ->
-                    autoUntickedPrefs.edit().putStringSet("unticked_exam_ids", ids.map { it.toString() }.toSet()).apply()
-                }
-            }
+            val updated = _unticked.value + id
+            _unticked.value = updated
+            autoUntickedPrefs.edit().putStringSet(
+                "unticked_exam_ids", updated.map { it.toString() }.toSet()
+            ).apply()
         }
         if (checked) {
-            _unticked.update { updated ->
-                (updated - id).also { ids ->
-                    autoUntickedPrefs.edit().putStringSet("unticked_exam_ids", ids.map { it.toString() }.toSet()).apply()
-                }
-            }
+            val updated = _unticked.value - id
+            _unticked.value = updated
+            autoUntickedPrefs.edit().putStringSet(
+                "unticked_exam_ids", updated.map { it.toString() }.toSet()
+            ).apply()
         }
         viewModelScope.launch {
             try {

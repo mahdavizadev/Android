@@ -258,7 +258,12 @@ fun AppNav(container: AppContainer, modifier: Modifier = Modifier) {
                 LogScreen(container = container, onOpenSettings = openSettings)
             }
             composable(Routes.ANKI) {
-                AnkiDashboardScreen(onOpenSettings = openSettings)
+                AnkiDashboardScreen(
+                    onOpenSettings = openSettings,
+                    onAssignParentCards = {
+                        navController.navigate(Routes.ANKI_SETTINGS) { launchSingleTop = true }
+                    }
+                )
             }
             composable(
                 route = Routes.ANKI_SETTINGS,

@@ -40,7 +40,10 @@ private const val ANKI_STATS_PREFS = "anki_progress_preferences"
 private const val ANKI_SELECTED_DECKS = "selected_deck_ids"
 
 @Composable
-fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
+fun AnkiDashboardScreen(
+    onOpenSettings: () -> Unit,
+    onAssignParentCards: () -> Unit
+) {
     val context = LocalContext.current
     val snapshots by DailyGoalPreferencesStore.observeDeckSnapshot(context).collectAsStateWithLifecycle()
     val prefs = remember { context.getSharedPreferences(ANKI_STATS_PREFS, Context.MODE_PRIVATE) }
@@ -72,7 +75,8 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
     val selectedUnsorted = if (selectedRoots.isEmpty()) emptyList() else snapshots.filter { deck ->
         selectedRoots.any { root -> deck.name == root || deck.name.startsWith("$root::") }
     }.filter { deck ->
-        !snapshots.any { other -> other.name.startsWith("${deck.name}::") }
+        val hasSubdecks = snapshots.any { other -> other.name.startsWith("${deck.name}::") }
+        !hasSubdecks || deck.total > 0
     }
     val selected = when (sortMode) {
         "PROGRESS_ASC" -> selectedUnsorted.sortedBy { if (it.total > 0) (it.kept + it.suspended).toDouble() / it.total else 0.0 }
@@ -154,20 +158,42 @@ fun AnkiDashboardScreen(onOpenSettings: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = colors.muted)
                     }
                 }
-                items(selected, key = { it.id }) { deck -> DeckStatsCard(deck) }
+                items(selected, key = { it.id }) { deck ->
+                    val isUnassignedParent = snapshots.any { other ->
+                        other.name.startsWith("${deck.name}::")
+                    }
+                    DeckStatsCard(deck, isUnassignedParent, onAssignParentCards)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DeckStatsCard(deck: DeckCardSnapshot) {
+private fun DeckStatsCard(
+    deck: DeckCardSnapshot,
+    isUnassignedParent: Boolean,
+    onAssignParentCards: () -> Unit
+) {
     val colors = LocalAppColors.current
     val newCards = (deck.total - deck.kept - deck.suspended).coerceAtLeast(0)
     val noLongerNew = (deck.kept + deck.suspended).coerceAtMost(deck.total)
     val keptPercent = if (deck.total > 0) deck.kept * 100.0 / deck.total else 0.0
     AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(deck.name, style = MaterialTheme.typography.titleSmall)
+        Text(
+            if (isUnassignedParent) "Unassigned · ${deck.name}" else deck.name,
+            style = MaterialTheme.typography.titleSmall
+        )
+        if (isUnassignedParent) {
+            Text(
+                "These cards are still stored directly in the parent deck.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted
+            )
+            OutlinedButton(onClick = onAssignParentCards, modifier = Modifier.fillMaxWidth()) {
+                Text("Assign cards to subdecks")
+            }
+        }
         ThinProgressBar(
             progress = if (deck.total > 0) noLongerNew.toFloat() / deck.total else 0f,
             color = colors.ok,
