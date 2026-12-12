@@ -177,3 +177,10 @@
 - [x] Keep the confirmation focused on the eligible one-repetition cards, grouped by deck with study-time summary; the actual suspension operation still revalidates eligibility immediately before writing.
 - [x] Leave Anki dashboard progress metrics and parent-deck assignment workflow unchanged.
 - [ ] Run unit tests and the signed release APK build for this exact commit; verify the artifact before asking the user to merge.
+
+
+## Follow-up — expose parent-deck assignment when subdecks are selected
+- [x] Discover unassigned parent-deck cards from the full Anki deck hierarchy, even when the user selected only individual subdecks for progress tracking.
+- [x] Include direct parent-level cards once in the visible Anki progress totals as an unassigned bucket until moved to a subdeck.
+- [x] Keep assignment destinations limited to descendants of the relevant parent deck; user chooses each card's destination.
+- [ ] Run unit tests and signed release APK build for this exact commit; verify the artifact before asking the user to merge.
