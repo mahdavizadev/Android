@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.studytracker.residency.data.AppContainer
 import com.studytracker.residency.domain.AnkiBookProgress
 import com.studytracker.residency.domain.AnkiDay
+import com.studytracker.residency.domain.AnkiReviewForecast
 import com.studytracker.residency.domain.DailyGoalSettings
 import com.studytracker.residency.domain.DailyTask
 import com.studytracker.residency.domain.PlanConfig
@@ -53,6 +54,8 @@ data class DeckCardSnapshot(
     val reviewed: Int = kept
 )
 
+/** Saved collection-wide future due counts and the separate overdue backlog. */
+
 /** Small local store: goal choices, deck mapping and last Anki snapshot stay on-device. */
 object DailyGoalPreferencesStore {
     private const val PREFS = "daily_goal_preferences"
@@ -71,8 +74,11 @@ object DailyGoalPreferencesStore {
     private const val ANKI_REVIEW_DEFAULT_APPLIED = "anki_review_goal_default_applied"
     private const val ANKI_ROLLOVER_HOUR = "anki_day_rollover_hour"
     private const val ANKI_REVIEW_CAP = "anki_review_daily_cap"
+    private const val ANKI_FORECAST = "anki_review_forecast"
     private const val SEP = "\u001F"
     private val deckSnapshotState = MutableStateFlow<List<DeckCardSnapshot>>(emptyList())
+    private val ankiForecastState = MutableStateFlow(AnkiReviewForecast("", emptyList(), 0, 0L))
+    @Volatile private var ankiForecastInitialized = false
     @Volatile private var deckSnapshotInitialized = false
     private val settingsState = MutableStateFlow(DailyGoalSettings())
     private val ankiState = MutableStateFlow<List<AnkiBookProgress>>(emptyList())
@@ -91,6 +97,46 @@ object DailyGoalPreferencesStore {
             }
         }
         return deckSnapshotState
+    }
+
+    fun observeAnkiForecast(context: Context): StateFlow<AnkiReviewForecast> {
+        if (!ankiForecastInitialized) synchronized(this) {
+            if (!ankiForecastInitialized) {
+                ankiForecastState.value = loadAnkiForecast(context)
+                ankiForecastInitialized = true
+            }
+        }
+        return ankiForecastState
+    }
+
+    private fun loadAnkiForecast(context: Context): AnkiReviewForecast {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(ANKI_FORECAST, null) ?: return AnkiReviewForecast("", emptyList(), 0, 0L)
+        return runCatching {
+            val json = JSONObject(raw)
+            val counts = json.optJSONArray("dailyCounts") ?: JSONArray()
+            AnkiReviewForecast(
+                date = json.optString("date"),
+                dailyCounts = (0 until counts.length()).map { counts.optInt(it).coerceAtLeast(0) },
+                backlog = json.optInt("backlog").coerceAtLeast(0),
+                refreshedAtMillis = json.optLong("refreshedAtMillis"),
+                error = json.optString("error").takeIf { it.isNotBlank() }
+            )
+        }.getOrDefault(AnkiReviewForecast("", emptyList(), 0, 0L, "Saved forecast could not be read."))
+    }
+
+    fun saveAnkiForecast(context: Context, forecast: AnkiReviewForecast) {
+        val counts = JSONArray().apply { forecast.dailyCounts.forEach { put(it) } }
+        val json = JSONObject()
+            .put("date", forecast.date)
+            .put("dailyCounts", counts)
+            .put("backlog", forecast.backlog)
+            .put("refreshedAtMillis", forecast.refreshedAtMillis)
+            .put("error", forecast.error.orEmpty())
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(ANKI_FORECAST, json.toString()).apply()
+        ankiForecastState.value = forecast
+        ankiForecastInitialized = true
     }
 
     private fun loadDeckSnapshot(context: Context): List<DeckCardSnapshot> {
