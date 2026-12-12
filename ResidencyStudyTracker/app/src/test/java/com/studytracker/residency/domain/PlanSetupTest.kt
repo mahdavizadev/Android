@@ -89,14 +89,15 @@ class PlanSetupTest {
             original, today, LocalDate.of(2026, 2, 16), rapidReviewDays = 7
         )
         val reading = updated.filterNot { it.name.contains("review", ignoreCase = true) }
-        val durations = reading.map {
-            ChronoUnit.DAYS.between(it.start, it.end).toInt() + 1
+        val remainingDurations = reading.mapIndexed { index, round ->
+            val start = if (index == 1) today else round.start
+            ChronoUnit.DAYS.between(start, round.end).toInt() + 1
         }
 
         assertEquals(original.first(), reading.first())
         assertEquals(original[1].start, reading[1].start)
-        assertEquals(15, durations[1])
-        assertEquals(5, durations[2])
+        assertEquals(15, remainingDurations[1])
+        assertEquals(5, remainingDurations[2])
     }
 
     @Test
