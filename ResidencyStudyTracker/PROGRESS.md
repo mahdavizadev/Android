@@ -144,7 +144,7 @@
 - [x] Compensation daily target continues into the next selected book (in Settings order) when the first book has fewer cards left than today's share; the full daily share is always shown.
 - [x] Carryover only comes from groups whose scheduled segments have all ended before the current segment; a group never carries its own unfinished pages and a group with a later segment is not treated as finished (manual A, B, A layouts).
 - [x] Unit tests added for all three.
-- [ ] Known cosmetic gap: the Today compensation subtitle still names only the first book when a day spills into the next; `CompensationTarget.allocations` holds the per-book split for a follow-up.
+- [x] Today compensation subtitle shows the per-book allocation when a daily quota spills across selected books.
 - [ ] Run unit tests and verify the signed APK build for the exact PR commit; user to review and merge.
 
 
