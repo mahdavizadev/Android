@@ -522,7 +522,7 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
             val completed = reviews.completed.coerceIn(0, target)
             GoalProgressBar(
                 title = "Anki reviews due today",
-                subtitle = "Anki due queue, including learning cards",
+                subtitle = "Green review cards due today · new cards excluded",
                 trailing = if (captured) "$target cards" else "Not captured",
                 progress = if (!captured) 0f else if (target == 0) 1f else completed.toFloat() / target,
                 progressLabel = if (captured) "$completed / $target reviewed" else "Open Anki refresh to capture today's due cards",
