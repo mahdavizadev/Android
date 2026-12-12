@@ -510,7 +510,7 @@ fun AnkiScreen(
     }
 
 
-    val permissionLauncher = rememberLauncherForActivityResult(    val permissionLauncher = rememberLauncherForActivityResult(
+    val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) refresh() else state = ScreenState.Denied
@@ -669,7 +669,7 @@ fun AnkiScreen(
                                     }
                                 }
 
-                                val deckBookOrder = DailyGoalPreferencesStore.loadDeckMappings(context)                                val deckBookOrder = DailyGoalPreferencesStore.loadDeckMappings(context)
+                                val deckBookOrder = DailyGoalPreferencesStore.loadDeckMappings(context)
                                 val sortedDecks = when (sortMode) {
                                     "BOOK_REVERSE" -> visibleDecks.sortedWith(compareBy<DeckProgress> {
                                         bookOrder.indexOf(deckBookOrder[it.id]).let { i -> if (i < 0) 1 else 0 }
