@@ -154,14 +154,17 @@ object StudyPlanSurfaceUpdater {
             if (range != null && snapshot.dayNumber in range) {
                 val remainingDays = (maxOf(snapshot.dayNumber, range.first)..range.last)
                     .count { !PaceEngine.isMock(config, it) }
+                val creditedToday = DailyGoalPreferencesStore.compensationCreditedToday(context)
                 val compensation = DailyGoalEngine.compensationTarget(
                     selectedSubjects = goalSettings.compensationSubjects,
                     currentBooks = activeBookSubjects.toSet(),
                     progress = ankiProgress,
-                    remainingDays = remainingDays
+                    remainingDays = remainingDays,
+                    creditedToday = creditedToday
                 )
-                if (compensation.cards > 0 && compensation.subject != null) {
-                    contentLines += "Extra Anki: ${compensation.cards} cards"
+                val cardsLeft = (compensation.cards - creditedToday).coerceAtLeast(0)
+                if (cardsLeft > 0 && compensation.subject != null) {
+                    contentLines += "Extra Anki: $cardsLeft of ${compensation.cards} cards left"
                 }
             }
 
