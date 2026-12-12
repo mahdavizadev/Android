@@ -80,8 +80,7 @@ private data class DeckProgress(
     val studied: Int,
     val reviewed: Int,
     val suspended: Int,
-    val totalCards: Int,
-    val repeatedCards: Int = 0
+    val totalCards: Int
 )
 private data class AnkiData(val decks: List<DeckProgress>)
 private data class ParentCard(
@@ -90,7 +89,17 @@ private data class ParentCard(
     val ordinal: Int,
     val questionPreview: String
 )
-internal data class RepeatedCardDeckSummary(val deckName: String, val cardCount: Int)
+internal data class RepeatedCardPreview(
+    val cardId: Long,
+    val questionPreview: String,
+    val repetitions: Int
+)
+internal data class RepeatedCardDeckSummary(
+    val deckName: String,
+    val cards: List<RepeatedCardPreview>
+) {
+    val cardCount: Int get() = cards.size
+}
 private data class EasyCardCandidate(
     val cardId: Long,
     val noteId: Long,
@@ -137,7 +146,6 @@ private fun readAnkiData(context: Context): AnkiData {
     val counts = mutableMapOf<Long, Pair<Int, Int>>()
     val suspendedCounts = mutableMapOf<Long, Int>()
     val reviewedCounts = mutableMapOf<Long, Int>()
-    val repeatedCounts = mutableMapOf<Long, Int>()
     val totals = mutableMapOf<Long, Int>()
     context.contentResolver.query(CARDS_URI, arrayOf("deck_id", "reps", "queue"), null, null, null)
         ?.use { c ->
@@ -152,7 +160,6 @@ private fun readAnkiData(context: Context): AnkiData {
                     suspendedCounts[id] = (suspendedCounts[id] ?: 0) + 1
                     continue
                 }
-                if (c.getLong(reps) > 1L) repeatedCounts[id] = (repeatedCounts[id] ?: 0) + 1
                 val old = counts[id] ?: (0 to 0)
                 counts[id] = if (c.getLong(reps) == 0L) (old.first + 1) to old.second
                     else old.first to (old.second + 1)
@@ -163,7 +170,7 @@ private fun readAnkiData(context: Context): AnkiData {
         val count = counts[id] ?: (0 to 0)
         DeckProgress(
             id, name, count.first, count.second, reviewedCounts[id] ?: 0,
-            suspendedCounts[id] ?: 0, totals[id] ?: 0, repeatedCounts[id] ?: 0
+            suspendedCounts[id] ?: 0, totals[id] ?: 0
         )
     }.sortedBy { it.name.lowercase() })
 }
@@ -191,6 +198,40 @@ private fun readParentDeckCards(context: Context, parentDeckId: Long): List<Pare
         }
     }
     return cards.sortedBy { it.cardId }
+}
+
+private fun readRepeatedCards(
+    context: Context,
+    data: AnkiData
+): List<RepeatedCardDeckSummary> {
+    val deckNames = data.decks.associate { it.id to it.name }
+    val projection = arrayOf("_id", "deck_id", "reps", "question")
+    val cursor = context.contentResolver.query(CARDS_URI, projection, null, null, null)
+        ?: throw IllegalStateException("AnkiDroid did not return card data for the repetition preview.")
+    val groups = linkedMapOf<String, MutableList<RepeatedCardPreview>>()
+    cursor.use { c ->
+        val cardId = c.getColumnIndexOrThrow("_id")
+        val deckId = c.getColumnIndexOrThrow("deck_id")
+        val reps = c.getColumnIndexOrThrow("reps")
+        val question = c.getColumnIndexOrThrow("question")
+        while (c.moveToNext()) {
+            val repetitionCount = c.getInt(reps)
+            if (repetitionCount <= 1) continue
+            val deckName = deckNames[c.getLong(deckId)] ?: continue
+            if (deckName != DAUGHTER_DECK && !deckName.startsWith("$DAUGHTER_DECK::")) continue
+            val preview = Html.fromHtml(
+                c.getString(question).orEmpty(), Html.FROM_HTML_MODE_COMPACT
+            ).toString().replace(Regex("\\s+"), " ").trim().take(140)
+            groups.getOrPut(deckName) { mutableListOf() } += RepeatedCardPreview(
+                c.getLong(cardId),
+                preview.ifBlank { "(No text preview available)" },
+                repetitionCount
+            )
+        }
+    }
+    return groups.map { (deckName, cards) ->
+        RepeatedCardDeckSummary(deckName, cards.sortedBy { it.cardId })
+    }.sortedBy { it.deckName.lowercase() }
 }
 
 /** Move one card through AnkiDroid's supported note-scoped Card update endpoint. */
@@ -307,11 +348,7 @@ internal fun previewEasyCardsForSuspension(context: Context): EasyCardSuspension
             lastStudiedAtSeconds = cards.maxOf { it.studiedAtSeconds }
         )
     }.sortedBy { it.deckName.lowercase() }
-    val repeated = latestCollection.decks
-        .filter { it.name == DAUGHTER_DECK || it.name.startsWith("$DAUGHTER_DECK::") }
-        .filter { it.repeatedCards > 0 }
-        .map { RepeatedCardDeckSummary(it.name, it.repeatedCards) }
-        .sortedBy { it.deckName.lowercase() }
+    val repeated = readRepeatedCards(context, latestCollection)
     return EasyCardSuspensionPreview(matches.map { it.cardId }.toSet(), groups, repeated)
 }
 
@@ -349,7 +386,7 @@ private fun loadSavedSnapshot(prefs: android.content.SharedPreferences): AnkiDat
         decks += DeckProgress(
             id, name, latest.optInt("new"), latest.optInt("studied"),
             latest.optInt("reviewed", latest.optInt("studied")), latest.optInt("suspended"),
-            latest.optInt("total"), latest.optInt("repeated")
+            latest.optInt("total")
         )
     }
     return decks.takeIf { it.isNotEmpty() }?.let { AnkiData(it.sortedBy { d -> d.name.lowercase() }) }
@@ -379,7 +416,7 @@ private fun saveDailySnapshot(
             .filter { it.optString("date") != today }.takeLast(29).forEach { next.put(it) }
         next.put(JSONObject().put("date", today).put("name", deck.name).put("new", deck.newCards)
             .put("studied", deck.studied).put("suspended", deck.suspended)
-            .put("total", deck.totalCards).put("repeated", deck.repeatedCards))
+            .put("total", deck.totalCards))
         root.put(key, next)
     }
     val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd MMM · HH:mm"))
