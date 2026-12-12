@@ -146,3 +146,13 @@
 - [x] Unit tests added for all three.
 - [ ] Known cosmetic gap: the Today compensation subtitle still names only the first book when a day spills into the next; `CompensationTarget.allocations` holds the per-book split for a follow-up.
 - [ ] Run unit tests and verify the signed APK build for the exact PR commit; user to review and merge.
+
+
+## Current fix — pace chart integrity, unknown book warnings, and compensation split
+- [x] Guard the cumulative study chart against day-zero/negative indexes when a pace round begins before the configured anchor.
+- [x] Distribute each group's ahead/behind baseline across weighted reading capacity, including half-day mock exclusions.
+- [x] Detect distinct unknown or misspelled book names in logs and show a warning; retain the existing Group B fallback so calculations are not silently reclassified.
+- [x] Scope last-page history by round identity, preventing completed-round pages from leaking into dates outside every round.
+- [x] Show the per-book card allocation in the Today compensation subtitle when the daily quota spans multiple books.
+- [x] Add unit coverage for the day-zero guard, half-day baseline weighting, unmatched subjects, and out-of-round log scope.
+- [ ] Run unit tests and verify the signed release APK from this exact commit; user to review and merge.

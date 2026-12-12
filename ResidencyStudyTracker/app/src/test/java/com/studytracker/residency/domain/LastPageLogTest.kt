@@ -53,4 +53,14 @@ class LastPageLogTest {
         assertEquals("Cardiology", updates.single().entries.single().subject)
         assertEquals(120, updates.single().entries.single().pages)
     }
+
+    @Test fun outOfRoundDatesOnlyAccumulateOtherOutOfRoundEntries() {
+        val log = listOf(
+            day(0, 100), // Round 1
+            day(5, 300), // Round 2
+            DayLog(start.plusDays(10), listOf(Entry("Cardiology", 25)), null, null, null, "")
+        )
+
+        assertEquals(25, LastPageLog.positionBefore(config, log, start.plusDays(12), "Cardiology"))
+    }
 }

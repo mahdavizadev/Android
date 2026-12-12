@@ -575,9 +575,16 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
                 if ((compensation.cards > 0 && compensation.subject != null) || loggedToday > 0) {
                     val dailyTarget = compensation.cards
                     val remainingToday = (dailyTarget - loggedToday).coerceAtLeast(0)
+                    val allocationSummary = if (compensation.allocations.size > 1) {
+                        compensation.allocations.filter { it.cards > 0 }
+                            .joinToString(" · ") { "${it.subject} ${it.cards}" }
+                            .ifBlank { compensation.subject.orEmpty() }
+                    } else {
+                        compensation.subject.orEmpty()
+                    }
                     GoalProgressBar(
                         title = "Compensation cards",
-                        subtitle = "Today's achievement" + (compensation.subject?.let { " · $it" } ?: ""),
+                        subtitle = "Today's achievement" + allocationSummary.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
                         trailing = if (dailyTarget > 0) "$dailyTarget target" else "Recorded",
                         progress = if (dailyTarget > 0) (loggedToday.toFloat() / dailyTarget).coerceIn(0f, 1f) else 1f,
                         progressLabel = if (dailyTarget > 0) "$loggedToday / $dailyTarget cards today" else "$loggedToday cards credited today",

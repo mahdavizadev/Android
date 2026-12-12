@@ -10,11 +10,11 @@ object LastPageLog {
     fun canonicalName(config: PlanConfig, name: String): String =
         PaceEngine.resolveSubject(config, name)?.name ?: name.trim()
 
-    private fun inDateScope(config: PlanConfig, date: LocalDate, selected: LocalDate): Boolean {
-        val round = config.rounds.firstOrNull { !selected.isBefore(it.start) && !selected.isAfter(it.end) }
-            ?: return true
-        return !date.isBefore(round.start) && !date.isAfter(round.end)
-    }
+    private fun roundOf(config: PlanConfig, date: LocalDate): Round? =
+        config.rounds.firstOrNull { !date.isBefore(it.start) && !date.isAfter(it.end) }
+
+    private fun inDateScope(config: PlanConfig, date: LocalDate, selected: LocalDate): Boolean =
+        roundOf(config, date)?.id == roundOf(config, selected)?.id
 
     fun positionBefore(config: PlanConfig, log: List<DayLog>, date: LocalDate, subjectName: String): Int {
         val canonical = canonicalName(config, subjectName)
