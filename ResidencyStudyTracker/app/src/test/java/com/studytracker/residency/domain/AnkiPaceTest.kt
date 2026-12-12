@@ -34,6 +34,20 @@ class AnkiPaceTest {
         assertEquals(0, t.state().pendingLearning)
     }
 
+    @Test fun deckFocusSumPreservesLearningCardIdentities() {
+        val combined = DeckFocus.sum(
+            mapOf(
+                1L to DeckSnapshot(100, 4, 1, setOf(11L), true),
+                2L to DeckSnapshot(200, 8, 1, setOf(22L), true)
+            ),
+            setOf(1L, 2L)
+        )
+
+        assertEquals(setOf(11L, 22L), combined.learningCardIds)
+        assertTrue(combined.learningIdentityAvailable)
+        assertEquals(2, combined.learningCount)
+    }
+
     @Test fun simultaneousOldGraduationAndNewLearningCardRemainPending() {
         val t = PaceTracker(cfg)
         t.start(0, DeckSnapshot(1000, 200, 1, setOf(10L), true))

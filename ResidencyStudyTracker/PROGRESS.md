@@ -165,7 +165,7 @@
 - [x] Keep parent-deck cards in collection totals as a clearly labeled unassigned bucket instead of hiding them when subdecks exist.
 - [x] Add a per-card assignment flow that lets the user choose a descendant subdeck; moving a card uses AnkiDroid's note-scoped card update and preserves its review history.
 - [x] Show a separate compact, by-deck list of individual cards with more than one repetition in the Today suspension preview, showing each card preview and repetition count while keeping the deck name only once.
-- [x] Add regression tests for custom schedule proportions, simultaneous Anki learning/graduation, and persistent exam-override calculation.
+- [x] Add regression tests for custom schedule proportions, simultaneous Anki learning/graduation, deck-focus identity aggregation, persistent exam-override calculation, and concrete Today book/page ranges.
 - [x] No Room schema, migration, package ID, signing, or app-data changes.
 - [ ] Run unit tests and the signed release APK build for the exact PR commit; verify the artifact and report any provider behavior that still requires on-device confirmation.
 - [ ] User to review and merge; do not merge automatically.
