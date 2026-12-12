@@ -50,6 +50,8 @@ data class LinkedAnkiProgress(
     val totalPages: Int
 )
 
+data class CompensationAllocation(val subject: String, val cards: Int)
+
 data class CompensationTarget(
     /** First selected book that still has compensation cards, following Settings order. */
     val subject: String?,
@@ -63,7 +65,9 @@ data class CompensationTarget(
     /** Kept plus suspended cards; both count as completed compensation. */
     val completedCards: Int = 0,
     val keptCards: Int = 0,
-    val suspendedCards: Int = 0
+    val suspendedCards: Int = 0,
+    /** Today's cards in the selected book order; continues into the next book when one runs out. */
+    val allocations: List<CompensationAllocation> = emptyList()
 )
 
 enum class GoalCompletion { COMPLETE, PARTIAL, NOT_STARTED, OPTIONAL }
@@ -119,10 +123,18 @@ object DailyGoalEngine {
         reviewedCards: Int = studiedCards
     ): LinkedAnkiProgress {
         val pages = totalPages.coerceAtLeast(0)
-        val eligible = (totalCards.coerceAtLeast(0) - suspendedCards.coerceAtLeast(0)).coerceAtLeast(0)
-        // Review work is permanent credit: suspending a reviewed card removes it from
-        // the future eligible pool, but must not erase the review already completed.
-        val studied = reviewedCards.coerceIn(0, totalCards.coerceAtLeast(0))
+        val total = totalCards.coerceAtLeast(0)
+        val kept = studiedCards.coerceIn(0, total)
+        val reviewed = maxOf(reviewedCards, kept).coerceIn(0, total)
+        val suspended = suspendedCards.coerceIn(0, total)
+        // Cards that were reviewed and then suspended are completed work: they stay in the
+        // expected total AND in the studied count. Only suspended cards that were never
+        // reviewed leave the expected total. (Previously the expected total dropped every
+        // suspended card while studied kept the reviewed ones, which understated debt.)
+        val reviewedThenSuspended = (reviewed - kept).coerceAtMost(suspended)
+        val neverReviewedSuspended = suspended - reviewedThenSuspended
+        val eligible = total - neverReviewedSuspended
+        val studied = reviewed.coerceAtMost(eligible)
         fun expectedAt(page: Int): Int {
             if (pages <= 0) return 0
             val bounded = page.coerceIn(0, pages)
@@ -183,7 +195,7 @@ object DailyGoalEngine {
      * not it has already been read in this round. Current reading books stay excluded because
      * their cards are handled by the page-linked tracker. Kept and suspended cards both count as
      * completed; only cards that are neither kept nor suspended remain in the daily workload.
-     * Work is allocated in the user's selected book order.
+     * The daily quota continues into the next selected book in order when one book runs out.
      */
     fun compensationTarget(
         selectedSubjects: List<String>,
@@ -215,15 +227,27 @@ object DailyGoalEngine {
 
         val daily = ceil(remaining.toDouble() / days).toInt().coerceAtLeast(1)
         val firstBook = remainingBooks.first()
+        // Fill today's quota in the user's book order. When the first book has fewer cards left
+        // than the quota, continue into the next selected book instead of dropping the rest
+        // (which pushed work onto later days and made targets creep upward).
+        var quota = minOf(daily, remaining)
+        val allocations = mutableListOf<CompensationAllocation>()
+        for (book in remainingBooks) {
+            if (quota <= 0) break
+            val take = minOf(quota, book.eligibleRemaining)
+            allocations += CompensationAllocation(book.subject, take)
+            quota -= take
+        }
         return CompensationTarget(
             subject = firstBook.subject,
-            cards = minOf(daily, firstBook.eligibleRemaining),
+            cards = allocations.sumOf { it.cards },
             totalEligibleRemaining = remaining,
             remainingDays = days,
             totalCards = totalCards,
             completedCards = completed,
             keptCards = kept,
-            suspendedCards = suspended
+            suspendedCards = suspended,
+            allocations = allocations
         )
     }
 
