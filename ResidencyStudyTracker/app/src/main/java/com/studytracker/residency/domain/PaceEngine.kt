@@ -149,6 +149,25 @@ object PaceEngine {
     }
 
     /**
+     * Groups whose scheduled time has completely ended before the segment that contains [day].
+     * The current group is never its own "earlier" group, and a group that still has a later
+     * segment (manual layouts such as A, B, A) is not finished, so its unfinished pages stay in
+     * its own schedule instead of becoming carryover.
+     */
+    private fun finishedEarlierGroups(
+        c: PlanConfig, currentGroup: GroupId, day: Int
+    ): List<GroupId> {
+        val segments = effectiveSegments(c)
+        val active = segments
+            .firstOrNull { day >= it.fromDay && day <= it.toDay && it.group == currentGroup }
+            ?: return emptyList()
+        return segments.map { it.group }
+            .distinct()
+            .filter { it != currentGroup }
+            .filter { g -> segments.filter { it.group == g }.all { it.toDay < active.fromDay } }
+    }
+
+    /**
      * Unfinished pages from groups whose scheduled segments have ended before [day].
      * These pages move forward into the currently active group's workload, but never move
      * the round dates or any segment boundaries. Each earlier group contributes its own
@@ -157,13 +176,8 @@ object PaceEngine {
     private fun carryoverPages(
         c: PlanConfig, log: List<DayLog>, currentGroup: GroupId, day: Int
     ): Int {
-        val activeSegment = effectiveSegments(c)
-            .firstOrNull { day >= it.fromDay && day <= it.toDay && it.group == currentGroup }
-            ?: return 0
-        val earlierGroups = effectiveSegments(c)
-            .filter { it.toDay < activeSegment.fromDay }
-            .map { it.group }
-            .distinct()
+        val earlierGroups = finishedEarlierGroups(c, currentGroup, day)
+        if (earlierGroups.isEmpty()) return 0
         val roundStart = roundDayRange(c)?.first ?: return 0
         return earlierGroups.sumOf { previous ->
             val total = effectiveGroupTotal(c, previous)
@@ -199,13 +213,8 @@ object PaceEngine {
     private fun carryoverDays(
         c: PlanConfig, log: List<DayLog>, currentGroup: GroupId, day: Int
     ): Double {
-        val activeSegment = effectiveSegments(c)
-            .firstOrNull { day >= it.fromDay && day <= it.toDay && it.group == currentGroup }
-            ?: return 0.0
-        val earlierGroups = effectiveSegments(c)
-            .filter { it.toDay < activeSegment.fromDay }
-            .map { it.group }
-            .distinct()
+        val earlierGroups = finishedEarlierGroups(c, currentGroup, day)
+        if (earlierGroups.isEmpty()) return 0.0
         val roundStart = roundDayRange(c)?.first ?: return 0.0
         return earlierGroups.sumOf { previous ->
             val total = effectiveGroupTotal(c, previous)

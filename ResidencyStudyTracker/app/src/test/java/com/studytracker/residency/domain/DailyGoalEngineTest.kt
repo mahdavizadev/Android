@@ -117,7 +117,8 @@ class DailyGoalEngineTest {
         )
         assertEquals(250, progress.studied)
         assertEquals(0, progress.debt)
-        assertEquals(900, progress.eligibleTotal)
+        assertEquals(250, progress.expectedByPage)
+        assertEquals(1000, progress.eligibleTotal)
     }
 
     @Test fun live_anki_progress_caps_pages_at_book_end_and_uses_remaining_cards() {
