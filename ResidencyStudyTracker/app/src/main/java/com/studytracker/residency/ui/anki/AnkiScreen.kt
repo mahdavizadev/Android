@@ -89,17 +89,6 @@ private data class ParentCard(
     val ordinal: Int,
     val questionPreview: String
 )
-internal data class RepeatedCardPreview(
-    val cardId: Long,
-    val questionPreview: String,
-    val repetitions: Int
-)
-internal data class RepeatedCardDeckSummary(
-    val deckName: String,
-    val cards: List<RepeatedCardPreview>
-) {
-    val cardCount: Int get() = cards.size
-}
 private data class EasyCardCandidate(
     val cardId: Long,
     val noteId: Long,
@@ -116,8 +105,7 @@ internal data class EasyCardPreviewGroup(
 )
 internal data class EasyCardSuspensionPreview(
     val cardIds: Set<Long>,
-    val groups: List<EasyCardPreviewGroup>,
-    val repeatedCardsByDeck: List<RepeatedCardDeckSummary> = emptyList()
+    val groups: List<EasyCardPreviewGroup>
 ) {
     val totalCards: Int get() = cardIds.size
 }
@@ -198,40 +186,6 @@ private fun readParentDeckCards(context: Context, parentDeckId: Long): List<Pare
         }
     }
     return cards.sortedBy { it.cardId }
-}
-
-private fun readRepeatedCards(
-    context: Context,
-    data: AnkiData
-): List<RepeatedCardDeckSummary> {
-    val deckNames = data.decks.associate { it.id to it.name }
-    val projection = arrayOf("_id", "deck_id", "reps", "question")
-    val cursor = context.contentResolver.query(CARDS_URI, projection, null, null, null)
-        ?: throw IllegalStateException("AnkiDroid did not return card data for the repetition preview.")
-    val groups = linkedMapOf<String, MutableList<RepeatedCardPreview>>()
-    cursor.use { c ->
-        val cardId = c.getColumnIndexOrThrow("_id")
-        val deckId = c.getColumnIndexOrThrow("deck_id")
-        val reps = c.getColumnIndexOrThrow("reps")
-        val question = c.getColumnIndexOrThrow("question")
-        while (c.moveToNext()) {
-            val repetitionCount = c.getInt(reps)
-            if (repetitionCount <= 1) continue
-            val deckName = deckNames[c.getLong(deckId)] ?: continue
-            if (deckName != DAUGHTER_DECK && !deckName.startsWith("$DAUGHTER_DECK::")) continue
-            val preview = Html.fromHtml(
-                c.getString(question).orEmpty(), Html.FROM_HTML_MODE_COMPACT
-            ).toString().replace(Regex("\\s+"), " ").trim().take(140)
-            groups.getOrPut(deckName) { mutableListOf() } += RepeatedCardPreview(
-                c.getLong(cardId),
-                preview.ifBlank { "(No text preview available)" },
-                repetitionCount
-            )
-        }
-    }
-    return groups.map { (deckName, cards) ->
-        RepeatedCardDeckSummary(deckName, cards.sortedBy { it.cardId })
-    }.sortedBy { it.deckName.lowercase() }
 }
 
 /** Move one card through AnkiDroid's supported note-scoped Card update endpoint. */
@@ -348,8 +302,7 @@ internal fun previewEasyCardsForSuspension(context: Context): EasyCardSuspension
             lastStudiedAtSeconds = cards.maxOf { it.studiedAtSeconds }
         )
     }.sortedBy { it.deckName.lowercase() }
-    val repeated = readRepeatedCards(context, latestCollection)
-    return EasyCardSuspensionPreview(matches.map { it.cardId }.toSet(), groups, repeated)
+    return EasyCardSuspensionPreview(matches.map { it.cardId }.toSet(), groups)
 }
 
 internal fun suspendPreviewedEasyCards(
