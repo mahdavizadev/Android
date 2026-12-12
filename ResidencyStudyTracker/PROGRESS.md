@@ -200,3 +200,14 @@
 - [x] Always expose the same parent-deck assignment entry in Anki settings; direct cards are read from AnkiDroid only when the user opens a parent deck.
 - [x] Keep assignment per-card and user-directed; no automatic moves.
 - [ ] Build and test this exact commit, then verify the APK artifact.
+
+
+## Current change — Anki future review forecast and backlog
+- [x] Add a collection-wide seven-day forecast using AnkiDroid's local card-search provider and Anki's own `prop:due=N` scheduler-day searches.
+- [x] Count scheduled review and interday learning/relearning cards for each of the next seven days; exclude suspended and buried cards, and keep overdue cards out of future-day bars.
+- [x] Show overdue reviews as a separate backlog number in the Anki tab.
+- [x] Refresh and persist both forecast and backlog whenever the existing Today → Refresh Anki action runs; the Anki tab's own Refresh uses the same workflow.
+- [x] Add model regression tests. No Room schema/migrations, card scheduling, card contents, package ID, signing, or existing user data are changed.
+- [ ] Run the full Android unit-test suite and release APK build for this exact PR commit; verify the artifact and confirm the forecast provider queries on the installed AnkiDroid version.
+- [ ] User to review and merge; do not merge automatically.
+

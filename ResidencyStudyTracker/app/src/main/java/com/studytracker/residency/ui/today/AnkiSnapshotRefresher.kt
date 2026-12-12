@@ -3,6 +3,7 @@ package com.studytracker.residency.ui.today
 import android.content.Context
 import android.net.Uri
 import com.studytracker.residency.domain.AnkiDay
+import com.studytracker.residency.domain.AnkiReviewForecast
 import com.studytracker.residency.domain.CompensationCredit
 import com.studytracker.residency.ui.settings.DailyGoalPreferencesStore
 import com.studytracker.residency.ui.settings.DeckCardSnapshot
@@ -62,6 +63,49 @@ private fun queryCardIds(
             while (cursor.moveToNext()) ids += cursor.getLong(idColumn)
         } ?: throw IllegalStateException("AnkiDroid did not return card data for $ankiSearch.")
     return ids
+}
+
+/** Count the scheduled due cards for each future Anki day without reading card rows into memory. */
+private fun queryCardCount(
+    resolver: android.content.ContentResolver,
+    cardsUri: Uri,
+    ankiSearch: String
+): Int = resolver.query(cardsUri, arrayOf("_id"), ankiSearch, null, null)
+    ?.use { it.count }
+    ?: throw IllegalStateException("AnkiDroid did not return card data for $ankiSearch.")
+
+internal fun refreshAnkiReviewForecast(context: Context) {
+    val date = DailyGoalPreferencesStore.ankiToday(context)
+    try {
+        val resolver = context.contentResolver
+        val cardsUri = Uri.parse("content://com.ichi2.anki.flashcards/cards")
+        // prop:due=N is Anki's own relative scheduler-day search. It includes review
+        // cards and interday learning/relearning cards, but not new cards or intraday steps.
+        // Suspended and buried cards are explicitly excluded. Negative due days are backlog.
+        val counts = (1..AnkiReviewForecast.FORECAST_DAYS).associateWith { day ->
+            queryCardCount(resolver, cardsUri, "prop:due=$day -is:suspended -is:buried")
+        }
+        val backlog = queryCardCount(
+            resolver, cardsUri, "prop:due<=-1 -is:suspended -is:buried"
+        )
+        DailyGoalPreferencesStore.saveAnkiForecast(
+            context,
+            AnkiReviewForecast.fromCounts(date, counts, backlog, System.currentTimeMillis())
+        )
+    } catch (e: Exception) {
+        // Keep the rest of the Anki snapshot usable if an older provider lacks this search.
+        DailyGoalPreferencesStore.saveAnkiForecast(
+            context,
+            AnkiReviewForecast(
+                date = date.toString(),
+                dailyCounts = emptyList(),
+                backlog = 0,
+                refreshedAtMillis = 0L,
+                error = e.message ?: "AnkiDroid could not calculate the review forecast."
+            )
+        )
+        android.util.Log.w("AnkiSnapshot", "Future review forecast refresh failed", e)
+    }
 }
 
 /**
@@ -193,5 +237,6 @@ internal suspend fun refreshAnkiSnapshot(
     // while completion intersects the baseline with today's answered review-type cards.
     runCatching { refreshDailyAnkiReviewGoal(context.applicationContext) }
         .onFailure { android.util.Log.w("AnkiSnapshot", "Daily review goal refresh failed", it) }
+    refreshAnkiReviewForecast(context.applicationContext)
     return reviewTimestampAvailable
 }
