@@ -203,7 +203,7 @@ private fun readRoundManagerSnapshot(context: Context): List<RoundManagerDeck> {
         scanCards(includeType = false)
     }
 
-    if (rows.any { it.dueToday && (it.queue == -1 || it.queue == 0) }) {
+    if (!isAnkiDueSearchTrustworthy(rows)) {
         throw IllegalStateException(
             "AnkiDroid ignored the \"is:due\" search, so Due today cannot be trusted. Nothing was saved."
         )
@@ -261,8 +261,7 @@ internal fun AnkiRoundsManagerSection() {
                     onClick = {
                         if (!AnkiPaceReader.hasPermission(context)) {
                             roundManagerMessage.value = "Connect AnkiDroid in Settings → Anki before refreshing."
-                        } else {
-                            roundManagerRefreshing.value = true
+                        } else if (roundManagerRefreshing.compareAndSet(false, true)) {
                             roundManagerMessage.value = null
                             roundManagerRefreshScope.launch {
                                 val startedAt = System.nanoTime()
