@@ -269,12 +269,23 @@ internal fun TodayContent(
 ) {
     val colors = LocalAppColors.current
     var showMore by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val display = context.getSharedPreferences("today_display", android.content.Context.MODE_PRIVATE)
+    val showExtras = display.getBoolean("extras", false)
     ResponsiveContent {
         val ready = ui as? TodayUi.Ready
         AppTopBar(
             title = ready?.title ?: stringResource(R.string.tab_today),
             onOpenSettings = onOpenSettings,
-            subtitle = ready?.subtitle
+            subtitle = ready?.subtitle,
+            actions = {
+                val enabled = ready?.dailyGoalSettings?.enabled.orEmpty()
+                if (DailyTask.ANKI in enabled || DailyTask.ANKI_REVIEWS in enabled) {
+                    TextButton(onClick = onRefreshAnki, enabled = !isRefreshingAnki) {
+                        Text(if (isRefreshingAnki) "Refreshing…" else "↻ Anki")
+                    }
+                }
+            }
         )
         when (ui) {
             TodayUi.Loading -> LoadingState(Modifier.weight(1f))
@@ -289,24 +300,21 @@ internal fun TodayContent(
                     verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
-                    item(key = "goal-summary") { DailyGoalsSummaryCard(ui) }
                     item(key = "hero") { Hero(ui, onLogBook) }
-                    if (DailyTask.ANKI in ui.dailyGoalSettings.enabled) {
-                        item(key = "anki-refresh") {
-                            AnkiRefreshAction(onRefreshAnki, isRefreshingAnki, ankiRefreshMessage)
-                        }
+                    item(key = "goal-summary") { DailyGoalsSummaryCard(ui, display.getBoolean("book_cards", true)) }
+                    ankiRefreshMessage?.let { message ->
+                        item(key = "anki-message") { Text(message, style = AppText.caption, color = colors.muted) }
                     }
-                    item(key = "anki-timer") { AnkiTimerLaunchCard() }
-                    item(key = "more-toggle") {
+                    item(key = "anki-timer") { AnkiTimerLaunchCard(display.getBoolean("timer", true)) }
+                    if (showExtras) item(key = "more-toggle") {
                         TextButton(
                             onClick = { showMore = !showMore },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (showMore) "Less" else "More · detailed goals, recommendations & history")
+                            Text(if (showMore) "Less" else "Tomorrow, yesterday & groups")
                         }
                     }
-                    if (showMore) {
-                        item(key = "daily-goals-details") { DailyGoalsCard(ui) }
+                    if (showExtras && showMore) {
                         item(key = "recommendations") { Recommendations(ui) }
                         ui.yesterday?.let { y ->
                             item(key = "yesterday") {
@@ -358,7 +366,7 @@ internal fun TodayContent(
 
 
 @Composable
-private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
+private fun DailyGoalsSummaryCard(ui: TodayUi.Ready, showBookCards: Boolean) {
     val colors = LocalAppColors.current
     val enabled = ui.dailyGoalSettings.enabled
     if (enabled.isEmpty()) return
@@ -388,14 +396,14 @@ private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
                 if (!ok) 0f else if (r.target == 0) 1f else r.completed.toFloat() / r.target, colors.brand)
         }
         if (DailyTask.ANKI in enabled) {
-            ui.linkedAnki?.let {
+            ui.linkedAnki?.takeIf { showBookCards }?.let {
                 GoalTile("Book cards", "${it.studied} / ${it.expectedByPage}",
                     if (it.expectedByPage > 0) (it.expectedByPage - it.debt).toFloat() / it.expectedByPage else 0f,
                     colors.brand, "Tomorrow: ${it.tomorrowLoad} cards")
             }
             if (compensation != null && compensation.totalCards > 0) {
                 val n = ui.compensationCompleted.coerceAtLeast(0)
-                GoalTile("Compensation", "$n / ${compensation.cards}",
+                GoalTile("Catch-up cards", "$n / ${compensation.cards}",
                     if (compensation.cards > 0) n.toFloat() / compensation.cards else 1f,
                     colors.brand, "Tomorrow: ${tomorrowCompensation?.cards ?: 0} cards")
             }

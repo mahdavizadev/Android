@@ -1,5 +1,7 @@
 package com.studytracker.residency.ui.anki
 
+import com.studytracker.residency.ui.components.Collapsible
+
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,7 +166,7 @@ fun AnkiDashboardScreen(
                 }
             }
             item { AnkiForecastCard(forecast) }
-            item { AnkiRoundsManagerSection() }
+            item { Collapsible("rounds manager") { AnkiRoundsManagerSection() } }
             if (selected.isEmpty()) {
                 item {
                     AppCard {
@@ -213,13 +215,15 @@ fun AnkiDashboardScreen(
                 item {
                     AppCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader("Selected collection")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            StatChip("Total", total.toString(), Modifier.weight(1f))
-                            StatChip("New remaining", newCards.toString(), Modifier.weight(1f))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            StatChip("Kept", kept.toString(), Modifier.weight(1f))
-                            StatChip("Kept / total", "${"%.1f".format(java.util.Locale.ROOT, keptPercent)}%", Modifier.weight(1f))
+                        Collapsible("card counts") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                StatChip("Total", total.toString(), Modifier.weight(1f))
+                                StatChip("New remaining", newCards.toString(), Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                StatChip("Kept", kept.toString(), Modifier.weight(1f))
+                                StatChip("Kept / total", "${"%.1f".format(java.util.Locale.ROOT, keptPercent)}%", Modifier.weight(1f))
+                            }
                         }
                         ThinProgressBar(
                             progress = if (total > 0) noLongerNew.toFloat() / total else 0f,
@@ -331,10 +335,12 @@ private fun DeckStatsCard(
         )
         Text("No longer new: $noLongerNew / ${deck.total} · ${if (deck.total > 0) "%.1f".format(java.util.Locale.ROOT, noLongerNew * 100.0 / deck.total) else "0.0"}%",
             style = MaterialTheme.typography.bodySmall, color = colors.muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatChip("New", newCards.toString(), Modifier.weight(1f))
-            StatChip("Kept", deck.kept.toString(), Modifier.weight(1f))
-            StatChip("Kept / total", "${"%.1f".format(java.util.Locale.ROOT, keptPercent)}%", Modifier.weight(1f))
+        Collapsible("${deck.name} details") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                StatChip("New", newCards.toString(), Modifier.weight(1f))
+                StatChip("Kept", deck.kept.toString(), Modifier.weight(1f))
+                StatChip("Kept / total", "${"%.1f".format(java.util.Locale.ROOT, keptPercent)}%", Modifier.weight(1f))
+            }
         }
     }
 }

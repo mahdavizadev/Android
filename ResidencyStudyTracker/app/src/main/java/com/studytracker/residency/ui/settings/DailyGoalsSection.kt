@@ -482,7 +482,7 @@ fun DailyGoalsSection(config: PlanConfig, container: AppContainer) {
     }
 
     AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader("Anki compensation subjects")
+        SectionHeader("Anki catch-up subjects")
         Text(
             "Select every book whose Anki cards belong to the compensation pool. All cards in these books are counted; kept and suspended cards both count as completed. The current reading book is excluded automatically because its cards are tracked separately.",
             style = MaterialTheme.typography.bodySmall, color = colors.muted
