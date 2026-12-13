@@ -222,3 +222,16 @@
 - [ ] Run the full Android unit-test suite and signed release build for this exact commit; inspect the complete diff and verify the generated artifact.
 - [x] Correct both tomorrow-load regression assertions: with 3,000 total cards, 800 done leaves 2,200; 1,100 done leaves 1,900.
 - [ ] User to review and merge; do not merge automatically.
+
+
+## PR 1 — read-only Anki rounds manager
+- [x] Add a Major/Minor assignment for the 27 direct subdecks under `The Daughter`, keyed by Anki deck ID and preserving Anki's exact deck names.
+- [x] Default Pharmacology and Radiology to Major; default all others to Minor; mark Surgery 2 and Surgery 3 as not ready yet.
+- [x] Add Major/Minor collection summaries and per-deck totals, suspended, new, learning, review, due-today, and suspended percentage.
+- [x] Add a display-only Round 1–4 selector; persist it in SharedPreferences without changing Anki.
+- [x] Read the AnkiDroid provider on a background dispatcher and cache the snapshot in SharedPreferences; refresh only when requested.
+- [x] Keep all new settings and cached results in SharedPreferences. Room schema/version, package ID, app version, signing, and AnkiDroid collection are unchanged.
+- [x] Add pure counting-logic unit tests.
+- [x] Document public API feasibility and phone testing steps in the pull request description.
+- [ ] Run GitHub Actions unit tests and release build for the exact PR commit; verify the APK artifact before delivery.
+- [ ] User to review and merge; do not merge automatically.
