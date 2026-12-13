@@ -47,7 +47,8 @@ data class LinkedAnkiProgress(
     val tomorrowLoad: Int,
     val eligibleTotal: Int,
     val pagesRead: Int,
-    val totalPages: Int
+    val totalPages: Int,
+    val todayCards: Int = 0
 )
 
 data class CompensationAllocation(val subject: String, val cards: Int)
@@ -136,39 +137,22 @@ object DailyGoalEngine {
         studiedCards: Int,
         suspendedCards: Int,
         tomorrowPages: Int,
-        reviewedCards: Int = studiedCards
+        reviewedCards: Int = studiedCards,
+        todayPages: Int = 0
     ): LinkedAnkiProgress {
         val pages = totalPages.coerceAtLeast(0)
         val total = totalCards.coerceAtLeast(0)
-        val kept = studiedCards.coerceIn(0, total)
-        val reviewed = maxOf(reviewedCards, kept).coerceIn(0, total)
-        val suspended = suspendedCards.coerceIn(0, total)
-        // Cards that were reviewed and then suspended are completed work: they stay in the
-        // expected total AND in the studied count. Only suspended cards that were never
-        // reviewed leave the expected total. (Previously the expected total dropped every
-        // suspended card while studied kept the reviewed ones, which understated debt.)
-        val reviewedThenSuspended = (reviewed - kept).coerceAtMost(suspended)
-        val neverReviewedSuspended = suspended - reviewedThenSuspended
-        val eligible = total - neverReviewedSuspended
-        val studied = reviewed.coerceAtMost(eligible)
-        fun expectedAt(page: Int): Int {
-            if (pages <= 0) return 0
-            val bounded = page.coerceIn(0, pages)
-            return ceil(eligible.toDouble() * bounded / pages).toInt().coerceIn(0, eligible)
-        }
+        val done = (studiedCards.coerceAtLeast(0) + suspendedCards.coerceAtLeast(0)).coerceAtMost(total)
+        fun expectedAt(page: Int): Int =
+            if (pages <= 0) 0 else ceil(total.toDouble() * page.coerceIn(0, pages) / pages).toInt()
         val expected = expectedAt(pagesRead)
-        val debt = (expected - studied).coerceAtLeast(0)
-        val tomorrowExpected = expectedAt(pagesRead.coerceAtLeast(0) + tomorrowPages.coerceAtLeast(0))
-        val tomorrowLoad = (tomorrowExpected - studied).coerceAtLeast(0)
+        val debt = (expected - done).coerceAtLeast(0)
+        val tomorrow = expectedAt(pagesRead.coerceAtLeast(0) + tomorrowPages.coerceAtLeast(0))
         return LinkedAnkiProgress(
-            expectedByPage = expected,
-            studied = studied,
-            debt = debt,
-            dueToday = debt,
-            tomorrowLoad = tomorrowLoad,
-            eligibleTotal = eligible,
-            pagesRead = pagesRead.coerceIn(0, pages),
-            totalPages = pages
+            expectedByPage = expected, studied = done, debt = debt, dueToday = debt,
+            tomorrowLoad = (tomorrow - done).coerceAtLeast(0), eligibleTotal = total,
+            pagesRead = pagesRead.coerceIn(0, pages), totalPages = pages,
+            todayCards = expected - expectedAt(pagesRead - todayPages.coerceAtLeast(0))
         )
     }
 

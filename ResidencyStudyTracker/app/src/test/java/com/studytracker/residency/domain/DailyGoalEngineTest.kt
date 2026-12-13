@@ -112,19 +112,34 @@ class DailyGoalEngineTest {
         assertEquals(3000, progress.eligibleTotal)
     }
 
-    @Test fun live_anki_progress_excludes_suspended_cards_from_expected_total() {
+    @Test fun suspending_cards_never_reduces_the_page_based_expected_total() {
         val progress = DailyGoalEngine.liveLinkedAnkiProgress(
-            totalCards = 3000,
-            totalPages = 300,
-            pagesRead = 100,
-            studiedCards = 800,
-            suspendedCards = 300,
-            tomorrowPages = 200
+            totalCards = 3000, totalPages = 300, pagesRead = 100,
+            studiedCards = 800, suspendedCards = 300, tomorrowPages = 200
         )
-        assertEquals(900, progress.expectedByPage)
-        assertEquals(100, progress.debt)
-        assertEquals(1900, progress.tomorrowLoad)
-        assertEquals(2700, progress.eligibleTotal)
+        assertEquals(1000, progress.expectedByPage)
+        assertEquals(1100, progress.studied)
+        assertEquals(0, progress.debt)
+        assertEquals(2200, progress.tomorrowLoad)
+        assertEquals(3000, progress.eligibleTotal)
+    }
+
+    @Test fun linked_progress_credits_kept_and_suspended_against_fixed_page_expectation() {
+        val initial = DailyGoalEngine.liveLinkedAnkiProgress(
+            totalCards = 100, totalPages = 100, pagesRead = 40,
+            studiedCards = 10, suspendedCards = 20, tomorrowPages = 0
+        )
+        assertEquals(40, initial.expectedByPage)
+        assertEquals(30, initial.studied)
+        assertEquals(10, initial.debt)
+
+        val afterMoreSuspensions = DailyGoalEngine.liveLinkedAnkiProgress(
+            totalCards = 100, totalPages = 100, pagesRead = 40,
+            studiedCards = 10, suspendedCards = 30, tomorrowPages = 0
+        )
+        assertEquals(40, afterMoreSuspensions.expectedByPage)
+        assertEquals(40, afterMoreSuspensions.studied)
+        assertEquals(0, afterMoreSuspensions.debt)
     }
 
     @Test fun reviewed_cards_still_count_as_work_after_being_suspended() {

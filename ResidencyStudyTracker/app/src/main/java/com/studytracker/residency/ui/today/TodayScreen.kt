@@ -363,7 +363,6 @@ private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
     val enabled = ui.dailyGoalSettings.enabled
     if (enabled.isEmpty()) return
     val reading = ui.target as? DayTarget.Reading
-    val readingDone = reading?.let { ui.todayPages >= it.pages } ?: false
     val compensation = ui.compensation
     val tomorrowCompensation = ui.tomorrowCompensation
     AppCard(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -374,46 +373,33 @@ private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
                 style = MaterialTheme.typography.labelSmall, color = colors.brand, fontWeight = FontWeight.Bold)
         }
         if (DailyTask.MAIN_BOOK in enabled) {
-            val target = reading?.pages?.let { formatFigure(it, 0) } ?: "—"
-            val remaining = reading?.let { (it.pages - ui.todayPages).coerceAtLeast(0.0) }
-            GoalStatusLine("Reading", if (reading == null) "No reading target" else
-                "${formatFigure(ui.todayPages.toDouble(), 0)} / $target pages · ${formatFigure(remaining ?: 0.0, 0)} left",
-                if (readingDone) colors.ok else colors.brand)
+            val t = reading?.pages ?: 0.0
+            GoalTile("Reading", if (t > 0) "${ui.todayPages} / ${formatFigure(t, 0)} pages" else "No target",
+                if (t > 0) (ui.todayPages / t).toFloat() else 0f, colors.brand)
         }
-        if (DailyTask.RAPID_REVIEW in enabled) {
-            GoalStatusLine("Rapid review", if (ui.rapidReviewDone) "Done" else "Pending",
-                if (ui.rapidReviewDone) colors.ok else colors.muted)
-        }
-        if (DailyTask.TEST in enabled) {
-            GoalStatusLine("Tests", if (ui.testDone) "Done" else "Pending",
-                if (ui.testDone) colors.ok else colors.muted)
-        }
+        if (DailyTask.RAPID_REVIEW in enabled) GoalTile("Rapid review",
+            if (ui.rapidReviewDone) "Done" else "Pending", if (ui.rapidReviewDone) 1f else 0f, colors.brand)
+        if (DailyTask.TEST in enabled) GoalTile("Tests",
+            if (ui.testDone) "Done" else "Pending", if (ui.testDone) 1f else 0f, colors.brand)
         if (DailyTask.ANKI_REVIEWS in enabled) {
-            val reviews = ui.ankiReviewAchievement
-            val captured = reviews.captured && reviews.date == ui.today.toString()
-            GoalStatusLine(
-                "Anki reviews",
-                if (captured) "${reviews.completed} / ${reviews.target} due today" else "Refresh Anki to capture today's due cards",
-                if (captured && reviews.completed >= reviews.target) colors.ok else colors.brand
-            )
+            val r = ui.ankiReviewAchievement
+            val ok = r.captured && r.date == ui.today.toString()
+            GoalTile("Anki reviews", if (ok) "${r.completed} / ${r.target}" else "Refresh Anki",
+                if (!ok) 0f else if (r.target == 0) 1f else r.completed.toFloat() / r.target, colors.brand)
         }
         if (DailyTask.ANKI in enabled) {
-            ui.linkedAnki?.let { GoalStatusLine("Book cards", "Tomorrow · ${it.tomorrowLoad} cards", colors.brand) }
+            ui.linkedAnki?.let {
+                GoalTile("Book cards", "${it.studied} / ${it.expectedByPage}",
+                    if (it.expectedByPage > 0) (it.expectedByPage - it.debt).toFloat() / it.expectedByPage else 0f,
+                    colors.brand, "Tomorrow: ${it.tomorrowLoad} cards")
+            }
             if (compensation != null && compensation.totalCards > 0) {
-                val today = ui.compensationCompleted.coerceAtLeast(0)
-                GoalStatusLine("Compensation", "${today} / ${compensation.cards} today · ${tomorrowCompensation?.cards ?: 0} tomorrow",
-                    if (compensation.cards > 0 && today >= compensation.cards) colors.ok else colors.brand)
+                val n = ui.compensationCompleted.coerceAtLeast(0)
+                GoalTile("Compensation", "$n / ${compensation.cards}",
+                    if (compensation.cards > 0) n.toFloat() / compensation.cards else 1f,
+                    colors.brand, "Tomorrow: ${tomorrowCompensation?.cards ?: 0} cards")
             }
         }
-    }
-}
-
-@Composable
-private fun GoalStatusLine(title: String, value: String, tint: androidx.compose.ui.graphics.Color) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.bodySmall, color = LocalAppColors.current.muted)
-        Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = tint)
     }
 }
 
@@ -548,17 +534,16 @@ private fun DailyGoalsCard(ui: TodayUi.Ready) {
                 Text("ANKI", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.muted)
             }
             if (linked != null && linked.eligibleTotal > 0) {
-                val ankiProgress = if (linked.expectedByPage > 0) {
-                    (linked.studied.toFloat() / linked.expectedByPage.toFloat()).coerceIn(0f, 1f)
-                } else 0f
+                val ankiProgress = if (linked.expectedByPage > 0)
+                    (linked.expectedByPage - linked.debt).toFloat() / linked.expectedByPage else 0f
                 GoalProgressBar(
                     title = "Book-linked cards",
-                    subtitle = "Expected by logged page",
-                    trailing = "${linked.expectedByPage} / ${linked.eligibleTotal}",
+                    subtitle = "Kept or suspended / expected",
+                    trailing = "+${linked.todayCards} from today's pages",
                     progress = ankiProgress,
-                    progressLabel = "${linked.studied} studied & kept",
-                    detail = if (linked.debt > 0) "${linked.debt} cards due today" else "No card debt due",
-                    tint = if (linked.debt > 0) colors.bad else colors.ok
+                    progressLabel = "${linked.studied} / ${linked.expectedByPage} cards",
+                    detail = if (linked.debt > 0) "${linked.debt} left" else "All caught up",
+                    tint = colors.brand
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Tomorrow's load", style = AppText.caption, color = colors.muted)
@@ -638,41 +623,7 @@ private fun GoalProgressBar(
     detail: String,
     tint: androidx.compose.ui.graphics.Color
 ) {
-    val colors = LocalAppColors.current
-    val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        label = "daily-goal-progress"
-    )
-    Column(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = AppText.caption, color = colors.muted)
-            }
-            Text(trailing, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        }
-        Box(
-            Modifier.fillMaxWidth().height(8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-        ) {
-            Box(
-                Modifier.fillMaxWidth(animatedProgress).height(8.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(tint)
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(progressLabel, style = AppText.caption, color = colors.muted)
-            Text(detail, style = AppText.caption.copy(fontWeight = FontWeight.SemiBold), color = tint)
-        }
-    }
+    GoalTile(title, progressLabel, progress, tint, "$subtitle · $trailing · $detail")
 }
 
 @Composable

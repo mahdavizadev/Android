@@ -20,15 +20,15 @@ class DailyGoalEngineAccuracyTest {
     }
 
     @Test
-    fun suspended_never_reviewed_cards_leave_the_expected_total() {
+    fun never_reviewed_suspended_cards_still_remain_in_the_expected_total() {
         val p = DailyGoalEngine.liveLinkedAnkiProgress(
             totalCards = 100, totalPages = 100, pagesRead = 50,
             studiedCards = 20, suspendedCards = 10, tomorrowPages = 0
         )
-        assertEquals(90, p.eligibleTotal)
-        assertEquals(45, p.expectedByPage)
-        assertEquals(20, p.studied)
-        assertEquals(25, p.debt)
+        assertEquals(100, p.eligibleTotal)
+        assertEquals(50, p.expectedByPage)
+        assertEquals(30, p.studied)
+        assertEquals(20, p.debt)
     }
 
     @Test
