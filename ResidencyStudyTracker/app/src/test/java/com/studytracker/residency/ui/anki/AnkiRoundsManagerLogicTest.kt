@@ -51,7 +51,6 @@ class AnkiRoundsManagerLogicTest {
         assertFalse(isAnkiRoundDeckNotReady("The Daughter::25 Surgery 1"))
         assertFalse(isAnkiRoundDeckNotReady("The Daughter::Surgery 20"))
     }
-}
 
     @Test
     fun buriedAndPreviewQueuesFallBackToCardType() {
@@ -103,6 +102,7 @@ class AnkiRoundsManagerLogicTest {
         assertEquals(groups, decodeAnkiRoundGroups(encodeAnkiRoundGroups(groups)))
         assertEquals(
             mapOf(11L to AnkiRoundGroup.MAJOR),
-            decodeAnkiRoundGroups(setOf("11\\tMAJOR", "bad", "x\\tMINOR", "22\\tUNKNOWN"))
+            decodeAnkiRoundGroups(setOf("11\tMAJOR", "bad", "x\tMINOR", "22\tUNKNOWN"))
         )
     }
+}
