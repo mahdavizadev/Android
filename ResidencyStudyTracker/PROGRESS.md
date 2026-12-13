@@ -63,7 +63,6 @@
 - [x] Exclude cards with missing/invalid study timestamps from the suspension preview.
 - [x] Re-check the exact study timestamp, repetition count, queue state, card identity, and deck immediately before suspension; skip any card that changed after preview.
 - [ ] Verify the GitHub Actions unit tests and release build for the exact PR commit.
-- [x] Verify APK package ID `com.studytracker.residency`, version `2.5` / code 16, app label `Round`, launcher icon resources identical to the latest main APK, and signing certificate fingerprint identical to the latest main APK.
 - [ ] User to review and merge; do not merge automatically.
 
 ## Current change — modern daily-goal details
@@ -226,6 +225,8 @@
 
 
 ## PR 1 — read-only Anki rounds manager
+- [x] Verify APK package ID `com.studytracker.residency`, version `2.5` / code 16, app label `Round`, launcher icon resources identical to the latest main APK, and signing certificate fingerprint identical to the latest main APK.
+- [x] Apply review fixes: validate due-search results, extract tested group persistence helpers, and keep refresh work alive off-screen.
 - [x] Add a Major/Minor assignment for the 27 direct subdecks under `The Daughter`, keyed by Anki deck ID and preserving Anki's exact deck names.
 - [x] Default Pharmacology and Radiology to Major; default all others to Minor; mark Surgery 2 and Surgery 3 as not ready yet.
 - [x] Add Major/Minor collection summaries and per-deck totals, suspended, new, learning, review, due-today, and suspended percentage.
