@@ -220,4 +220,5 @@
 - [x] Replace daily goal status rows and detailed goal bars with animated intensity tiles.
 - [x] Add regression coverage for never-reviewed suspensions and the 100-card / 100-page example.
 - [ ] Run the full Android unit-test suite and signed release build for this exact commit; inspect the complete diff and verify the generated artifact.
+- [x] Correct the tomorrow-load regression assertion: 3,000 total − 1,100 done = 1,900, matching the requested engine formula.
 - [ ] User to review and merge; do not merge automatically.
