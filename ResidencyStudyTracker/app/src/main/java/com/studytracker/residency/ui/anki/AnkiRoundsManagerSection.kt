@@ -57,7 +57,7 @@ private fun loadRoundManagerGroups(
 ): Map<Long, AnkiRoundGroup> {
     val stored = prefs.getStringSet(ROUND_MANAGER_GROUPS, emptySet()).orEmpty()
     val result = stored.mapNotNull { item ->
-        val parts = item.split("\\t", limit = 2)
+        val parts = item.split("\t", limit = 2)
         val id = parts.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
         val group = runCatching { AnkiRoundGroup.valueOf(parts.getOrNull(1).orEmpty()) }.getOrNull()
             ?: return@mapNotNull null
@@ -75,7 +75,7 @@ private fun saveRoundManagerGroups(
 ) {
     prefs.edit().putStringSet(
         ROUND_MANAGER_GROUPS,
-        groups.map { (id, group) -> "$id\\t${group.name}" }.toSet()
+        groups.map { (id, group) -> "$id\t${group.name}" }.toSet()
     ).apply()
 }
 
@@ -160,7 +160,7 @@ private fun readRoundManagerSnapshot(context: Context): List<RoundManagerDeck> {
     context.contentResolver.query(
         ROUND_MANAGER_CARDS_URI,
         arrayOf("_id"),
-        "deck:\\"The Daughter\\" is:due",
+        "deck:\"The Daughter\" is:due",
         null,
         null
     )?.use { cursor ->
@@ -175,7 +175,7 @@ private fun readRoundManagerSnapshot(context: Context): List<RoundManagerDeck> {
         context.contentResolver.query(
             ROUND_MANAGER_CARDS_URI,
             projection,
-            "deck:\\"The Daughter\\"",
+            "deck:\"The Daughter\"",
             null,
             null
         )?.use { cursor ->

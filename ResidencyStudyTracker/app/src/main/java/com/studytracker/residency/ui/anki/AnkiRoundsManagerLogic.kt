@@ -35,11 +35,11 @@ internal fun countAnkiRoundCards(
         val next = old.copy(
             total = old.total + 1,
             suspended = old.suspended + if (row.queue == -1) 1 else 0,
-            newCards = old.newCards + if (row.queue == 0 || (row.queue !in -3..4 && row.type == 0)) 1 else 0,
+            newCards = old.newCards + if (row.queue == 0 || (row.queue !in -1..3 && row.type == 0)) 1 else 0,
             learning = old.learning + if (row.queue == 1 || row.queue == 3 ||
-                (row.queue !in -3..4 && (row.type == 1 || row.type == 3))) 1 else 0,
+                (row.queue !in -1..3 && row.type == 1 || row.queue !in -1..3 && row.type == 3)) 1 else 0,
             review = old.review + if (row.queue == 2 ||
-                (row.queue !in -3..4 && row.type == 2)) 1 else 0,
+                (row.queue !in -1..3 && row.type == 2)) 1 else 0,
             dueToday = old.dueToday + if (row.dueToday) 1 else 0
         )
         counts[row.deckId] = next
