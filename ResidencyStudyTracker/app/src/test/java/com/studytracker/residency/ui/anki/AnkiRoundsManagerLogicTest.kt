@@ -105,4 +105,17 @@ class AnkiRoundsManagerLogicTest {
             decodeAnkiRoundGroups(setOf("11\tMAJOR", "bad", "x\tMINOR", "22\tUNKNOWN"))
         )
     }
+
+
+    @Test
+    fun dueSearchIsTrustedOnlyWhenNoSuspendedOrNewCardIsDue() {
+        val good = listOf(
+            AnkiRoundCardRow(1L, 2, 2, dueToday = true),
+            AnkiRoundCardRow(1L, -1, 2, dueToday = false),
+            AnkiRoundCardRow(1L, 0, 0, dueToday = false)
+        )
+        assertTrue(isAnkiDueSearchTrustworthy(good))
+        assertFalse(isAnkiDueSearchTrustworthy(good + AnkiRoundCardRow(1L, -1, 2, dueToday = true)))
+        assertFalse(isAnkiDueSearchTrustworthy(good + AnkiRoundCardRow(1L, 0, 0, dueToday = true)))
+    }
 }
