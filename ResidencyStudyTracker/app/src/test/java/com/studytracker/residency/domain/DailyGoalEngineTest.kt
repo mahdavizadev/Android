@@ -108,7 +108,7 @@ class DailyGoalEngineTest {
         assertEquals(800, progress.studied)
         assertEquals(200, progress.debt)
         assertEquals(200, progress.dueToday)
-        assertEquals(1900, progress.tomorrowLoad)
+        assertEquals(2200, progress.tomorrowLoad)
         assertEquals(3000, progress.eligibleTotal)
     }
 
@@ -120,7 +120,7 @@ class DailyGoalEngineTest {
         assertEquals(1000, progress.expectedByPage)
         assertEquals(1100, progress.studied)
         assertEquals(0, progress.debt)
-        assertEquals(2200, progress.tomorrowLoad)
+        assertEquals(1900, progress.tomorrowLoad)
         assertEquals(3000, progress.eligibleTotal)
     }
 
