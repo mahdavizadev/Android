@@ -79,3 +79,9 @@ internal fun decodeAnkiRoundGroups(entries: Set<String>): Map<Long, AnkiRoundGro
             ?: return@mapNotNull null
         id to group
     }.toMap()
+
+/** "is:due" never matches suspended (queue -1) or new (queue 0) cards. If the provider
+ * returns such a card as due, it ignored the search text and every Due-today number is wrong.
+ */
+internal fun isAnkiDueSearchTrustworthy(rows: Iterable<AnkiRoundCardRow>): Boolean =
+    rows.none { it.dueToday && (it.queue == -1 || it.queue == 0) }
