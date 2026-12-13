@@ -1,5 +1,7 @@
 package com.studytracker.residency.ui.settings
 
+import com.studytracker.residency.ui.components.Collapsible
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -153,10 +155,12 @@ internal fun BackupSection(vm: SettingsViewModel, suggestedFileName: String) {
             onClick = { confirmImport = true },
             modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
         ) { Text("Import backup") }
-        OutlinedButton(
-            onClick = { confirmReset = true },
-            modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
-        ) { Text("Reset to default plan", color = colors.bad) }
+        Collapsible("advanced reset") {
+            OutlinedButton(
+                onClick = { confirmReset = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)
+            ) { Text("Reset to default plan", color = colors.bad) }
+        }
     }
 
     if (confirmImport) {

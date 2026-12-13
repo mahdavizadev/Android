@@ -240,7 +240,9 @@
 
 
 ## UI simplification (not yet device-verified)
-- [x] Simplify Today, Settings, Anki and Log presentation while retaining current study-plan and Anki calculation paths.
+- [x] Simplify Today, Progress, Settings, Anki and Log presentation while retaining current study-plan and Anki calculation paths.
+- [x] Collapse round reports, book position, group details, advanced group-segment and pace controls, and the backup reset action.
+- [x] Move next-exam readiness above the study timeline; retain all underlying progress calculations.
 - [x] Add optional Today display switches and collapsed secondary controls; no Room schema, migration, package ID or signing changes.
 - [ ] Run GitHub Actions unit tests and release build for this exact commit; inspect the APK artifact before delivery.
 - [ ] User to test the pull request APK and approve merge; do not merge automatically.

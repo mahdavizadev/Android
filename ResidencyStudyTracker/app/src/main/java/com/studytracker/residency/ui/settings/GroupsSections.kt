@@ -1,5 +1,7 @@
 package com.studytracker.residency.ui.settings
 
+import com.studytracker.residency.ui.components.Collapsible
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -93,6 +95,7 @@ internal fun GroupsSection(c: PlanConfig, editor: SegmentEditor?, vm: SettingsVi
         } else {
             Text("Group settings are up to date.", style = AppText.caption, color = colors.muted)
         }
+        Collapsible("advanced segments") {
         HorizontalDivider(color = colors.outline)
         Text(if (c.settings.placeholderSegments) "Segments are automatically built from the confirmed group settings." else "Segments were set by hand.", style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(onClick = vm::rebuildSegments, modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)) { Text("Rebuild segments from baselines") }
@@ -126,6 +129,7 @@ internal fun GroupsSection(c: PlanConfig, editor: SegmentEditor?, vm: SettingsVi
                 TextButton(onClick = vm::cancelSegmentEdit, modifier = Modifier.heightIn(min = AppDimens.MinTouch)) { Text("Cancel") }
             }
         }
+        }
     }
     val bDaysNow = PaceEngine.readingDays(c, GroupId.B).size
     val cDaysNow = PaceEngine.readingDays(c, GroupId.C).size
@@ -133,12 +137,14 @@ internal fun GroupsSection(c: PlanConfig, editor: SegmentEditor?, vm: SettingsVi
     val cSchedulePace = if (cDaysNow > 0) (PaceEngine.effectiveGroupTotal(c, GroupId.C).toDouble() / cDaysNow).toInt().coerceAtLeast(1) else 1
     var groupBPace by remember(c.settings.paceRoundId, c.segments, bDaysNow, cDaysNow) { mutableStateOf(bSchedulePace.toString()) }
     var groupCPace by remember(c.settings.paceRoundId, c.segments, bDaysNow, cDaysNow) { mutableStateOf(cSchedulePace.toString()) }
+    Collapsible("advanced pace") {
     SettingsCard("Adjust remaining Group B / C pace") {
         Text("Applying a target confirms this pace adjustment and recalculates the other group's remaining allocation.", style = AppText.caption, color = colors.muted)
         OutlinedTextField(value = groupBPace, onValueChange = { groupBPace = it.filter(Char::isDigit).take(5) }, label = { Text("Group B target (pages/day)") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
         Button(onClick = { vm.adjustRemainingGroupPace(GroupId.B, groupBPace.toIntOrNull() ?: 0) }, enabled = (groupBPace.toIntOrNull() ?: 0) > 0, modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)) { Text("Confirm Group B pace") }
         OutlinedTextField(value = groupCPace, onValueChange = { groupCPace = it.filter(Char::isDigit).take(5) }, label = { Text("Group C target (pages/day)") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
         Button(onClick = { vm.adjustRemainingGroupPace(GroupId.C, groupCPace.toIntOrNull() ?: 0) }, enabled = (groupCPace.toIntOrNull() ?: 0) > 0, modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.MinTouch)) { Text("Confirm Group C pace") }
+    }
     }
 }
 
