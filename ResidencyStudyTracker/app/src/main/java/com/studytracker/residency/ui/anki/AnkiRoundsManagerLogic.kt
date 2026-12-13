@@ -32,14 +32,17 @@ internal fun countAnkiRoundCards(
     val counts = deckIds.associateWith { AnkiRoundDeckCounts(deckId = it) }.toMutableMap()
     rows.forEach { row ->
         val old = counts[row.deckId] ?: return@forEach
+        // Queues -1..3 are classified by queue; buried (-2, -3), preview (4) and
+        // unknown queues fall back to card type. Suspended (-1) is never counted
+        // as new, learning or review.
+        val byType = row.queue !in -1..3
         val next = old.copy(
             total = old.total + 1,
             suspended = old.suspended + if (row.queue == -1) 1 else 0,
-            newCards = old.newCards + if (row.queue == 0 || (row.queue !in -1..3 && row.type == 0)) 1 else 0,
+            newCards = old.newCards + if (row.queue == 0 || (byType && row.type == 0)) 1 else 0,
             learning = old.learning + if (row.queue == 1 || row.queue == 3 ||
-                (row.queue !in -1..3 && row.type == 1 || row.queue !in -1..3 && row.type == 3)) 1 else 0,
-            review = old.review + if (row.queue == 2 ||
-                (row.queue !in -1..3 && row.type == 2)) 1 else 0,
+                (byType && (row.type == 1 || row.type == 3))) 1 else 0,
+            review = old.review + if (row.queue == 2 || (byType && row.type == 2)) 1 else 0,
             dueToday = old.dueToday + if (row.dueToday) 1 else 0
         )
         counts[row.deckId] = next
@@ -61,3 +64,18 @@ internal fun isAnkiRoundDeckNotReady(deckName: String): Boolean {
     val leafName = deckName.substringAfterLast("::")
     return Regex("Surgery\\s*[23]\\b", RegexOption.IGNORE_CASE).containsMatchIn(leafName)
 }
+
+/** Stable SharedPreferences representation for per-deck Major/Minor assignments. */
+internal fun encodeAnkiRoundGroups(groups: Map<Long, AnkiRoundGroup>): Set<String> =
+    groups.map { (id, group) -> "$id\t${group.name}" }.toSet()
+
+/** Malformed entries are ignored so one bad preference cannot discard valid assignments. */
+internal fun decodeAnkiRoundGroups(entries: Set<String>): Map<Long, AnkiRoundGroup> =
+    entries.mapNotNull { entry ->
+        val parts = entry.split('\t', limit = 2)
+        if (parts.size != 2) return@mapNotNull null
+        val id = parts[0].toLongOrNull() ?: return@mapNotNull null
+        val group = runCatching { AnkiRoundGroup.valueOf(parts[1]) }.getOrNull()
+            ?: return@mapNotNull null
+        id to group
+    }.toMap()
