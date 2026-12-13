@@ -235,7 +235,6 @@ internal fun AnkiRoundsManagerSection() {
     }
     var round by remember { mutableStateOf(prefs.getInt(ROUND_MANAGER_ROUND, 1).coerceIn(1, 4)) }
     var roundMenuExpanded by remember { mutableStateOf(false) }
-    val message = refreshMessage
 
     fun persistGroups(next: Map<Long, AnkiRoundGroup>) {
         groups = next
@@ -261,7 +260,7 @@ internal fun AnkiRoundsManagerSection() {
                     enabled = !refreshing,
                     onClick = {
                         if (!AnkiPaceReader.hasPermission(context)) {
-                            message = "Connect AnkiDroid in Settings → Anki before refreshing."
+                            roundManagerMessage.value = "Connect AnkiDroid in Settings → Anki before refreshing."
                         } else {
                             roundManagerRefreshing.value = true
                             roundManagerMessage.value = null
@@ -315,7 +314,7 @@ internal fun AnkiRoundsManagerSection() {
                     }
                 }
             }
-            message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted) }
+            refreshMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted) }
             if (decks.isEmpty()) {
                 Text(
                     "No saved rounds snapshot yet. Tap Refresh to read the 27 subdecks under The Daughter.",
