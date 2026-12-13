@@ -142,8 +142,9 @@ private fun readRoundManagerSnapshot(context: Context): List<RoundManagerDeck> {
         }
     } ?: throw IllegalStateException("AnkiDroid did not return deck data.")
 
-    val parentId = deckNames.entries.firstOrNull { it.value == ROUND_MANAGER_PARENT }?.key
-        ?: throw IllegalStateException("The Daughter deck was not found.")
+    if (deckNames.values.none { it == ROUND_MANAGER_PARENT }) {
+        throw IllegalStateException("The Daughter deck was not found.")
+    }
     val prefix = "$ROUND_MANAGER_PARENT::"
     val roundDecks = deckNames.filter { (_, name) ->
         name.startsWith(prefix) && name.substringAfter(prefix).isNotBlank() &&
@@ -197,7 +198,7 @@ private fun readRoundManagerSnapshot(context: Context): List<RoundManagerDeck> {
 
     try {
         scanCards(includeType = true)
-    } catch (_: IllegalArgumentException) {
+    } catch (_: Exception) {
         rows.clear()
         scanCards(includeType = false)
     }
@@ -223,6 +224,10 @@ internal fun AnkiRoundsManagerSection() {
     var roundMenuExpanded by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    val selectedDeckIds = remember {
+        prefs.getStringSet(ROUND_MANAGER_SELECTED_DECKS, emptySet())
+            .orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+    }
 
     fun persistGroups(next: Map<Long, AnkiRoundGroup>) {
         groups = next
@@ -297,6 +302,11 @@ internal fun AnkiRoundsManagerSection() {
                     }
                 }
             }
+            Text(
+                "${selectedDeckIds.intersect(decks.map { it.id }.toSet()).size} of 27 books are also selected in the main Anki dashboard.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted
+            )
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted) }
             if (decks.isEmpty()) {
                 Text(
