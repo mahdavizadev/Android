@@ -1,7 +1,5 @@
 package com.studytracker.residency.ui.today
 
-import com.studytracker.residency.ui.components.ThinProgressBar
-
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -303,7 +301,7 @@ internal fun TodayContent(
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "hero") { Hero(ui, onLogBook) }
-                    item(key = "goal-summary") { DailyGoalsSummaryCard(ui) }
+                    item(key = "goal-summary") { DailyGoalsSummaryCard(ui, display.getBoolean("book_cards", true)) }
                     ankiRefreshMessage?.let { message ->
                         item(key = "anki-message") { Text(message, style = AppText.caption, color = colors.muted) }
                     }
@@ -368,7 +366,7 @@ internal fun TodayContent(
 
 
 @Composable
-private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
+private fun DailyGoalsSummaryCard(ui: TodayUi.Ready, showBookCards: Boolean) {
     val colors = LocalAppColors.current
     val enabled = ui.dailyGoalSettings.enabled
     if (enabled.isEmpty()) return
@@ -398,14 +396,14 @@ private fun DailyGoalsSummaryCard(ui: TodayUi.Ready) {
                 if (!ok) 0f else if (r.target == 0) 1f else r.completed.toFloat() / r.target, colors.brand)
         }
         if (DailyTask.ANKI in enabled) {
-            ui.linkedAnki?.let {
+            ui.linkedAnki?.takeIf { showBookCards }?.let {
                 GoalTile("Book cards", "${it.studied} / ${it.expectedByPage}",
                     if (it.expectedByPage > 0) (it.expectedByPage - it.debt).toFloat() / it.expectedByPage else 0f,
                     colors.brand, "Tomorrow: ${it.tomorrowLoad} cards")
             }
             if (compensation != null && compensation.totalCards > 0) {
                 val n = ui.compensationCompleted.coerceAtLeast(0)
-                GoalTile("Compensation", "$n / ${compensation.cards}",
+                GoalTile("Catch-up cards", "$n / ${compensation.cards}",
                     if (compensation.cards > 0) n.toFloat() / compensation.cards else 1f,
                     colors.brand, "Tomorrow: ${tomorrowCompensation?.cards ?: 0} cards")
             }
