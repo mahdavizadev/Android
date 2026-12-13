@@ -1,6 +1,7 @@
 package com.studytracker.residency.ui.anki
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,15 +38,84 @@ class AnkiRoundsManagerLogicTest {
 
     @Test
     fun defaultsOnlyPharmacologyAndRadiologyToMajor() {
+        assertEquals(AnkiRoundGroup.MAJOR, defaultAnkiRoundGroup("The Daughter::13 Radiology"))
         assertEquals(AnkiRoundGroup.MAJOR, defaultAnkiRoundGroup("The Daughter::14 Pharmacology"))
-        assertEquals(AnkiRoundGroup.MAJOR, defaultAnkiRoundGroup("The Daughter::15 Radiology"))
+        assertEquals(AnkiRoundGroup.MINOR, defaultAnkiRoundGroup("The Daughter::26 Surgery 2"))
         assertEquals(AnkiRoundGroup.MINOR, defaultAnkiRoundGroup("The Daughter::01 Pulmonogy"))
-        assertEquals(AnkiRoundGroup.MINOR, defaultAnkiRoundGroup("The Daughter::Surgery 2"))
     }
 
     @Test
     fun marksSurgeryTwoAndThreeAsNotReady() {
         assertTrue(isAnkiRoundDeckNotReady("The Daughter::Surgery 2"))
         assertTrue(isAnkiRoundDeckNotReady("The Daughter::27 Surgery 3"))
+        assertFalse(isAnkiRoundDeckNotReady("The Daughter::25 Surgery 1"))
+        assertFalse(isAnkiRoundDeckNotReady("The Daughter::Surgery 20"))
+    }
+
+    @Test
+    fun buriedAndPreviewQueuesFallBackToCardType() {
+        val result = countAnkiRoundCards(
+            deckIds = setOf(1L),
+            rows = listOf(
+                AnkiRoundCardRow(1L, -2, 2),
+                AnkiRoundCardRow(1L, -3, 0),
+                AnkiRoundCardRow(1L, 4, 1)
+            )
+        ).getValue(1L)
+
+        assertEquals(3, result.total)
+        assertEquals(0, result.suspended)
+        assertEquals(1, result.review)
+        assertEquals(1, result.newCards)
+        assertEquals(1, result.learning)
+    }
+
+    @Test
+    fun emptyDeckHasZeroTotalAndSuspendedPercent() {
+        val result = countAnkiRoundCards(setOf(7L), emptyList()).getValue(7L)
+
+        assertEquals(0, result.total)
+        assertEquals(0.0, result.suspendedPercent, 0.0)
+    }
+
+    @Test
+    fun unknownQueueWithNullTypeCountsOnlyInTotal() {
+        val result = countAnkiRoundCards(
+            setOf(8L),
+            listOf(AnkiRoundCardRow(8L, 99, null))
+        ).getValue(8L)
+
+        assertEquals(1, result.total)
+        assertEquals(0, result.suspended)
+        assertEquals(0, result.newCards)
+        assertEquals(0, result.learning)
+        assertEquals(0, result.review)
+    }
+
+    @Test
+    fun roundGroupsEncodeAndDecodeAndIgnoreMalformedEntries() {
+        val groups = mapOf(
+            11L to AnkiRoundGroup.MAJOR,
+            22L to AnkiRoundGroup.MINOR
+        )
+
+        assertEquals(groups, decodeAnkiRoundGroups(encodeAnkiRoundGroups(groups)))
+        assertEquals(
+            mapOf(11L to AnkiRoundGroup.MAJOR),
+            decodeAnkiRoundGroups(setOf("11\tMAJOR", "bad", "x\tMINOR", "22\tUNKNOWN"))
+        )
+    }
+
+
+    @Test
+    fun dueSearchIsTrustedOnlyWhenNoSuspendedOrNewCardIsDue() {
+        val good = listOf(
+            AnkiRoundCardRow(1L, 2, 2, dueToday = true),
+            AnkiRoundCardRow(1L, -1, 2, dueToday = false),
+            AnkiRoundCardRow(1L, 0, 0, dueToday = false)
+        )
+        assertTrue(isAnkiDueSearchTrustworthy(good))
+        assertFalse(isAnkiDueSearchTrustworthy(good + AnkiRoundCardRow(1L, -1, 2, dueToday = true)))
+        assertFalse(isAnkiDueSearchTrustworthy(good + AnkiRoundCardRow(1L, 0, 0, dueToday = true)))
     }
 }

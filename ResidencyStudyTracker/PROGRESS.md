@@ -63,7 +63,6 @@
 - [x] Exclude cards with missing/invalid study timestamps from the suspension preview.
 - [x] Re-check the exact study timestamp, repetition count, queue state, card identity, and deck immediately before suspension; skip any card that changed after preview.
 - [ ] Verify the GitHub Actions unit tests and release build for the exact PR commit.
-- [x] Verify APK package ID `com.studytracker.residency`, version `2.5` / code 16, app label `Round`, launcher icon resources identical to the latest main APK, and signing certificate fingerprint identical to the latest main APK.
 - [ ] User to review and merge; do not merge automatically.
 
 ## Current change — modern daily-goal details
@@ -226,6 +225,8 @@
 
 
 ## PR 1 — read-only Anki rounds manager
+- [x] Verify APK package ID `com.studytracker.residency`, version `2.5` / code 16, app label `Round`, launcher icon resources identical to the latest main APK, and signing certificate fingerprint identical to the latest main APK.
+- [x] Apply review fixes: validate due-search results with a pure tested helper, block overlapping refreshes, extract tested group persistence helpers, and keep refresh work alive off-screen.
 - [x] Add a Major/Minor assignment for the 27 direct subdecks under `The Daughter`, keyed by Anki deck ID and preserving Anki's exact deck names.
 - [x] Default Pharmacology and Radiology to Major; default all others to Minor; mark Surgery 2 and Surgery 3 as not ready yet.
 - [x] Add Major/Minor collection summaries and per-deck totals, suspended, new, learning, review, due-today, and suspended percentage.
@@ -234,5 +235,5 @@
 - [x] Keep all new settings and cached results in SharedPreferences. Room schema/version, package ID, app version, signing, and AnkiDroid collection are unchanged.
 - [x] Add pure counting-logic unit tests.
 - [x] Document public API feasibility and phone testing steps in the pull request description.
-- [x] GitHub Actions run 746 passed `testDebugUnitTest`, `testReleaseUnitTest`, and `assembleRelease` for implementation commit `b5462181d732b7aeb05e82b04e25f9baf7a3a8bc`; the signed APK artifact was verified.
+- [x] GitHub Actions run 759 passed `testDebugUnitTest`, `testReleaseUnitTest`, and `assembleRelease` for code commit `d7f5459c7d23b9eb33f69059b6286b6dfaa75392`; signed APK artifact `Rounds-v2.5-apk` (artifact ID `16679472120`) was verified against latest `main` (manifest, resources, all 96 `res/` entries, and signing certificate match).
 - [ ] User to review and merge; do not merge automatically.
