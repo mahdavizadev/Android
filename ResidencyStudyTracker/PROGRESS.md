@@ -63,6 +63,7 @@
 - [x] Exclude cards with missing/invalid study timestamps from the suspension preview.
 - [x] Re-check the exact study timestamp, repetition count, queue state, card identity, and deck immediately before suspension; skip any card that changed after preview.
 - [ ] Verify the GitHub Actions unit tests and release build for the exact PR commit.
+- [x] Verify APK package ID `com.studytracker.residency`, version `2.5` / code 16, app label `Round`, launcher icon resources identical to the latest main APK, and signing certificate fingerprint identical to the latest main APK.
 - [ ] User to review and merge; do not merge automatically.
 
 ## Current change — modern daily-goal details
@@ -233,5 +234,5 @@
 - [x] Keep all new settings and cached results in SharedPreferences. Room schema/version, package ID, app version, signing, and AnkiDroid collection are unchanged.
 - [x] Add pure counting-logic unit tests.
 - [x] Document public API feasibility and phone testing steps in the pull request description.
-- [ ] Run GitHub Actions unit tests and release build for the exact PR commit; verify the APK artifact before delivery.
+- [x] GitHub Actions run 746 passed `testDebugUnitTest`, `testReleaseUnitTest`, and `assembleRelease` for implementation commit `b5462181d732b7aeb05e82b04e25f9baf7a3a8bc`; the signed APK artifact was verified.
 - [ ] User to review and merge; do not merge automatically.
