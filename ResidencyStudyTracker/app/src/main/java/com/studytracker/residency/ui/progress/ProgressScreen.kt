@@ -1,5 +1,7 @@
 package com.studytracker.residency.ui.progress
 
+import com.studytracker.residency.ui.components.Collapsible
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -95,6 +97,11 @@ internal fun ProgressContent(ui: ProgressUi, onOpenSettings: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
             ) {
                 if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
+                ui.nextExamReadiness?.let { readiness ->
+                    item(key = "next-exam-readiness") {
+                        AppCard { NextExamReadinessSummary(readiness) }
+                    }
+                }
                 item(key = "study-timeline") {
                     AppCard {
                         SectionHeader("Study plan timeline")
@@ -107,44 +114,48 @@ internal fun ProgressContent(ui: ProgressUi, onOpenSettings: () -> Unit) {
                         )
                     }
                 }
-                ui.nextExamReadiness?.let { readiness ->
-                    item(key = "next-exam-readiness") {
-                        AppCard { NextExamReadinessSummary(readiness) }
-                    }
-                }
                 if (ui.roundSummaries.isNotEmpty()) {
                     item(key = "round-report") {
-                        AppCard {
-                            SectionHeader("Round report")
-                            Text(
-                                "Each round has a separate record of pages and books completed.",
-                                style = AppText.caption,
-                                color = colors.muted
-                            )
-                            ui.roundSummaries.forEachIndexed { index, summary ->
-                                if (index > 0) HorizontalDivider(color = colors.outline)
-                                RoundSummaryRow(summary)
+                        Collapsible("round report") {
+                            AppCard {
+                                SectionHeader("Round report")
+                                Text(
+                                    "Each round has a separate record of pages and books completed.",
+                                    style = AppText.caption,
+                                    color = colors.muted
+                                )
+                                ui.roundSummaries.forEachIndexed { index, summary ->
+                                    if (index > 0) HorizontalDivider(color = colors.outline)
+                                    RoundSummaryRow(summary)
+                                }
                             }
                         }
                     }
                 }
                 item(key = "book-progress") {
-                    AppCard {
-                        SectionHeader("Book/page progress")
-                        BookPageProgressSummary(ui.bookProgress)
+                    Collapsible("book position") {
+                        AppCard {
+                            SectionHeader("Book/page progress")
+                            BookPageProgressSummary(ui.bookProgress)
+                        }
                     }
                 }
-                items(ui.groups.size, key = { "group-${ui.groups[it].state.group}" }) { i ->
-                    val g = ui.groups[i]
-                    AppCard {
-                        GroupSummary(g.state)
-                        Text("Pages per day, last 7 days", style = AppText.caption, color = colors.muted)
-                        MiniBars(
-                            values = g.last7,
-                            color = colors.group(g.state.group),
-                            description = "Group ${g.state.group.name} pages per day over the last 7 days: " +
-                                g.last7.joinToString(", ")
-                        )
+                if (ui.groups.isNotEmpty()) {
+                    item(key = "groups") {
+                        Collapsible("group details") {
+                            ui.groups.forEach { g ->
+                                AppCard {
+                                    GroupSummary(g.state)
+                                    Text("Pages per day, last 7 days", style = AppText.caption, color = colors.muted)
+                                    MiniBars(
+                                        values = g.last7,
+                                        color = colors.group(g.state.group),
+                                        description = "Group ${g.state.group.name} pages per day over the last 7 days: " +
+                                            g.last7.joinToString(", ")
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 if (ui.subjectGroups.isNotEmpty()) {
