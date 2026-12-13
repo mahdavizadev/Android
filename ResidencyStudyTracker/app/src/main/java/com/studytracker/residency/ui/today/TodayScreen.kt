@@ -1,5 +1,7 @@
 package com.studytracker.residency.ui.today
 
+import com.studytracker.residency.ui.components.ThinProgressBar
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -269,12 +271,23 @@ internal fun TodayContent(
 ) {
     val colors = LocalAppColors.current
     var showMore by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val display = context.getSharedPreferences("today_display", android.content.Context.MODE_PRIVATE)
+    val showExtras = display.getBoolean("extras", false)
     ResponsiveContent {
         val ready = ui as? TodayUi.Ready
         AppTopBar(
             title = ready?.title ?: stringResource(R.string.tab_today),
             onOpenSettings = onOpenSettings,
-            subtitle = ready?.subtitle
+            subtitle = ready?.subtitle,
+            actions = {
+                val enabled = ready?.dailyGoalSettings?.enabled.orEmpty()
+                if (DailyTask.ANKI in enabled || DailyTask.ANKI_REVIEWS in enabled) {
+                    TextButton(onClick = onRefreshAnki, enabled = !isRefreshingAnki) {
+                        Text(if (isRefreshingAnki) "Refreshing…" else "↻ Anki")
+                    }
+                }
+            }
         )
         when (ui) {
             TodayUi.Loading -> LoadingState(Modifier.weight(1f))
@@ -289,24 +302,21 @@ internal fun TodayContent(
                     verticalArrangement = Arrangement.spacedBy(AppDimens.Space * 1.5f)
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
-                    item(key = "goal-summary") { DailyGoalsSummaryCard(ui) }
                     item(key = "hero") { Hero(ui, onLogBook) }
-                    if (DailyTask.ANKI in ui.dailyGoalSettings.enabled) {
-                        item(key = "anki-refresh") {
-                            AnkiRefreshAction(onRefreshAnki, isRefreshingAnki, ankiRefreshMessage)
-                        }
+                    item(key = "goal-summary") { DailyGoalsSummaryCard(ui) }
+                    ankiRefreshMessage?.let { message ->
+                        item(key = "anki-message") { Text(message, style = AppText.caption, color = colors.muted) }
                     }
-                    item(key = "anki-timer") { AnkiTimerLaunchCard() }
-                    item(key = "more-toggle") {
+                    item(key = "anki-timer") { AnkiTimerLaunchCard(display.getBoolean("timer", true)) }
+                    if (showExtras) item(key = "more-toggle") {
                         TextButton(
                             onClick = { showMore = !showMore },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (showMore) "Less" else "More · detailed goals, recommendations & history")
+                            Text(if (showMore) "Less" else "Tomorrow, yesterday & groups")
                         }
                     }
-                    if (showMore) {
-                        item(key = "daily-goals-details") { DailyGoalsCard(ui) }
+                    if (showExtras && showMore) {
                         item(key = "recommendations") { Recommendations(ui) }
                         ui.yesterday?.let { y ->
                             item(key = "yesterday") {

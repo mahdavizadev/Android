@@ -1,5 +1,7 @@
 package com.studytracker.residency.ui.log
 
+import com.studytracker.residency.ui.components.Collapsible
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -143,15 +145,17 @@ internal fun LogContent(
                 ) {
                     if (ui.banner != null) item(key = "banner") { ScreenBanner(ui.banner) }
                     item(key = "buttons") {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.Space)) {
-                            OutlinedButton(
-                                onClick = onCopyTemplate,
-                                modifier = Modifier.weight(1f).heightIn(min = AppDimens.MinTouch)
-                            ) { Text("Copy report template") }
-                            OutlinedButton(
-                                onClick = onCopyAll,
-                                modifier = Modifier.weight(1f).heightIn(min = AppDimens.MinTouch)
-                            ) { Text("Copy all data") }
+                        Collapsible("copy tools") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.Space)) {
+                                OutlinedButton(
+                                    onClick = onCopyTemplate,
+                                    modifier = Modifier.weight(1f).heightIn(min = AppDimens.MinTouch)
+                                ) { Text("Copy report template") }
+                                OutlinedButton(
+                                    onClick = onCopyAll,
+                                    modifier = Modifier.weight(1f).heightIn(min = AppDimens.MinTouch)
+                                ) { Text("Copy all data") }
+                            }
                         }
                     }
                     if (ui.rows.isEmpty()) {

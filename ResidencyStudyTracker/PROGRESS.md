@@ -237,3 +237,10 @@
 - [x] Document public API feasibility and phone testing steps in the pull request description.
 - [x] GitHub Actions run 759 passed `testDebugUnitTest`, `testReleaseUnitTest`, and `assembleRelease` for code commit `d7f5459c7d23b9eb33f69059b6286b6dfaa75392`; signed APK artifact `Rounds-v2.5-apk` (artifact ID `16679472120`) was verified against latest `main` (manifest, resources, all 96 `res/` entries, and signing certificate match).
 - [ ] User to review and merge; do not merge automatically.
+
+
+## UI simplification (not yet device-verified)
+- [x] Simplify Today, Settings, Anki and Log presentation while retaining current study-plan and Anki calculation paths.
+- [x] Add optional Today display switches and collapsed secondary controls; no Room schema, migration, package ID or signing changes.
+- [ ] Run GitHub Actions unit tests and release build for this exact commit; inspect the APK artifact before delivery.
+- [ ] User to test the pull request APK and approve merge; do not merge automatically.

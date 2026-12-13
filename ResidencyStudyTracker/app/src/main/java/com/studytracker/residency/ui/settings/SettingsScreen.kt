@@ -1,5 +1,7 @@
 package com.studytracker.residency.ui.settings
 
+import com.studytracker.residency.ui.components.Collapsible
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,14 +49,10 @@ import com.studytracker.residency.ui.theme.AppText
 import com.studytracker.residency.ui.theme.LocalAppColors
 
 private enum class SettingsPage(val title: String, val description: String) {
-    PLAN("Schedule & pace", "Exam date, daily hours and pace calculation"),
-    ROUNDS("Rounds & mocks", "Round dates, pace round and mock-day exclusions"),
-    GROUPS("Reading groups", "Group order, page totals and reading segments"),
-    SUBJECTS("Books & page counts", "Book sequence, groups and page limits"),
-    DAILY_GOALS("Daily goals", "Choose daily activities and compensation workload"),
-    ANKI("Anki", "Deck selection, book mapping, display and timer"),
-    APPEARANCE("Appearance", "Color palette and light or dark mode"),
-    REMINDERS("Reminders & data", "Daily notifications, backup and restore")
+    PLAN("Study plan", "Exam date, pace, rounds, groups and books"),
+    DAILY_GOALS("Daily goals", "What counts each day"),
+    ANKI("Anki", "Decks, book matching and timer"),
+    APP("App", "Today screen, appearance, reminders and backup")
 }
 
 @Composable
@@ -99,17 +97,20 @@ fun SettingsScreen(
                 }
             } else {
                 when (page) {
-                    SettingsPage.PLAN -> PlanSection(c, vm, onOpenImport)
+                    SettingsPage.PLAN -> {
+                        PlanSection(c, vm, onOpenImport)
+                        Collapsible("rounds and mock days") {
+                            RoundsSection(c, vm)
+                            MocksSection(c, vm)
+                        }
+                        Collapsible("reading groups") { GroupsSection(c, editor, vm) }
+                        Collapsible("books and page counts") { SubjectsSection(c, vm) }
+                    }
                     SettingsPage.DAILY_GOALS -> DailyGoalsSection(c, container)
                     SettingsPage.ANKI -> Unit
-                    SettingsPage.ROUNDS -> {
-                        RoundsSection(c, vm)
-                        MocksSection(c, vm)
-                    }
-                    SettingsPage.GROUPS -> GroupsSection(c, editor, vm)
-                    SettingsPage.SUBJECTS -> SubjectsSection(c, vm)
-                    SettingsPage.APPEARANCE -> AppearanceSection(c, vm)
-                    SettingsPage.REMINDERS -> {
+                    SettingsPage.APP -> {
+                        TodayDisplaySection()
+                        AppearanceSection(c, vm)
                         ReminderSection(c, vm)
                         BackupSection(vm, "residency-backup-${container.today()}.json")
                     }
@@ -135,11 +136,7 @@ private fun SettingsPageRow(page: SettingsPage, onClick: () -> Unit) {
                             SettingsPage.PLAN -> R.drawable.ic_today
                             SettingsPage.DAILY_GOALS -> R.drawable.ic_progress
                             SettingsPage.ANKI -> R.drawable.ic_anki
-                            SettingsPage.ROUNDS -> R.drawable.ic_exams
-                            SettingsPage.GROUPS -> R.drawable.ic_progress
-                            SettingsPage.SUBJECTS -> R.drawable.ic_subjects
-                            SettingsPage.APPEARANCE -> R.drawable.ic_settings
-                            SettingsPage.REMINDERS -> R.drawable.ic_log
+                            SettingsPage.APP -> R.drawable.ic_settings
                         }
                     ),
                     contentDescription = null,

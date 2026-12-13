@@ -28,7 +28,7 @@ import com.studytracker.residency.ui.theme.LocalAppColors
 
 /** The timer is started and stopped from Today; configuration lives on the Anki tab. */
 @Composable
-fun AnkiTimerLaunchCard() {
+fun AnkiTimerLaunchCard(enabled: Boolean = true) {
     val context = LocalContext.current
     val running by PaceOverlayService.running.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
@@ -57,14 +57,10 @@ fun AnkiTimerLaunchCard() {
         else message = "AnkiDroid database permission was not granted."
     }
 
-    AppCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader("Anki timer")
-        Text(
-            "Start the floating timer with your saved settings: ${PaceSettings.config(context).targetCards} cards every ${PaceSettings.config(context).blockMinutes} minutes.",
-            style = MaterialTheme.typography.bodySmall,
-            color = LocalAppColors.current.muted
-        )
-        Button(
+    if (!running && (!enabled || AnkiPaceReader.selectedDeckCount(context) == 0)) return
+
+    androidx.compose.foundation.layout.Column {
+        androidx.compose.material3.OutlinedButton(
             onClick = {
                 message = null
                 if (running) {
