@@ -17,10 +17,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,20 +32,26 @@ import com.studytracker.residency.ui.components.AppCard
 import com.studytracker.residency.ui.components.SectionHeader
 import com.studytracker.residency.ui.components.StatChip
 import com.studytracker.residency.ui.theme.LocalAppColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 private const val ROUND_MANAGER_PREFS = "anki_progress_preferences"
-private const val ROUND_MANAGER_SELECTED_DECKS = "selected_deck_ids"
 private const val ROUND_MANAGER_GROUPS = "round_manager_group_by_deck_id"
 private const val ROUND_MANAGER_ROUND = "round_manager_display_round"
 private const val ROUND_MANAGER_SNAPSHOT = "round_manager_snapshot"
 private val ROUND_MANAGER_CARDS_URI = Uri.parse("content://com.ichi2.anki.flashcards/cards")
 private val ROUND_MANAGER_DECKS_URI = Uri.parse("content://com.ichi2.anki.flashcards/decks")
 private const val ROUND_MANAGER_PARENT = "The Daughter"
+
+private val roundManagerRefreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private val roundManagerRefreshing = MutableStateFlow(false)
+private val roundManagerMessage = MutableStateFlow<String?>(null)
 
 private data class RoundManagerDeck(
     val id: Long,
@@ -56,14 +63,9 @@ private fun loadRoundManagerGroups(
     prefs: android.content.SharedPreferences,
     decks: List<RoundManagerDeck>
 ): Map<Long, AnkiRoundGroup> {
-    val stored = prefs.getStringSet(ROUND_MANAGER_GROUPS, emptySet()).orEmpty()
-    val result = stored.mapNotNull { item ->
-        val parts = item.split("\t", limit = 2)
-        val id = parts.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
-        val group = runCatching { AnkiRoundGroup.valueOf(parts.getOrNull(1).orEmpty()) }.getOrNull()
-            ?: return@mapNotNull null
-        id to group
-    }.toMap().toMutableMap()
+    val result = decodeAnkiRoundGroups(
+        prefs.getStringSet(ROUND_MANAGER_GROUPS, emptySet()).orEmpty()
+    ).toMutableMap()
     decks.forEach { deck ->
         if (deck.id !in result) result[deck.id] = defaultAnkiRoundGroup(deck.name)
     }
@@ -74,10 +76,7 @@ private fun saveRoundManagerGroups(
     prefs: android.content.SharedPreferences,
     groups: Map<Long, AnkiRoundGroup>
 ) {
-    prefs.edit().putStringSet(
-        ROUND_MANAGER_GROUPS,
-        groups.map { (id, group) -> "$id\t${group.name}" }.toSet()
-    ).apply()
+    prefs.edit().putStringSet(ROUND_MANAGER_GROUPS, encodeAnkiRoundGroups(groups)).apply()
 }
 
 private fun loadRoundManagerSnapshot(prefs: android.content.SharedPreferences): List<RoundManagerDeck> {
@@ -204,6 +203,12 @@ private fun readRoundManagerSnapshot(context: Context): List<RoundManagerDeck> {
         scanCards(includeType = false)
     }
 
+    if (rows.any { it.dueToday && (it.queue == -1 || it.queue == 0) }) {
+        throw IllegalStateException(
+            "AnkiDroid ignored the \"is:due\" search, so Due today cannot be trusted. Nothing was saved."
+        )
+    }
+
     val counts = countAnkiRoundCards(roundDecks.keys, rows)
     return roundDecks.map { (id, name) ->
         RoundManagerDeck(id, name, counts[id] ?: AnkiRoundDeckCounts(id))
@@ -218,17 +223,19 @@ internal fun AnkiRoundsManagerSection() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(ROUND_MANAGER_PREFS, Context.MODE_PRIVATE) }
     val colors = LocalAppColors.current
-    val scope = rememberCoroutineScope()
     var decks by remember { mutableStateOf(loadRoundManagerSnapshot(prefs)) }
     var groups by remember { mutableStateOf(loadRoundManagerGroups(prefs, decks)) }
+    val refreshing by roundManagerRefreshing.collectAsState()
+    val refreshMessage by roundManagerMessage.collectAsState()
+    LaunchedEffect(refreshing) {
+        if (!refreshing) {
+            decks = loadRoundManagerSnapshot(prefs)
+            groups = loadRoundManagerGroups(prefs, decks)
+        }
+    }
     var round by remember { mutableStateOf(prefs.getInt(ROUND_MANAGER_ROUND, 1).coerceIn(1, 4)) }
     var roundMenuExpanded by remember { mutableStateOf(false) }
-    var refreshing by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    val selectedDeckIds = remember {
-        prefs.getStringSet(ROUND_MANAGER_SELECTED_DECKS, emptySet())
-            .orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
-    }
+    val message = refreshMessage
 
     fun persistGroups(next: Map<Long, AnkiRoundGroup>) {
         groups = next
@@ -256,22 +263,27 @@ internal fun AnkiRoundsManagerSection() {
                         if (!AnkiPaceReader.hasPermission(context)) {
                             message = "Connect AnkiDroid in Settings → Anki before refreshing."
                         } else {
-                            refreshing = true
-                            message = null
-                            scope.launch {
+                            roundManagerRefreshing.value = true
+                            roundManagerMessage.value = null
+                            roundManagerRefreshScope.launch {
+                                val startedAt = System.nanoTime()
                                 try {
-                                    val fresh = withContext(Dispatchers.IO) {
-                                        readRoundManagerSnapshot(context)
-                                    }
-                                    saveRoundManagerSnapshot(prefs, fresh)
-                                    decks = fresh
-                                    val nextGroups = loadRoundManagerGroups(prefs, fresh)
-                                    persistGroups(nextGroups)
-                                    message = "Updated ${fresh.size} books from AnkiDroid."
+                                    val appContext = context.applicationContext
+                                    val fresh = readRoundManagerSnapshot(appContext)
+                                    val appPrefs = appContext.getSharedPreferences(
+                                        ROUND_MANAGER_PREFS,
+                                        Context.MODE_PRIVATE
+                                    )
+                                    saveRoundManagerSnapshot(appPrefs, fresh)
+                                    val elapsedSeconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
+                                    roundManagerMessage.value = "Updated " + fresh.size + " books in " +
+                                        "%.1f".format(java.util.Locale.ROOT, elapsedSeconds) + " s."
+                                } catch (e: CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
-                                    message = e.message ?: "Could not read AnkiDroid."
+                                    roundManagerMessage.value = e.message ?: "Could not read AnkiDroid."
                                 } finally {
-                                    refreshing = false
+                                    roundManagerRefreshing.value = false
                                 }
                             }
                         }
@@ -303,11 +315,6 @@ internal fun AnkiRoundsManagerSection() {
                     }
                 }
             }
-            Text(
-                "${selectedDeckIds.intersect(decks.map { it.id }.toSet()).size} of 27 books are also selected in the main Anki dashboard.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted
-            )
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted) }
             if (decks.isEmpty()) {
                 Text(
