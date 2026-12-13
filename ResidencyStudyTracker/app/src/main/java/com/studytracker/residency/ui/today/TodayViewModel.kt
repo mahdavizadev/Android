@@ -252,7 +252,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                         studiedCards = mapped.keptCards,
                         suspendedCards = mapped.suspendedCards,
                         reviewedCards = mapped.reviewedCards,
-                        tomorrowPages = tomorrowPages
+                        tomorrowPages = tomorrowPages,
+                        todayPages = loggedPagesBySubject[book.subject] ?: 0
                     )
                 } else null
             }
@@ -265,7 +266,8 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                     tomorrowLoad = values.sumOf { it.tomorrowLoad },
                     eligibleTotal = values.sumOf { it.eligibleTotal },
                     pagesRead = values.sumOf { it.pagesRead },
-                    totalPages = values.sumOf { it.totalPages }
+                    totalPages = values.sumOf { it.totalPages },
+                    todayCards = values.sumOf { it.todayCards }
                 )
             }
             val remainingStudyDays = if (range == null) 0 else

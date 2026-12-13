@@ -211,3 +211,14 @@
 - [ ] Run the full Android unit-test suite and release APK build for this exact PR commit; verify the artifact and confirm the forecast provider queries on the installed AnkiDroid version.
 - [ ] User to review and merge; do not merge automatically.
 
+
+
+## Current fix — fixed Anki fraction and intensity goal tiles
+- [x] Keep book-linked expected cards tied only to mapped cards and logged pages; suspension no longer reduces the expected total.
+- [x] Count kept plus suspended cards as completed and show the fixed `done / expected` fraction.
+- [x] Add today's page-linked card increment to the live progress model.
+- [x] Replace daily goal status rows and detailed goal bars with animated intensity tiles.
+- [x] Add regression coverage for never-reviewed suspensions and the 100-card / 100-page example.
+- [ ] Run the full Android unit-test suite and signed release build for this exact commit; inspect the complete diff and verify the generated artifact.
+- [x] Correct both tomorrow-load regression assertions: with 3,000 total cards, 800 done leaves 2,200; 1,100 done leaves 1,900.
+- [ ] User to review and merge; do not merge automatically.
