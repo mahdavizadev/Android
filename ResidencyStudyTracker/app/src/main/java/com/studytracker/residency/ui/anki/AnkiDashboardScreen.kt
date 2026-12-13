@@ -164,6 +164,7 @@ fun AnkiDashboardScreen(
                 }
             }
             item { AnkiForecastCard(forecast) }
+            item { AnkiRoundsManagerSection() }
             if (selected.isEmpty()) {
                 item {
                     AppCard {
