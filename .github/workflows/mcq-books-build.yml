@@ -4,6 +4,9 @@
 name: Build MCQ Books APK
 
 on:
+  pull_request:
+    branches:
+      - mcq-books/**
   push:
     branches:
       - mcq-books/**
@@ -127,6 +130,29 @@ jobs:
       - name: Add editable chapter-boundary review screen
         run: |
           python mcq-chapter-map-preview.py
+
+      - name: Inspect MCQ import architecture for text-package integration
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          roots = [Path("MCQBooks/app/src/main/java"), Path("MCQBooks/app/src/main/python")]
+          terms = ("OpenDocument", "GetContent", "GetMultipleContents", "ACTION_OPEN_DOCUMENT", "CreateDocument", "contentResolver", "PdfRenderer", "questions_answers", "ImportScreen", "importPdf", "Import")
+          for root in roots:
+              for p in sorted(root.rglob("*")):
+                  if p.suffix not in (".kt", ".py"):
+                      continue
+                  try: lines = p.read_text(encoding="utf-8").splitlines()
+                  except Exception: continue
+                  hits = [i for i, line in enumerate(lines) if any(t.lower() in line.lower() for t in terms)]
+                  if hits:
+                      print("\\n===== FILE:", p, "=====")
+                      shown = set()
+                      for i in hits[:35]:
+                          for j in range(max(0, i-3), min(len(lines), i+5)):
+                              if j not in shown:
+                                  print(f"{j+1}: {lines[j]}")
+                                  shown.add(j)
+          PY
 
       - name: Run extractor regression tests
         run: |
