@@ -14,6 +14,7 @@ on:
       - "mcq-chapter-map-*.py"
       - "MCQBooks/PROGRESS.md"
       - "mcq-chapter-map-*.kt"
+      - "mcq-text-package-import.py.lzma.b64"
       - "apply-mcq-chapter-map.py"
   workflow_dispatch:
 
@@ -127,6 +128,17 @@ jobs:
       - name: Add editable chapter-boundary review screen
         run: |
           python mcq-chapter-map-preview.py
+
+      - name: Add structured text-package importer
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path('mcq-text-package-import.py.lzma.b64').read_text().strip()
+          Path('mcq-text-package-import.py').write_bytes(lzma.decompress(base64.b64decode(encoded)))
+          PY
+          python -m py_compile mcq-text-package-import.py
+          python mcq-text-package-import.py
 
       - name: Run extractor regression tests
         run: |
