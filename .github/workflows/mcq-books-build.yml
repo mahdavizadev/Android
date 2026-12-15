@@ -131,7 +131,9 @@ jobs:
           cp -a MCQBooks/app/src/main/res /tmp/mcq-source-inspection/
           cp -a MCQBooks/app/src/test /tmp/mcq-source-inspection/ 2>/dev/null || true
           cp -a MCQBooks/python_tests /tmp/mcq-source-inspection/ 2>/dev/null || true
-          cp MCQBooks/app/build.gradle.kts MCQBooks/build.gradle.kts MCQBooks/settings.gradle.kts /tmp/mcq-source-inspection/
+          cp MCQBooks/app/build.gradle.kts /tmp/mcq-source-inspection/app-build.gradle.kts
+          cp MCQBooks/build.gradle.kts /tmp/mcq-source-inspection/root-build.gradle.kts
+          cp MCQBooks/settings.gradle.kts /tmp/mcq-source-inspection/settings.gradle.kts
           cd /tmp/mcq-source-inspection && zip -q -r "$GITHUB_WORKSPACE/mcq-source-inspection.zip" .
           
       - name: Upload temporary source inspection bundle
