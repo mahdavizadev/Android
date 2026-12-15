@@ -1,34 +1,29 @@
 # MCQ Books — build progress
 
 ## Source baseline
-- Source: the user's uploaded `MCQ Books.rar` received in this chat on December 15, 2026.
-- The archive was extracted and its project structure verified; it contains the MCQ Books Android app.
+- Source: `MCQ Books.rar` in the repository root, extracted by `.github/workflows/mcq-books-build.yml` into `MCQBooks/`.
 - Application ID: `com.mcqbooks.study`.
-- The build uses this uploaded source archive, not the unrelated Round/ResidencyTracker ZIP.
+- Existing build corrections (Compose imports/receiver qualification and question IDs) remain in the workflow extraction step; the RAR is preserved unchanged.
 
-## GitHub build
-- Repository: `mahdavizadev/Android`.
-- Branch / PR: `mcq-books/update-from-chat-2026-12-15` / PR #61 (not merged).
-- Build commit: `fd62bd01d58d29b084aa77590260132124d8f745`.
-- Workflow: `.github/workflows/mcq-books-build.yml`.
-- Run: [49493740477](https://github.com/mahdavizadev/Android/actions/runs/49493740477).
-- Environment: JDK 17, Python 3.10, Gradle 9.6.0, Android SDK platform 37.2 and build-tools 37.0.0.
-- The workflow extracts the uploaded RAR using 7-Zip, applies the small compile/ID corrections described below, builds, runs unit tests, checks APK identity, and only then uploads the APK.
-
-## Build fixes applied during CI
-- Removed the invalid top-level import of `matchParentSize`; the BoxScope modifier call remains.
-- Qualified three `AnimatedVisibility` calls with the surrounding Row receiver to resolve Compose overload selection.
-- Corrected manual question IDs to the expected `m####_#_####` format and updated the ID parser to accept both `m` and `p` prefixes. This fixed the corresponding ID and numbering unit tests.
-- These fixes are applied in the CI extraction step; the original uploaded RAR is preserved unchanged in the repository.
+## Zero-question extraction fix
+- Branch: `mcq-books/fix-zero-question-extraction-2026-12-15`.
+- The build workflow applies `mcq-zero-questions-fix.patch` to the freshly extracted project after the existing compatibility corrections.
+- The patch changes only the MCQ Books Kotlin/Python source, resource strings, engine unit tests, and adds synthetic Python extractor tests.
+- Root cause: the extractor previously began in `idle` and ignored separator/answer detections until a chapter Preview opener was recognised. Books without a recognised opener could complete with zero questions and appear successful.
+- The fix begins in a stem state, bounds accumulated pieces, preserves chapter-opener handling, emits extraction diagnostics, and treats zero-question scans as failures.
+- New imports retain the source/pages for manual recovery but are visibly marked as failed. A zero-question re-cut does not install its staging output, preserving the existing book.
 
 ## Verification
-- APK assembly: PASS.
-- Unit tests: PASS.
-- APK identity check: PASS — package `com.mcqbooks.study`, label `MCQ Books`.
-- Artifact: `MCQ-Books-updated-debug-APK`, artifact ID `16857311525`, SHA-256 `3ba054ac277530d47e709378a31f753ce274b249ae3797b01e4d6cabfcd60ea7`.
-- Artifact expires January 14, 2027.
+- Prior baseline build (before this patch): APK assembly, existing unit tests, and APK identity check passed in workflow run [49493740477](https://github.com/mahdavizadev/Android/actions/runs/49493740477). This does **not** verify the current patch.
+- Local spot checks against the patch's Python extractor: no-opener regression passed for both synthetic layouts; zero-result existing-book preservation test passed.
+- Full Python test suite has not completed in this environment.
+- Android/Kotlin build and unit tests for this patch are pending the GitHub Actions run.
+- Android image-output compatibility fix: the extracted question/answer image suffixes are changed from `.webp` to `.png` before tests/build. This avoids requesting the WebP encoder that is missing in the user's Chaquopy OpenCV runtime; existing saved books are not rewritten.
+- Added a regression assertion that newly generated image files use `.png`; the manual-cut image filename expectation is updated to `.png`.
+- The CI build and desktop OpenCV tests verify PNG output, but actual physical-device Chaquopy execution still requires the user to retry with the new APK.
 
-## Not verified
-- Installation and upgrade over an existing installation on the user's phone.
-- Runtime behavior on a physical Android device.
-- PR #61 has not been merged; the user retains merge approval.
+## Safety and scope
+- The original `MCQ Books.rar` is not replaced.
+- No BatchGrab or ResidencyStudyTracker files are changed.
+- No Room schema or migration edits are included.
+- No APK is considered ready until the exact patch commit's Actions build, tests, and APK identity verification pass.
