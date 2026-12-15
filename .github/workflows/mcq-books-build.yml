@@ -1,4 +1,5 @@
 # Trigger CI for every final patch revision before review.
+# AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
 name: Build MCQ Books APK
 
@@ -10,6 +11,9 @@ on:
       - ".github/workflows/mcq-books-build.yml"
       - "MCQ Books.rar"
       - "mcq-zero-questions-fix.patch"
+      - "mcq-chapter-map-*.py"
+      - "mcq-chapter-map-*.kt"
+      - "apply-mcq-chapter-map.py"
   workflow_dispatch:
 
 permissions:
@@ -113,6 +117,11 @@ jobs:
           tests.write_text(test_source.replace(anchor, check, 1), encoding="utf-8")
           print(f"Changed {count} WebP suffix occurrence(s) to PNG in the Android extractor")
           PY
+
+      - name: Integrate AI chapter map prompt and extractor
+        run: |
+          python apply-mcq-chapter-map.py
+          python -m py_compile MCQBooks/app/src/main/python/chapter_map.py
 
       - name: Run extractor regression tests
         run: |
