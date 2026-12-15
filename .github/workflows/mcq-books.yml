@@ -1,0 +1,58 @@
+name: MCQ Books Android APK
+
+on:
+  push:
+    branches: [mcq-books/setup]
+    paths:
+      - "MCQBooks-upload/**"
+      - ".github/workflows/mcq-books.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcq-books-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-37-ext1"
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Reassemble uploaded source archive
+        run: |
+          cat MCQBooks-upload/part-*.txt > "$RUNNER_TEMP/mcq-books.zip.b64"
+          base64 --decode "$RUNNER_TEMP/mcq-books.zip.b64" > "$RUNNER_TEMP/mcq-books.zip"
+          mkdir -p MCQBooks
+          unzip -q "$RUNNER_TEMP/mcq-books.zip" -d MCQBooks
+
+      - name: Build debug APK
+        working-directory: MCQBooks
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: MCQ-Books-debug-APK
+          path: MCQBooks/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Run unit tests
+        working-directory: MCQBooks
+        run: gradle :app:testDebugUnitTest --stacktrace
