@@ -49,7 +49,7 @@ jobs:
       - name: Extract the uploaded MCQ Books source
         run: |
           mkdir -p MCQBooks
-          7zz x -y "-o$PWD/MCQBooks" "MCQ Books.rar"
+          7z x -y "-o$PWD/MCQBooks" "MCQ Books.rar"
           test -f MCQBooks/settings.gradle.kts
           test -f MCQBooks/app/build.gradle.kts
           test -f MCQBooks/app/src/main/python/bridge.py
