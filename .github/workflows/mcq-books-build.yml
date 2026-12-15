@@ -10,6 +10,13 @@ on:
       - ".github/workflows/mcq-books-build.yml"
       - "MCQ Books.rar"
       - "mcq-zero-questions-fix.patch"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/mcq-books-build.yml"
+      - "MCQ Books.rar"
+      - "mcq-zero-questions-fix.patch"
   workflow_dispatch:
 
 permissions:
@@ -96,8 +103,23 @@ jobs:
           source = extractor.read_text(encoding="utf-8")
           count = source.count(".webp")
           if count < 1:
-              raise SystemExit("Expected WebP output suffixes were not found in extract.py")
-          extractor.write_text(source.replace(".webp", ".png"), encoding="utf-8")
+              raise SystemExit("Expected legacy WebP suffixes were not found in extract.py")
+          source = source.replace(".webp", ".png")
+          old_quality = 'ok, buf = cv2.imencode(".png", im, [cv2.IMWRITE_WEBP_QUALITY, quality])'
+          new_quality = (
+              'compression = max(0, min(9, round((100 - quality) * 9 / 100)))\n'
+              '        ok, buf = cv2.imencode(".png", im, [cv2.IMWRITE_PNG_COMPRESSION, compression])'
+          )
+          old_manual = 'cv2.imencode(".png", im, [cv2.IMWRITE_WEBP_QUALITY, 92])'
+          new_manual = 'cv2.imencode(".png", im, [cv2.IMWRITE_PNG_COMPRESSION, 1])'
+          if old_quality not in source or old_manual not in source:
+              raise SystemExit("Could not find both legacy WebP encoder flags in extract.py")
+          source = source.replace(old_quality, new_quality, 1)
+          source = source.replace(old_manual, new_manual, 1)
+          source = source.replace("webp encode failed", "png encode failed")
+          if "IMWRITE_WEBP_QUALITY" in source:
+              raise SystemExit("A WebP encoder flag remains in the PNG extractor")
+          extractor.write_text(source, encoding="utf-8")
 
           tests = Path("MCQBooks/python_tests/test_extract.py")
           test_source = tests.read_text(encoding="utf-8")
@@ -112,6 +134,57 @@ jobs:
               raise SystemExit("Could not find image-output regression test insertion point")
           tests.write_text(test_source.replace(anchor, check, 1), encoding="utf-8")
           print(f"Changed {count} WebP suffix occurrence(s) to PNG in the Android extractor")
+          PY
+
+      - name: Upload the single final extractor file
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-extractor
+          path: MCQBooks/app/src/main/python/extract.py
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Inspect MCQ Books extractor and chapter-map integration
+        run: |
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+
+          app = Path("MCQBooks/app/src/main")
+          for relative in (
+              "python/bridge.py",
+              "java/com/mcqbooks/study/data/parse/BookParser.kt",
+              "java/com/mcqbooks/study/data/repo/LibraryRepositoryImpl.kt",
+              "java/com/mcqbooks/study/ui/library/LibraryScreen.kt",
+              "java/com/mcqbooks/study/ui/library/LibraryViewModel.kt",
+              "java/com/mcqbooks/study/data/db/Entities.kt",
+          ):
+              path = app / relative
+              if path.is_file():
+                  print("\\n===== SOURCE:", path, "=====")
+                  print(path.read_text(encoding="utf-8", errors="replace"))
+
+          for path in sorted((app / "java/com/mcqbooks/study/engine").glob("*.kt")):
+              print("\\n===== ENGINE SOURCE:", path, "=====")
+              print(path.read_text(encoding="utf-8", errors="replace"))
+          for path in sorted((app / "java/com/mcqbooks/study").rglob("*Engine*.kt")):
+              if "engine" not in str(path.parent):
+                  print("\\n===== ENGINE-RELATED SOURCE:", path, "=====")
+                  print(path.read_text(encoding="utf-8", errors="replace"))
+
+          extractor = app / "python/extract.py"
+          source = extractor.read_text(encoding="utf-8")
+          tree = ast.parse(source)
+          print("\\n===== EXTRACTOR TOP-LEVEL DEFINITIONS =====")
+          for node in tree.body:
+              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                  print(f"{type(node).__name__} {node.name} lines {node.lineno}-{getattr(node, 'end_lineno', node.lineno)}")
+                  if isinstance(node, ast.ClassDef) and node.name == "Book":
+                      print(ast.get_source_segment(source, node))
+                  elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                      word in node.name.lower() for word in ("run", "chapter", "book", "write", "question")
+                  ):
+                      print(ast.get_source_segment(source, node))
           PY
 
       - name: Run extractor regression tests

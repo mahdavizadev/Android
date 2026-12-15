@@ -18,7 +18,7 @@
 - Local spot checks against the patch's Python extractor: no-opener regression passed for both synthetic layouts; zero-result existing-book preservation test passed.
 - Full Python test suite has not completed in this environment.
 - Android/Kotlin build and unit tests for this patch are pending the GitHub Actions run.
-- Android image-output compatibility fix: the extracted question/answer image suffixes are changed from `.webp` to `.png` before tests/build. This avoids requesting the WebP encoder that is missing in the user's Chaquopy OpenCV runtime; existing saved books are not rewritten.
+- Android image-output compatibility fix: the extraction patch now directly changes the automatic question-image filename in `extract.py` from `.webp` to `.png`. The workflow also normalizes any remaining generated-image suffixes in the freshly extracted source and test expectations before building. This avoids requesting the WebP encoder that is missing in the user's Chaquopy OpenCV runtime; existing saved books are not rewritten.
 - Added a regression assertion that newly generated image files use `.png`; the manual-cut image filename expectation is updated to `.png`.
 - The CI build and desktop OpenCV tests verify PNG output, but actual physical-device Chaquopy execution still requires the user to retry with the new APK.
 
