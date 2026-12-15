@@ -399,7 +399,7 @@ index c9f34a9..bbac048 100644
              flags.append("very tall")
 -        q = dict(id=qid, legacy_id=legacy, chapter=max(self.chapter, 1), number=self.number,
 +        q = dict(id=qid, legacy_id=legacy, chapter=self.chapter, number=self.number,
-                  image=self.save(qid + ".webp", image), answer=None, answer_image=None,
+                -                  image=self.save(qid + ".webp", image), answer=None,\n+                  image=self.save(qid + ".png", image), answer=None,
                   flags=flags, source=src, origin="auto")
          self.questions.append(q)
 @@ -401,8 +471,15 @@ class Book:
