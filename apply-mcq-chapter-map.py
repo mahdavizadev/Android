@@ -98,8 +98,8 @@ replace_once(
 )
 replace_once(
     engine,
-    '            JobResult(id, outcome.questions, outcome.report.takeIf { outcome.questions == 0 })',
-    '            JobResult(id, outcome.questions, outcome.report.takeIf { outcome.questions == 0 }, outcome.chapterMapWarning)',
+    '            val id = install(job, staged, dirName, SourceKind.PDF, pdf.path, replace = false)\n            JobResult(id, outcome.questions, outcome.report.takeIf { outcome.questions == 0 })',
+    '            val id = install(job, staged, dirName, SourceKind.PDF, pdf.path, replace = false)\n            JobResult(id, outcome.questions, outcome.report.takeIf { outcome.questions == 0 }, outcome.chapterMapWarning)',
     "new PDF job chapter warning",
 )
 replace_once(
