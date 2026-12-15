@@ -12,6 +12,7 @@ on:
       - "MCQ Books.rar"
       - "mcq-zero-questions-fix.patch"
       - "mcq-chapter-map-*.py"
+      - "MCQBooks/PROGRESS.md"
       - "mcq-chapter-map-*.kt"
       - "apply-mcq-chapter-map.py"
   workflow_dispatch:
