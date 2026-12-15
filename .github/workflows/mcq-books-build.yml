@@ -71,6 +71,11 @@ jobs:
               "                    this@Row.AnimatedVisibility(visible = showChrome || menuOpen, enter = fadeIn(), exit = fadeOut()) {",
           )
           study.write_text(text)
+
+          ids = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/Ids.kt")
+          text = ids.read_text()
+          text = text.replace('private val ID_PATTERN = Regex("^m?p(', 'private val ID_PATTERN = Regex("^[mp](')
+          ids.write_text(text)
           PY
 
       - name: Build debug APK
