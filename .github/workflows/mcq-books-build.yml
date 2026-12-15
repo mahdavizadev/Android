@@ -123,18 +123,17 @@ jobs:
           python apply-mcq-chapter-map.py
           python -m py_compile MCQBooks/app/src/main/python/chapter_map.py
 
-      - name: Capture extracted source for implementation inspection
+      - name: Capture complete extracted source for implementation inspection
         run: |
           mkdir -p /tmp/mcq-source-inspection
-          cp MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt /tmp/mcq-source-inspection/
-          cp MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryViewModel.kt /tmp/mcq-source-inspection/
-          cp MCQBooks/app/src/main/java/com/mcqbooks/study/engine/ExtractionEngine.kt /tmp/mcq-source-inspection/
-          cp MCQBooks/app/src/main/java/com/mcqbooks/study/engine/EngineState.kt /tmp/mcq-source-inspection/
-          cp MCQBooks/app/src/main/python/extract.py /tmp/mcq-source-inspection/
-          cp MCQBooks/app/src/main/python/bridge.py /tmp/mcq-source-inspection/
-          cp MCQBooks/app/build.gradle.kts /tmp/mcq-source-inspection/
+          cp -a MCQBooks/app/src/main/java /tmp/mcq-source-inspection/
+          cp -a MCQBooks/app/src/main/python /tmp/mcq-source-inspection/
+          cp -a MCQBooks/app/src/main/res /tmp/mcq-source-inspection/
+          cp -a MCQBooks/app/src/test /tmp/mcq-source-inspection/ 2>/dev/null || true
+          cp -a MCQBooks/python_tests /tmp/mcq-source-inspection/ 2>/dev/null || true
+          cp MCQBooks/app/build.gradle.kts MCQBooks/build.gradle.kts MCQBooks/settings.gradle.kts /tmp/mcq-source-inspection/
           cd /tmp/mcq-source-inspection && zip -q -r "$GITHUB_WORKSPACE/mcq-source-inspection.zip" .
-
+          
       - name: Upload temporary source inspection bundle
         uses: actions/upload-artifact@v4
         with:
