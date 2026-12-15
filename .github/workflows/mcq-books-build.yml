@@ -157,7 +157,18 @@ jobs:
 
       - name: Package extracted Android source for architecture review
         run: |
-          zip -qr mcq-app-source.zip MCQBooks/app/src/main/java MCQBooks/app/src/main/python MCQBooks/app/src/main/res MCQBooks/app/src/main/AndroidManifest.xml
+          python - <<'PY'
+          from pathlib import Path
+          import subprocess
+          paths = [
+              "MCQBooks/app/src/main/java", "MCQBooks/app/src/main/python",
+              "MCQBooks/app/src/main/res", "MCQBooks/app/src/main/AndroidManifest.xml",
+              "MCQBooks/app/build.gradle.kts", "MCQBooks/app/src/test",
+          ]
+          existing = [p for p in paths if Path(p).exists()]
+          subprocess.run(["zip", "-qr", "mcq-app-source.zip", *existing], check=True)
+          print("Packaged:", existing)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: mcq-app-source-inspection
