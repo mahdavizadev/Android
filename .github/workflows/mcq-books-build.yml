@@ -1,0 +1,59 @@
+name: Build MCQ Books APK
+
+on:
+  push:
+    branches:
+      - mcq-books/build
+    paths:
+      - ".github/workflows/mcq-books-build.yml"
+      - "mcq-books-final.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-37-ext1" "build-tools;37.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Extract project archive
+        run: |
+          mkdir -p MCQBooks
+          unzip -q mcq-books-final.zip -d MCQBooks
+          test -f MCQBooks/settings.gradle.kts
+          test -f MCQBooks/app/build.gradle.kts
+
+      - name: Build debug APK
+        run: gradle -p MCQBooks :app:assembleDebug
+
+      - name: Run unit tests
+        run: gradle -p MCQBooks :app:testDebugUnitTest
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-debug-APK
+          path: MCQBooks/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
