@@ -31,7 +31,7 @@ jobs:
       - name: Accept Android SDK licenses and install required packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37-ext1" "build-tools;37.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -44,6 +44,9 @@ jobs:
           unzip -q mcq-books-final.zip -d MCQBooks
           test -f MCQBooks/settings.gradle.kts
           test -f MCQBooks/app/build.gradle.kts
+          # The published Android 17 SDK platform is 37.0; this project
+          # requested the unpublished 37.1 minor platform.
+          sed -i 's/minorApiLevel = 1/minorApiLevel = 0/' MCQBooks/app/build.gradle.kts
 
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug
