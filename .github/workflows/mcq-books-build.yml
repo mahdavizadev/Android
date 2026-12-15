@@ -1,5 +1,5 @@
 # Trigger CI for every final patch revision before review.
-# AI chapter-map integration verification; run chapter-map tests with the full Python suite.
+# AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
 name: Build MCQ Books APK
 
