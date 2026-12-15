@@ -14,6 +14,7 @@ on:
       - "mcq-chapter-map-*.py"
       - "MCQBooks/PROGRESS.md"
       - "mcq-chapter-map-*.kt"
+      - "mcq-text-package-import.py.lzma.b64"
       - "apply-mcq-chapter-map.py"
   workflow_dispatch:
 
@@ -127,6 +128,32 @@ jobs:
       - name: Add editable chapter-boundary review screen
         run: |
           python mcq-chapter-map-preview.py
+
+      - name: Add structured text-package importer
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path('mcq-text-package-import.py.lzma.b64').read_text().strip()
+          Path('mcq-text-package-import.py').write_bytes(lzma.decompress(base64.b64decode(encoded)))
+          PY
+          python -m py_compile mcq-text-package-import.py
+          python mcq-text-package-import.py
+          python - <<'PY'
+          from pathlib import Path
+          parser = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/data/importer/TextPackageParser.kt")
+          source = parser.read_text(encoding="utf-8")
+          old = '            val number = Regex("-Q(\\\\d+)").find(id)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: questions.size + 1\n            val front = '
+          new = old.replace('            val front = ', '            val chapterTitle = Regex("Ch(\\\\d+)_([^\\\\s]+)").find(fields[3])?.groupValues?.getOrNull(2)?.replace("_", " ").orEmpty()\n            val front = ')
+          if old not in source:
+              raise SystemExit("Could not locate Anki TXT parser insertion point")
+          source = source.replace(old, new, 1)
+          old_call = '                id, chapter, number, "", front, "", emptyList(), answer,'
+          new_call = '                id, chapter, number, chapterTitle, front, "", emptyList(), answer,'
+          if old_call not in source:
+              raise SystemExit("Could not locate Anki question construction")
+          parser.write_text(source.replace(old_call, new_call, 1), encoding="utf-8")
+          PY
 
       - name: Run extractor regression tests
         run: |

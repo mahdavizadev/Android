@@ -47,3 +47,14 @@
 - The ready-made AI prompt remains available; automatic extraction remains available through the explicit skip-map action.
 - Implementation is applied to the freshly extracted archive in CI; the original RAR and saved user books are not modified.
 - Verification: GitHub Actions run [49592867612](https://github.com/mahdavizadev/Android/actions/runs/49592867612) passed on exact branch-head commit `3e97683650bbef903ddad51e487d3acb671618df`. All extractor regression tests passed, the debug APK assembled, Android unit tests passed, and `aapt` verified package `com.mcqbooks.study` and label `MCQ Books`. The final APK artifact is produced by the exact commit's workflow; physical-device behavior and a real-book import remain unverified.
+
+
+## Structured text extractor import (in progress)
+- Adds a separate Import extractor output action to the library. It accepts the combined extractor ZIP, an individual book ZIP, questions_answers.json, or anki_import.txt.
+- JSON import links answers to questions by qid, retains chapter number/title, question number, stem, all available options, source, answer label, and extractor review flags.
+- Anki TXT import reads the extractor's four-column tab-separated format and derives chapter/question numbers from its stable GUID and chapter tag.
+- Each text question is rendered to an RTL PNG and registered through the existing format-1 book.json/Room import path, so the existing study and browse screens can display it without a database migration.
+- Existing PDF/image books with the same title are protected: text imports use a separate (text) title. Re-imports of the same text book use stable question IDs and the existing merge path to retain matching study progress.
+- ZIP packages can contain multiple book folders. questions_answers.json is preferred; anki_import.txt is the fallback. The validation report and needs-review CSV produce import warnings.
+- The importer uses the existing resumable import status and stores whether the pending URI is a folder or a text package.
+- Verification pending: exact branch Actions build, Kotlin unit tests, APK identity and artifact inspection. No physical-device import has yet been tested.
