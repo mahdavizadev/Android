@@ -91,6 +91,9 @@ jobs:
 
       - name: Apply zero-question extraction fix
         run: |
+          echo '--- Extracted extract.py around the failing hunk ---'
+          nl -ba MCQBooks/app/src/main/python/extract.py | sed -n '370,475p'
+          echo '--- Applying patch ---'
           git apply --check mcq-zero-questions-fix.patch
           git apply mcq-zero-questions-fix.patch
 
