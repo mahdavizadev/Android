@@ -383,7 +383,7 @@ index c9f34a9..bbac048 100644
                  if t is not None and ink_amount(t, 0, len(t)) >= 60:
                      self.note_skip("piece too small to be a question", pi, im)
                  continue
-@@ -379,16 +448,17 @@ class Book:
+@@ -379,7 +448,8 @@ class Book:
          qid = f"p{pi:04d}_{col}_{y:04d}"
          self.ids.add(qid)
          self.number += 1
@@ -393,16 +393,16 @@ index c9f34a9..bbac048 100644
          width = max(p.shape[1] for p in parts)
          image = np.vstack([cv2.copyMakeBorder(p, 0, 0, 0, width - p.shape[1], cv2.BORDER_CONSTANT,
                                                value=(255, 255, 255)) for p in parts])
-+        flags = []
-+        if image.shape[0] < 130:
-+            flags.append("very short")
-+        if image.shape[0] > 1100:
-+            flags.append("very tall")
+@@ -390,7 +460,7 @@ class Book:
+             flags.append("very short")
+         if image.shape[0] > 1100:
+             flags.append("very tall")
+-        q = dict(id=qid, legacy_id=legacy, chapter=max(self.chapter, 1), number=self.number,
 +        q = dict(id=qid, legacy_id=legacy, chapter=self.chapter, number=self.number,
-+              image=self.save(qid + ".png", image), answer=None, answer_image=None,
-+                 flags=flags, source=src, origin="auto")
-+        self.questions.append(q)
-+@@ -401,8 +471,15 @@ class Book:
+                  image=self.save(qid + ".png", image), answer=None, answer_image=None,
+                  flags=flags, source=src, origin="auto")
+         self.questions.append(q)
+@@ -401,8 +471,15 @@ class Book:
          pos = start
          for ev in events:
              kind, a, b = ev[:3]
