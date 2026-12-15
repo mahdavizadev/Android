@@ -1,3 +1,4 @@
+# Trigger CI for every final patch revision before review.
 name: Build MCQ Books APK
 
 on:
