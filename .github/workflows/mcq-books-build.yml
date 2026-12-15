@@ -107,7 +107,7 @@ jobs:
           source = source.replace(".webp", ".png")
           old_quality = 'cv2.imencode(".png", im, [cv2.IMWRITE_WEBP_QUALITY, quality])'
           new_quality = (
-              'compression = max(0, min(9, round((100 - quality) * 9 / 100)))\\n'
+              'compression = max(0, min(9, round((100 - quality) * 9 / 100)))\n'
               '        ok, buf = cv2.imencode(".png", im, [cv2.IMWRITE_PNG_COMPRESSION, compression])'
           )
           old_manual = 'cv2.imencode(".png", im, [cv2.IMWRITE_WEBP_QUALITY, 92])'
