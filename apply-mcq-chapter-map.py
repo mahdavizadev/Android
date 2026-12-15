@@ -72,6 +72,18 @@ replace_once(
 )
 replace_once(
     engine,
+    '            copyUri(uri, pdf, job)\n\n            val staged = job.newStagingRoot()',
+    '            copyUri(uri, pdf, job)\n            if (!chapterMapJson.isNullOrBlank()) {\n                File(sourceDir, "chapter-map.json").writeText(chapterMapJson, Charsets.UTF_8)\n            }\n\n            val staged = job.newStagingRoot()',
+    "persist chapter map on import",
+)
+replace_once(
+    engine,
+    '            val pagesDir = File(sourceDir, "pages")\n            val staged = job.newStagingRoot()\n\n            if (pdf.isFile) {\n                val outcome = openProvider(pdf).use { provider ->\n                    runPython(job, pdf.path, staged, dirName, provider)\n                }',
+    '            val pagesDir = File(sourceDir, "pages")\n            val chapterMapFile = File(sourceDir, "chapter-map.json")\n            val chapterMapJson = chapterMapFile.takeIf { it.isFile }?.readText(Charsets.UTF_8)\n            val staged = job.newStagingRoot()\n\n            if (pdf.isFile) {\n                val outcome = openProvider(pdf).use { provider ->\n                    runPython(job, pdf.path, staged, dirName, provider, chapterMapJson)\n                }',
+    "reuse chapter map on recut",
+)
+replace_once(
+    engine,
     '        provider: PageProvider?,\n    ): ExtractOutcome {',
     '        provider: PageProvider?,\n        chapterMapJson: String? = null,\n    ): ExtractOutcome {',
     "engine runPython signature",
