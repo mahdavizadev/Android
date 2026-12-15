@@ -931,7 +931,7 @@ new file mode 100644
 index 0000000..33dbd0e
 --- /dev/null
 +++ b/MCQBooks/python_tests/test_extract.py
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,305 @@
 +"""Regression tests for the real extractor (app/src/main/python/extract.py), run on synthetic pages.
 +
 +The main bug: Book started 'idle' and ignored every detection until a chapter Preview box was
@@ -1231,3 +1231,11 @@ index 0000000..33dbd0e
 +    manual.write_bytes(b"x")
 +    cut(pages, style="pill", lib=lib)
 +    assert manual.is_file()
++
++
++def test_png_encoder_uses_png_compression_flags():
++    import inspect
++    source = inspect.getsource(extract.Book.save) + inspect.getsource(extract.cut_manual)
++    assert "IMWRITE_PNG_COMPRESSION" in source
++    assert "IMWRITE_WEBP_QUALITY" not in source
++
