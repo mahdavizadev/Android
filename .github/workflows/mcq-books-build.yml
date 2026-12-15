@@ -4,6 +4,9 @@
 name: Build MCQ Books APK
 
 on:
+  pull_request:
+    branches:
+      - mcq-books/**
   push:
     branches:
       - mcq-books/**
