@@ -53,6 +53,25 @@ jobs:
           test -f MCQBooks/settings.gradle.kts
           test -f MCQBooks/app/build.gradle.kts
           test -f MCQBooks/app/src/main/python/bridge.py
+          python - <<'PY'
+          from pathlib import Path
+          chapter = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/fix/ChapterManagerScreen.kt")
+          text = chapter.read_text()
+          text = text.replace("import androidx.compose.foundation.layout.matchParentSize\\n", "")
+          chapter.write_text(text)
+
+          study = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt")
+          text = study.read_text()
+          text = text.replace(
+              "                    AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) {",
+              "                    this@Row.AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) {",
+          )
+          text = text.replace(
+              "                    AnimatedVisibility(visible = showChrome || menuOpen, enter = fadeIn(), exit = fadeOut()) {",
+              "                    this@Row.AnimatedVisibility(visible = showChrome || menuOpen, enter = fadeIn(), exit = fadeOut()) {",
+          )
+          study.write_text(text)
+          PY
 
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
