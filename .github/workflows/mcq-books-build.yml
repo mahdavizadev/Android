@@ -57,7 +57,7 @@ jobs:
           from pathlib import Path
           chapter = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/fix/ChapterManagerScreen.kt")
           text = chapter.read_text()
-          text = "\\n".join(line for line in text.splitlines() if line != "import androidx.compose.foundation.layout.matchParentSize") + "\\n"
+          text = chr(10).join(line for line in text.splitlines() if line != "import androidx.compose.foundation.layout.matchParentSize") + chr(10)
           chapter.write_text(text)
 
           study = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt")
