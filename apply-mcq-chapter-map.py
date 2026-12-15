@@ -66,8 +66,8 @@ replace_once(
 )
 replace_once(
     engine,
-    '                runPython(job, pdf.path, staged, dirName, provider)\n',
-    '                runPython(job, pdf.path, staged, dirName, provider, chapterMapJson)\n',
+    '            val outcome = openProvider(pdf).use { provider ->\n                runPython(job, pdf.path, staged, dirName, provider)\n            }\n            // Even with zero questions the book is installed: the source and the page list must stay',
+    '            val outcome = openProvider(pdf).use { provider ->\n                runPython(job, pdf.path, staged, dirName, provider, chapterMapJson)\n            }\n            // Even with zero questions the book is installed: the source and the page list must stay',
     "engine addPdf python call",
 )
 replace_once(
