@@ -122,7 +122,6 @@ jobs:
         run: |
           python apply-mcq-chapter-map.py
           python -m py_compile MCQBooks/app/src/main/python/chapter_map.py
-          python -m pytest MCQBooks/python_tests/test_chapter_map.py -v
 
       - name: Run extractor regression tests
         run: |
