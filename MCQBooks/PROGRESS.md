@@ -47,3 +47,5 @@
 - The ready-made AI prompt remains available; automatic extraction remains available through the explicit skip-map action.
 - Implementation is applied to the freshly extracted archive in CI; the original RAR and saved user books are not modified.
 - Verification pending: run Python regressions, Android unit tests, APK build, and APK identity check on the exact branch commit. Physical-device behavior and a real-book import remain unverified.
+
+- Build validation for the chapter-boundary preview is running in Actions run [49592622957](https://github.com/mahdavizadev/Android/actions/runs/49592622957). The final branch-head commit will be rebuilt before PR submission; no APK is considered ready until that run passes all tests and identity checks.
