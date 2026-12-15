@@ -123,6 +123,10 @@ jobs:
           python apply-mcq-chapter-map.py
           python -m py_compile MCQBooks/app/src/main/python/chapter_map.py
 
+      - name: Add editable chapter-boundary review screen
+        run: |
+          python mcq-chapter-map-preview.py
+
       - name: Run extractor regression tests
         run: |
           python -m pip install numpy==1.26.2 opencv-python-headless==4.5.4.60 pytest
