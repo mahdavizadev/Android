@@ -10,6 +10,13 @@ on:
       - ".github/workflows/mcq-books-build.yml"
       - "MCQ Books.rar"
       - "mcq-zero-questions-fix.patch"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/mcq-books-build.yml"
+      - "MCQ Books.rar"
+      - "mcq-zero-questions-fix.patch"
   workflow_dispatch:
 
 permissions:
