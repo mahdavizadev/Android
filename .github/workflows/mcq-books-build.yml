@@ -6,7 +6,7 @@ on:
       - mcq-books/update-from-chat-2026-12-15
     paths:
       - ".github/workflows/mcq-books-build.yml"
-      - "mcq-books-updated-source.zip"
+      - "MCQ Books.rar"
   workflow_dispatch:
 
 permissions:
@@ -41,10 +41,15 @@ jobs:
         with:
           gradle-version: "9.6.0"
 
+      - name: Install RAR extractor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y 7zip
+
       - name: Extract the uploaded MCQ Books source
         run: |
           mkdir -p MCQBooks
-          unzip -q mcq-books-updated-source.zip -d MCQBooks
+          7zz x -y "-o$PWD/MCQBooks" "MCQ Books.rar"
           test -f MCQBooks/settings.gradle.kts
           test -f MCQBooks/app/build.gradle.kts
           test -f MCQBooks/app/src/main/python/bridge.py
