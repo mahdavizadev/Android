@@ -101,11 +101,11 @@ jobs:
           tests = Path("MCQBooks/python_tests/test_extract.py")
           test_source = tests.read_text(encoding="utf-8")
           test_source = test_source.replace(".webp", ".png")
-          anchor = '    assert res["style"] == style and res["style_confidence"] == "high"\\n'
+          anchor = '    assert res["style"] == style and res["style_confidence"] == "high"\n'
           check = (
               anchor
-              + '    image_files = list((out / "images").iterdir())\\n'
-              + '    assert image_files and all(path.suffix == ".png" for path in image_files)\\n'
+              + '    image_files = list((out / "images").iterdir())\n'
+              + '    assert image_files and all(path.suffix == ".png" for path in image_files)\n'
           )
           if anchor not in test_source:
               raise SystemExit("Could not find image-output regression test insertion point")
