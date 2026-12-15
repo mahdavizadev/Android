@@ -27,3 +27,13 @@
 - No BatchGrab or ResidencyStudyTracker files are changed.
 - No Room schema or migration edits are included.
 - No APK is considered ready until the exact patch commit's Actions build, tests, and APK identity verification pass.
+
+
+## AI-assisted chapter mapping (in progress)
+- Added a versioned JSON contract and a ready-to-copy AI prompt for mapping chapter names, inclusive 1-based PDF page ranges, and expected question counts.
+- Added client-side structural validation before the import starts. The Python extractor integration independently validates the map against the actual PDF page count, sequential chapter numbering, non-overlapping ranges, and count totals.
+- The chapter map is applied to extracted page metadata and each question's first source page. Existing question image cutting, IDs, manual edits, and saved-book merge behavior are left intact.
+- Extraction output records expected-versus-actual counts per chapter and the number of unassigned questions. A map with a PDF page-count mismatch is rejected rather than silently falling back to automatic chapter detection.
+- Added Python regression tests for schema validation, page-count mismatch, overlapping ranges, expected-total mismatch, page-to-chapter assignment, and discrepancy reporting.
+- The original `MCQ Books.rar` remains unchanged; the workflow applies these surgical source changes after extracting the archive.
+- Verification status: implementation has been added to the feature branch; the exact-commit CI build, Android unit tests, APK identity, and final artifact verification are still pending.
