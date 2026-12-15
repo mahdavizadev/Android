@@ -1,0 +1,1229 @@
+diff --git a/MCQBooks/app/src/main/java/com/mcqbooks/study/engine/EngineState.kt b/MCQBooks/app/src/main/java/com/mcqbooks/study/engine/EngineState.kt
+index 98c332b..cdd25ce 100644
+--- a/MCQBooks/app/src/main/java/com/mcqbooks/study/engine/EngineState.kt
++++ b/MCQBooks/app/src/main/java/com/mcqbooks/study/engine/EngineState.kt
+@@ -5,7 +5,21 @@ sealed interface EngineState {
+     data object Idle : EngineState
+     data class Running(val bookName: String, val page: Int, val pageCount: Int, val questions: Int) : EngineState
+     data class Finished(val bookName: String, val bookId: Long, val questions: Int) : EngineState
+-    data class Failed(val bookName: String, val log: String) : EngineState
++    data class Failed(val bookName: String, val log: String, val reason: FailReason = FailReason.Error) : EngineState
++}
++
++/**
++ * Why a job did not succeed. The two NoQuestions reasons are not crashes: the scan ran to the end
++ * but detected nothing, and [log] then holds the extractor's diagnostic report.
++ */
++enum class FailReason {
++    Error,
++
++    /** New import: the book was kept in the library (0 questions) together with its source. */
++    NoQuestionsKept,
++
++    /** Re-cut: nothing was replaced, the existing book is exactly as it was. */
++    NoQuestionsUnchanged,
+ }
+ 
+ /** Result of cutting one question by hand. Paths are relative to the book folder. */
+@@ -41,8 +55,8 @@ internal object EngineTransitions {
+     fun finish(current: EngineState, bookId: Long, questions: Int): EngineState =
+         if (current is EngineState.Running) EngineState.Finished(current.bookName, bookId, questions) else current
+ 
+-    fun fail(current: EngineState, log: String): EngineState =
+-        if (current is EngineState.Running) EngineState.Failed(current.bookName, trimLog(log)) else current
++    fun fail(current: EngineState, log: String, reason: FailReason = FailReason.Error): EngineState =
++        if (current is EngineState.Running) EngineState.Failed(current.bookName, trimLog(log), reason) else current
+ 
+     fun cancelled(current: EngineState): EngineState =
+         if (current is EngineState.Running) EngineState.Idle else current
+diff --git a/MCQBooks/app/src/main/java/com/mcqbooks/study/engine/ExtractionEngine.kt b/MCQBooks/app/src/main/java/com/mcqbooks/study/engine/ExtractionEngine.kt
+index c1adc3e..b9630cd 100644
+--- a/MCQBooks/app/src/main/java/com/mcqbooks/study/engine/ExtractionEngine.kt
++++ b/MCQBooks/app/src/main/java/com/mcqbooks/study/engine/ExtractionEngine.kt
+@@ -40,7 +40,14 @@ internal class EngineException(message: String, cause: Throwable? = null) : Exce
+ 
+ private class JobCancelled : Exception("cancelled")
+ 
+-private data class JobResult(val bookId: Long, val questions: Int)
++/** [emptyReport] is set when an extraction finished with zero questions: that is a failure, never a success. */
++private data class JobResult(val bookId: Long, val questions: Int, val emptyReport: String? = null)
++
++/** The scan ran to the end and found no question. Carries the extractor's diagnostic report. */
++private class NoQuestionsException(val report: String) : Exception("no questions detected")
++
++/** What bridge.run_book returned: the question count and a short human-readable diagnostic report. */
++private data class ExtractOutcome(val questions: Int, val report: String)
+ 
+ /**
+  * Cuts books into question cards (Python/OpenCV through Chaquopy), one job at a time.
+@@ -97,11 +104,13 @@ class ExtractionEngine(
+             copyUri(uri, pdf, job)
+ 
+             val staged = job.newStagingRoot()
+-            val questions = openProvider(pdf).use { provider ->
++            val outcome = openProvider(pdf).use { provider ->
+                 runPython(job, pdf.path, staged, dirName, provider)
+             }
++            // Even with zero questions the book is installed: the source and the page list must stay
++            // so the user can re-cut or cut by hand. It is reported as a failure, not as finished.
+             val id = install(job, staged, dirName, SourceKind.PDF, pdf.path, replace = false)
+-            JobResult(id, questions)
++            JobResult(id, outcome.questions, outcome.report.takeIf { outcome.questions == 0 })
+         }
+     }
+ 
+@@ -128,9 +137,9 @@ class ExtractionEngine(
+             }
+ 
+             val staged = job.newStagingRoot()
+-            val questions = runPython(job, pagesDir.path, staged, dirName, null)
++            val outcome = runPython(job, pagesDir.path, staged, dirName, null)
+             val id = install(job, staged, dirName, SourceKind.IMAGES, pagesDir.path, replace = false)
+-            JobResult(id, questions)
++            JobResult(id, outcome.questions, outcome.report.takeIf { outcome.questions == 0 })
+         }
+     }
+ 
+@@ -147,13 +156,16 @@ class ExtractionEngine(
+             val staged = job.newStagingRoot()
+ 
+             if (pdf.isFile) {
+-                val questions = openProvider(pdf).use { provider ->
++                val outcome = openProvider(pdf).use { provider ->
+                     runPython(job, pdf.path, staged, dirName, provider)
+                 }
+-                JobResult(install(job, staged, dirName, SourceKind.PDF, pdf.path, replace = true), questions)
++                // A re-cut that finds nothing must never replace a working book (install would swap the folder).
++                if (outcome.questions == 0) throw NoQuestionsException(outcome.report)
++                JobResult(install(job, staged, dirName, SourceKind.PDF, pdf.path, replace = true), outcome.questions)
+             } else if (pagesDir.isDirectory && !pagesDir.list().isNullOrEmpty()) {
+-                val questions = runPython(job, pagesDir.path, staged, dirName, null)
+-                JobResult(install(job, staged, dirName, SourceKind.IMAGES, pagesDir.path, replace = true), questions)
++                val outcome = runPython(job, pagesDir.path, staged, dirName, null)
++                if (outcome.questions == 0) throw NoQuestionsException(outcome.report)
++                JobResult(install(job, staged, dirName, SourceKind.IMAGES, pagesDir.path, replace = true), outcome.questions)
+             } else {
+                 throw EngineException(appContext.getString(R.string.engine_err_no_source))
+             }
+@@ -350,18 +362,28 @@ class ExtractionEngine(
+                 try {
+                     val result = body(job)
+                     job.runAlways()
+-                    mutableState.update { EngineTransitions.finish(it, result.bookId, result.questions) }
++                    val emptyReport = result.emptyReport
++                    mutableState.update {
++                        if (emptyReport != null) {
++                            EngineTransitions.fail(it, emptyReport, FailReason.NoQuestionsKept)
++                        } else {
++                            EngineTransitions.finish(it, result.bookId, result.questions)
++                        }
++                    }
+                 } catch (e: CancellationException) {
+                     job.runUndo()
+                     job.runAlways()
+                     throw e
+                 } catch (t: Throwable) {
+                     val cancelled = t is JobCancelled || job.cancelFlag.isCancelled()
+-                    if (!cancelled) job.note(Log.getStackTraceString(t))
++                    val empty = t as? NoQuestionsException
++                    if (!cancelled && empty == null) job.note(Log.getStackTraceString(t))
+                     job.runUndo()
+                     job.runAlways()
+                     if (cancelled) {
+                         mutableState.update { EngineTransitions.cancelled(it) }
++                    } else if (empty != null) {
++                        mutableState.update { EngineTransitions.fail(it, empty.report, FailReason.NoQuestionsUnchanged) }
+                     } else {
+                         mutableState.update { EngineTransitions.fail(it, job.logText()) }
+                     }
+@@ -402,14 +424,14 @@ class ExtractionEngine(
+             doubleArrayOf(box.x0.toDouble(), box.y0.toDouble(), box.x1.toDouble(), box.y1.toDouble()),
+         )
+ 
+-    /** Runs bridge.run_book into [stagedRoot]/[dirName]. Returns the number of questions. */
++    /** Runs bridge.run_book into [stagedRoot]/[dirName]. Returns the question count and the diagnostic report. */
+     private fun runPython(
+         job: JobScope,
+         input: String,
+         stagedRoot: File,
+         dirName: String,
+         provider: PageProvider?,
+-    ): Int {
++    ): ExtractOutcome {
+         job.checkCancelled()
+         job.note("Starting Python")
+         ensurePython()
+@@ -417,12 +439,28 @@ class ExtractionEngine(
+         val progress = ProgressSink { page, total, questions -> job.progress(page, total, questions) }
+         val raw = bridge.callAttr("run_book", input, stagedRoot.path, dirName, provider, progress, job.cancelFlag)
+             .toString()
+-        job.note("Extractor result: $raw")
++        val result = JSONObject(raw)
++        val report = result.optString("report", "")
++        job.note("Extractor result: " + JSONObject(raw).apply { remove("report") })
+         job.checkCancelled()
+         if (!File(stagedRoot, "$dirName/book.json").isFile) {
+             throw EngineException(appContext.getString(R.string.engine_err_output_missing))
+         }
+-        return JSONObject(raw).optInt("questions", 0)
++        val questions = result.optInt("questions", 0)
++        if (questions <= 0) keepDiagnostics(stagedRoot, dirName, report)
++        return ExtractOutcome(questions, report.ifBlank { "No questions were detected." })
++    }
++
++    /** Keeps the full diagnostics of a zero-question scan (the staging folder is deleted after the job). */
++    private fun keepDiagnostics(stagedRoot: File, dirName: String, report: String) {
++        try {
++            val dir = File(appContext.filesDir, "diagnostics").apply { mkdirs() }
++            val target = File(dir, "$dirName-last-scan.txt")
++            val full = File(stagedRoot, "$dirName/diagnostics.txt")
++            if (full.isFile) full.copyTo(target, overwrite = true) else target.writeText(report)
++        } catch (e: Exception) {
++            Log.w(TAG, "Could not keep the diagnostics", e)
++        }
+     }
+ 
+     private fun openProvider(pdf: File): PdfPageProvider =
+diff --git a/MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/EngineCard.kt b/MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/EngineCard.kt
+index 6e3771b..15ee768 100644
+--- a/MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/EngineCard.kt
++++ b/MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/EngineCard.kt
+@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextDirection
+ import androidx.compose.ui.unit.dp
+ import com.mcqbooks.study.R
+ import com.mcqbooks.study.engine.EngineState
++import com.mcqbooks.study.engine.FailReason
+ import com.mcqbooks.study.ui.common.PillTone
+ import com.mcqbooks.study.ui.common.SoftProgress
+ import com.mcqbooks.study.ui.common.StatusPill
+@@ -115,16 +116,34 @@ fun EngineCard(
+                 }
+ 
+                 is EngineState.Failed -> {
++                    // A scan that finished but found nothing is a warning with its diagnostics shown
++                    // right away, not a crash log hidden behind a button, and never a green success.
++                    val empty = state.reason != FailReason.Error
+                     StatusPill(
+-                        text = stringResource(R.string.ui_engine_failed_pill),
++                        text = stringResource(if (empty) R.string.ui_engine_empty_pill else R.string.ui_engine_failed_pill),
+                         icon = R.drawable.ic_ui_warning,
+-                        tone = PillTone.Danger,
++                        tone = if (empty) PillTone.Warning else PillTone.Danger,
+                     )
+                     Text(
+-                        text = stringResource(R.string.ui_engine_failed, state.bookName),
++                        text = stringResource(
++                            if (empty) R.string.ui_engine_empty else R.string.ui_engine_failed,
++                            state.bookName,
++                        ),
+                         style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                     )
+-                    if (showLog) {
++                    if (empty) {
++                        Text(
++                            text = stringResource(
++                                if (state.reason == FailReason.NoQuestionsKept) {
++                                    R.string.ui_engine_empty_kept
++                                } else {
++                                    R.string.ui_engine_empty_unchanged
++                                },
++                            ),
++                            style = MaterialTheme.typography.bodyMedium,
++                        )
++                    }
++                    if (showLog || empty) {
+                         Text(
+                             text = state.log,
+                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+@@ -135,12 +154,14 @@ fun EngineCard(
+                         )
+                     }
+                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+-                        TextButton(onClick = { showLog = !showLog }) {
+-                            Text(
+-                                stringResource(
+-                                    if (showLog) R.string.ui_engine_hide_log else R.string.ui_engine_show_log,
+-                                ),
+-                            )
++                        if (!empty) {
++                            TextButton(onClick = { showLog = !showLog }) {
++                                Text(
++                                    stringResource(
++                                        if (showLog) R.string.ui_engine_hide_log else R.string.ui_engine_show_log,
++                                    ),
++                                )
++                            }
+                         }
+                         TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+                     }
+diff --git a/MCQBooks/app/src/main/python/extract.py b/MCQBooks/app/src/main/python/extract.py
+index c9f34a9..bbac048 100644
+--- a/MCQBooks/app/src/main/python/extract.py
++++ b/MCQBooks/app/src/main/python/extract.py
+@@ -17,6 +17,9 @@ import numpy as np
+ 
+ LETTERS = ["الف", "ب", "ج", "د"]
+ COLW = 700                      # every column is rescaled to this width for detection
++MAX_STEM_PIECES = 8             # a question never spans more column pieces than this; bounds memory
++STYLE_SAMPLE = 24               # pages (spread over the whole book) used to choose the layout style
++STYLE_SAMPLE_WIDE = 120         # wider second look when the first sample shows no evidence at all
+ STYLES = {                      # body top/bottom, column width (fractions of the page), chapter gap
+     "pill":  dict(top=0.093, bottom=0.927, colw=0.385, gap=0.025),   # round الف ب ج د bar
+     "boxes": dict(top=0.075, bottom=0.945, colw=0.410, gap=0.055),   # square boxes (radiology)
+@@ -282,15 +285,69 @@ def detect(img, box, style):
+     return crop, sorted(events, key=lambda e: e[1])
+ 
+ 
+-def guess_style(pages, cancel=None):
+-    score = {"pill": 0, "boxes": 0}
+-    for i in range(0, min(len(pages), 16)):
++def _sample_indices(n, k):
++    """k page indices spread evenly over the whole book (front matter alone must not decide)."""
++    if n <= k:
++        return list(range(n))
++    return sorted({int(round(i * (n - 1) / (k - 1))) for i in range(k)})
++
++
++def score_styles(pages, indices, cancel=None):
++    """Detector evidence per style: how many answer bars and separators each style finds."""
++    score = {name: dict(answers=0, separators=0) for name in STYLES}
++    for i in indices:
+         if cancel is not None and cancel.isCancelled():
+             raise Cancelled("cancelled")
++        img = pages[i]
+         for name, st in STYLES.items():
+-            for box in columns(pages[i], st):
+-                score[name] += sum(e[0] == "ans" for e in detect(pages[i], box, name)[1])
+-    return max(score, key=score.get)
++            for box in columns(img, st):
++                for e in detect(img, box, name)[1]:
++                    if e[0] == "ans":
++                        score[name]["answers"] += 1
++                    elif e[0] == "sep":
++                        score[name]["separators"] += 1
++    return score
++
++
++def choose_style(pages, cancel=None):
++    """Pick pill or boxes from detector evidence and say how far that choice can be trusted.
++
++    confidence: "high"  - one style clearly dominates;
++                "low"   - weak or ambiguous evidence (both styles found things, or very little);
++                "none"  - neither style matched anything; 'pill' is only a default, not a finding.
++    """
++    n = len(pages)
++    idx = _sample_indices(n, STYLE_SAMPLE)
++    score = score_styles(pages, idx, cancel)
++    ev = {k: v["answers"] + v["separators"] for k, v in score.items()}
++    if sum(ev.values()) == 0 and n > len(idx):          # nothing in the sample: look at more pages
++        more = [i for i in _sample_indices(n, STYLE_SAMPLE_WIDE) if i not in set(idx)]
++        extra = score_styles(pages, more, cancel)
++        for k in score:
++            for f in score[k]:
++                score[k][f] += extra[k][f]
++        idx = sorted(set(idx) | set(more))
++        ev = {k: v["answers"] + v["separators"] for k, v in score.items()}
++    best = max(STYLES, key=lambda k: (ev[k], score[k]["answers"], k == "pill"))
++    other = [k for k in STYLES if k != best][0]
++    win, lose = ev[best], ev[other]
++    if win == 0:
++        confidence = "none"
++        note = (f"Neither style matched anything on {len(idx)} sampled pages; "
++                f"'{best}' is only the default, not a detection.")
++    elif win >= 6 and lose * 4 <= win:
++        confidence, note = "high", ""
++    else:
++        confidence = "low"
++        note = (f"Weak or ambiguous style evidence (pill {ev['pill']}, boxes {ev['boxes']} "
++                f"on {len(idx)} sampled pages).")
++    return dict(style=best, confidence=confidence, scores=score, evidence=ev,
++                sampled=len(idx), note=note)
++
++
++def guess_style(pages, cancel=None):
++    """Style name only (kept for callers that do not need the confidence)."""
++    return choose_style(pages, cancel)["style"]
+ 
+ 
+ # ---------------------------------------------------------------- assembly
+@@ -313,9 +370,17 @@ class Book:
+     def __init__(self, pages, style, out):
+         self.pages, self.style, self.st, self.out = pages, style, STYLES[style], out
+         self.questions, self.chapter, self.number = [], 0, 0
+-        self.state, self.pieces, self.cur = "idle", [], None
++        # A book starts inside a question stem. It used to start "idle", which made feed() ignore
++        # every event until a chapter-opening Preview box was recognised: a book without one
++        # was scanned completely and produced zero questions.
++        self.state, self.pieces, self.cur = "stem", [], None
+         self.skipped, self.chapters, self.page_chapters, self.ids = [], {}, [], set()
+         self.progress, self.cancel = None, None
++        self.openers = []                 # page indexes where a chapter opener was recognised
++        self.seen_event = False           # becomes True at the first separator / answer bar / opener
++        self.page_stats = []              # [page, separators, answer bars, banners, questions created]
++        self.counts = dict(sep=0, ans=0, banner=0, blank_pieces=0, stem_overflow=0)
++        self.warnings = []
+ 
+     def reset_question(self):
+         self.pieces, self.state = [], "stem"
+@@ -329,6 +394,9 @@ class Book:
+         right = box[0] > img.shape[1] * .3
+         edge = outer_edge(img, box, right)
+         xbox = (box[0], y0, edge, y1) if right else (edge, y0, box[2], y1)
++        if len(self.pieces) >= MAX_STEM_PIECES:      # runaway stem (missed separators): bound memory
++            self.pieces.pop(0)
++            self.counts["stem_overflow"] += 1
+         self.pieces.append((pi, xbox, a, b, img[y0:y1, xbox[0]:xbox[2]].copy()))
+ 
+     def save(self, name, im, quality=92):
+@@ -359,6 +427,7 @@ class Book:
+             H, W = self.pages[pi].shape[:2]
+             # drop blanks and slivers of rules (less than one line of text)
+             if t is None or len(t) < W * 0.02 or ink_amount(t, 0, len(t)) < 150:
++                self.counts["blank_pieces"] += 1
+                 if t is not None and ink_amount(t, 0, len(t)) >= 60:
+                     self.note_skip("piece too small to be a question", pi, im)
+                 continue
+@@ -379,7 +448,8 @@ class Book:
+         qid = f"p{pi:04d}_{col}_{y:04d}"
+         self.ids.add(qid)
+         self.number += 1
+-        legacy = f"ch{max(self.chapter, 1):02d}_q{self.number:03d}"
++        # old-style id, only meaningful inside a numbered chapter (kept so stars survive a re-cut)
++        legacy = f"ch{self.chapter:02d}_q{self.number:03d}" if self.chapter >= 1 else None
+         width = max(p.shape[1] for p in parts)
+         image = np.vstack([cv2.copyMakeBorder(p, 0, 0, 0, width - p.shape[1], cv2.BORDER_CONSTANT,
+                                               value=(255, 255, 255)) for p in parts])
+@@ -390,7 +460,7 @@ class Book:
+             flags.append("very short")
+         if image.shape[0] > 1100:
+             flags.append("very tall")
+-        q = dict(id=qid, legacy_id=legacy, chapter=max(self.chapter, 1), number=self.number,
++        q = dict(id=qid, legacy_id=legacy, chapter=self.chapter, number=self.number,
+                  image=self.save(qid + ".webp", image), answer=None, answer_image=None,
+                  flags=flags, source=src, origin="auto")
+         self.questions.append(q)
+@@ -401,8 +471,15 @@ class Book:
+         pos = start
+         for ev in events:
+             kind, a, b = ev[:3]
+-            if b <= pos or self.state == "idle":
++            if b <= pos:
+                 continue
++            if kind in ("sep", "ans"):
++                # Until the first real question marker, pieces accumulated in earlier
++                # columns/pages are page furniture. Keep the stem immediately before
++                # this marker in the current column, but discard stale earlier pieces.
++                if not self.seen_event:
++                    self.pieces = []
++                self.seen_event = True
+             if kind == "banner" and self.state == "stem":
+                 before = sum(ink_amount(p[4], 0, len(p[4])) for p in self.pieces)
+                 if before < 400 and (a - pos < 90 or ink_amount(crop, pos, a) < 400):   # header(s)
+@@ -441,6 +513,8 @@ class Book:
+         for pi in range(total):
+             if self.cancel is not None and self.cancel.isCancelled():
+                 raise Cancelled("cancelled")
++            if not self.seen_event:
++                self.pieces = []     # only page furniture so far (cover, contents): forget it, bounds memory
+             img = self.pages[pi]
+             H = img.shape[0]
+             opener = chapter_box_bottom(img, self.style)
+@@ -449,22 +523,45 @@ class Book:
+                 self.number, self.cur = 0, None
+                 self.reset_question()
+                 self.save_preview(pi, img, opener)
++                self.openers.append(pi)
++                self.seen_event = True
+             self.page_chapters.append(self.chapter)
++            made, seen = len(self.questions), dict(sep=0, ans=0, banner=0)
+             for box in columns(img, self.st):
+                 crop, events = detect(img, box, self.style)
++                for ev in events:
++                    seen[ev[0]] += 1
+                 start = 0
+                 if opener:
+                     start = int(max(0, opener + H * self.st["gap"] - box[1]) * COLW / (box[2] - box[0]))
+                 self.feed(pi, box, crop, events, min(start, crop.shape[0]))
++            for k, v in seen.items():
++                self.counts[k] += v
++            self.page_stats.append([pi, seen["sep"], seen["ans"], seen["banner"], len(self.questions) - made])
+             if self.progress is not None:
+                 try:
+                     self.progress.onProgress(pi + 1, total, len(self.questions))
+-                except Exception:
+-                    pass
++                except Exception as e:      # never stop the scan for the UI, but never hide it either
++                    n = self.counts["progress_errors"] = self.counts.get("progress_errors", 0) + 1
++                    if n == 1:
++                        self.warnings.append(f"progress callback failed: {type(e).__name__}: {e}")
++        self.finish_chapters()
+         for q in self.questions:
+             if not q["answer"]:
+                 q["flags"].insert(0, "NO ANSWER")
+ 
++    def finish_chapters(self):
++        """Make page and question chapter numbers agree (the app takes a question's chapter from its page).
++
++        With at least one recognised opener, content before the first one is chapter 0 ("Before
++        chapter 1"), exactly as the pages say. With none, the whole book is one chapter, number 1."""
++        if self.openers:
++            return
++        for q in self.questions:
++            q["chapter"] = 1
++            q["legacy_id"] = f"ch01_q{q['number']:03d}"
++        self.page_chapters = [1] * len(self.page_chapters)
++
+ 
+ def write_review(out, name, questions):
+     cards = []
+@@ -482,37 +579,141 @@ def write_review(out, name, questions):
+         encoding="utf-8")
+ 
+ 
++def build_diagnostics(pages, book, info):
++    """Compact, bounded summary of what the detectors saw. per_page is [page, seps, bars, banners, questions]."""
++    qs = book.questions
++    reasons = {}
++    for k in book.skipped:
++        reasons[k["reason"]] = reasons.get(k["reason"], 0) + 1
++    warnings = list(book.warnings)
++    if info["confidence"] in ("none", "low") and info["note"]:
++        warnings.append(info["note"])
++    if not book.openers:
++        warnings.append("No chapter opener (Preview box) was recognised: all questions are in chapter 1.")
++    else:
++        pre = sum(q["chapter"] == 0 for q in qs)
++        if pre:
++            warnings.append(f"{pre} question(s) were found before the first chapter opener "
++                            "(shown as 'Before chapter 1').")
++        for ch, c in sorted(book.chapters.items(), key=lambda kv: int(kv[0])):
++            if not any(q["chapter"] == int(ch) for q in qs):
++                warnings.append(f"Chapter {ch} (opener on page {c['page'] + 1}) produced no questions.")
++    if qs:
++        noans = sum(not q["answer"] for q in qs)
++        if noans * 10 > len(qs) * 3:
++            warnings.append(f"{noans} of {len(qs)} questions have no detected answer.")
++    if book.counts["stem_overflow"]:
++        warnings.append(f"{book.counts['stem_overflow']} stem piece(s) were dropped: separators were probably missed.")
++    return dict(
++        pages=len(pages), style=book.style, style_confidence=info["confidence"],
++        style_scores=info.get("scores"), style_sampled_pages=info["sampled"],
++        chapter_openers=len(book.openers), opener_pages=[p + 1 for p in book.openers][:200],
++        separators=book.counts["sep"], answer_bars=book.counts["ans"], banners=book.counts["banner"],
++        questions=len(qs), questions_without_answer=sum(not q["answer"] for q in qs),
++        flagged=sum(bool(q["flags"]) for q in qs),
++        skipped_pieces=len(book.skipped) + book.counts["blank_pieces"],
++        skipped_saved=len(book.skipped), skip_reasons=reasons,
++        blank_pieces=book.counts["blank_pieces"], stem_overflow=book.counts["stem_overflow"],
++        warnings=warnings[:20], status="ok" if qs else "no_questions")
++
++
++def format_report(name, diag, per_page, limit=1800):
++    """Human-readable diagnostics. Bounded: safe to show in the app and to keep in a log."""
++    sc = diag.get("style_scores")
++    conf = diag["style_confidence"]
++    if sc:
++        scores = ", ".join(f"{k} {v['answers']} bars/{v['separators']} lines" for k, v in sc.items())
++        style = f"{diag['style']} (confidence: {conf}; {scores}; {diag['style_sampled_pages']} pages sampled)"
++    else:
++        style = f"{diag['style']} (set by caller)"
++    lines = []
++    if diag["questions"] == 0:
++        lines.append(f"NO QUESTIONS DETECTED in \"{name}\".")
++    lines += [
++        f"Pages: {diag['pages']}   Style: {style}",
++        f"Chapter openers: {diag['chapter_openers']}   Separators: {diag['separators']}   "
++        f"Answer bars: {diag['answer_bars']}   Banners: {diag['banners']}",
++        f"Questions: {diag['questions']} ({diag['questions_without_answer']} without answer, "
++        f"{diag['flagged']} flagged)   Skipped pieces: {diag['skipped_pieces']}",
++    ]
++    if diag["questions"] == 0:
++        if diag["separators"] == 0 and diag["answer_bars"] == 0:
++            lines.append("Why: no separator line and no answer bar matched on any page, so this layout is "
++                         "probably not supported, or the scan is rotated, cropped or too low in resolution.")
++        else:
++            lines.append("Why: separators / answer bars were seen, but no question image could be built "
++                         "from the text between them.")
++        if conf in ("none", "low"):
++            lines.append("The layout style could not be confirmed, so the wrong detector may have been used.")
++        lines.append("Next: cut questions by hand in the page viewer, or check the scan and try Re-cut.")
++    busy = [r for r in per_page if r[1] or r[2] or r[4]]
++    if busy:
++        lines.append("Page: lines/bars/questions  " + "  ".join(
++            f"{r[0] + 1}:{r[1]}/{r[2]}/{r[4]}" for r in busy[:12]) + (" …" if len(busy) > 12 else ""))
++    elif diag["pages"]:
++        lines.append("No page had any separator or answer bar.")
++    lines += ["! " + w for w in diag["warnings"][:6]]
++    text = "\n".join(lines)
++    return text if len(text) <= limit else text[:limit - 1] + "…"
++
++
++def write_diagnostics(out, name, diag, per_page):
++    (out / "diagnostics.json").write_text(
++        json.dumps(dict(diag, per_page=per_page), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
++    lines = [format_report(name, diag, per_page, limit=20000), "", "page, separators, answer bars, banners, questions"]
++    lines += [", ".join(str(v) for v in [r[0] + 1] + r[1:]) for r in per_page[:2000]]
++    (out / "diagnostics.txt").write_text("\n".join(lines), encoding="utf-8")
++
++
+ def run_book(input_path, library_dir, name, provider=None, progress=None, cancel=None, style="auto"):
+-    """Cut a whole book. Writes library_dir/name/book.json (format 2) + images/. Returns JSON text."""
++    """Cut a whole book. Writes library_dir/name/book.json (format 2) + images/ + diagnostics.*
++
++    Returns JSON text. "ok" is false (status "no_questions") when the scan produced no question: that is
++    a failed import, never a success. In that case an existing book.json and its images are left alone,
++    and a new empty book.json is written only when the folder had none (so the pages stay usable for
++    manual cutting). Raises for unreadable input and for cancel (Cancelled)."""
+     safe = re.sub(r"[\\/\x00]+", "_", str(name)).strip() or "book"
+     out = Path(library_dir) / safe
+     (out / "images").mkdir(parents=True, exist_ok=True)
+     pages = Pages(input_path, provider=provider)
+     if not len(pages):
+         raise RuntimeError("No pages found.")
+-    if style not in STYLES:
+-        style = guess_style(pages, cancel)
++    if style in STYLES:
++        info = dict(style=style, confidence="forced", scores=None, evidence=None, sampled=0, note="")
++    else:
++        info = choose_style(pages, cancel)
++        style = info["style"]
+     book = Book(pages, style, out)
+     book.progress, book.cancel = progress, cancel
+     book.run()
++    diag = build_diagnostics(pages, book, info)
+     data = dict(format=2, book=str(name), style=style,
+                 pages=[dict(name=pages.names[i], chapter=book.page_chapters[i]) for i in range(len(pages))],
+-                chapters=book.chapters, questions=book.questions, skipped=book.skipped)
+-    tmp = out / "book.json.tmp"
+-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+-    os.replace(str(tmp), str(out / "book.json"))
+-    # drop stale automatic images of an earlier cut; manual ones (m....webp) are never touched
+-    keep = {Path(p).name for q in book.questions for p in (q["image"], q["answer_image"]) if p}
+-    keep |= {Path(c["preview"]).name for c in book.chapters.values()}
+-    keep |= {Path(k["image"]).name for k in book.skipped}
+-    try:
+-        for f in (out / "images").iterdir():
+-            if f.name not in keep and not f.name.startswith("m"):
+-                f.unlink()
+-    except Exception:
+-        pass
+-    return json.dumps(dict(questions=len(book.questions), chapters=len(book.chapters),
+-                           flagged=sum(bool(q["flags"]) for q in book.questions), style=style))
++                chapters=book.chapters, questions=book.questions, skipped=book.skipped, diagnostics=diag)
++    write_diagnostics(out, str(name), diag, book.page_stats)
++    report = format_report(str(name), diag, book.page_stats)
++    target = out / "book.json"
++    if book.questions or not target.exists():
++        tmp = out / "book.json.tmp"
++        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
++        os.replace(str(tmp), str(target))
++    if book.questions:
++        # drop stale automatic images of an earlier cut; manual ones (m....webp) are never touched
++        keep = {Path(p).name for q in book.questions for p in (q["image"], q["answer_image"]) if p}
++        keep |= {Path(c["preview"]).name for c in book.chapters.values()}
++        keep |= {Path(k["image"]).name for k in book.skipped}
++        try:
++            for f in (out / "images").iterdir():
++                if f.name not in keep and not f.name.startswith("m"):
++                    f.unlink()
++        except Exception as e:
++            diag["warnings"].append(f"could not remove stale images: {type(e).__name__}: {e}")
++    return json.dumps(dict(
++        ok=bool(book.questions), status=diag["status"], questions=len(book.questions),
++        chapters=len(book.chapters), flagged=diag["flagged"], style=style,
++        style_confidence=info["confidence"], openers=len(book.openers), separators=diag["separators"],
++        answer_bars=diag["answer_bars"], skipped=diag["skipped_pieces"], warnings=diag["warnings"][:10],
++        report=report), ensure_ascii=False)
+ 
+ 
+ def _unit_box(box):
+@@ -598,8 +799,11 @@ def main():
+     args = ap.parse_args()
+ 
+     name = args.name or Path(args.input).stem
+-    print(run_book(args.input, args.library, name, style=args.style))
++    res = json.loads(run_book(args.input, args.library, name, style=args.style))
+     out = Path(args.library) / re.sub(r"[\\/\x00]+", "_", name)
++    print(res["report"])
++    if not res["ok"]:
++        sys.exit(f"FAILED: no questions were detected. Diagnostics: {out / 'diagnostics.txt'}")
+     data = json.loads((out / "book.json").read_text(encoding="utf-8"))
+     write_review(out, name, data["questions"])
+     print("Compare these counts with the number on each chapter's Preview page:")
+diff --git a/MCQBooks/app/src/main/res/values/strings.xml b/MCQBooks/app/src/main/res/values/strings.xml
+index f4c2aa5..3d54d2d 100644
+--- a/MCQBooks/app/src/main/res/values/strings.xml
++++ b/MCQBooks/app/src/main/res/values/strings.xml
+@@ -63,7 +63,7 @@
+     <string name="delete">Delete</string>
+     <string name="browse">Browse</string>
+     <string name="empty_chapter">This chapter has no questions.</string>
+-    <string name="book_empty_hint">No questions found in this book. Delete it and import it again.</string>
++    <string name="book_empty_hint">No questions found in this book. Open it and use Re-cut, or delete it and import it again.</string>
+     <string name="clear_stars">Clear stars</string>
+     <string name="clear_stars_title">Clear all stars?</string>
+     <string name="clear_stars_message">%1$s: all stars will be removed. Seen progress is not changed.</string>
+diff --git a/MCQBooks/app/src/main/res/values/strings_ui.xml b/MCQBooks/app/src/main/res/values/strings_ui.xml
+index 56fa1b1..1330d87 100644
+--- a/MCQBooks/app/src/main/res/values/strings_ui.xml
++++ b/MCQBooks/app/src/main/res/values/strings_ui.xml
+@@ -44,6 +44,10 @@
+     <string name="ui_engine_open">Open book</string>
+     <string name="ui_engine_failed_pill">Failed</string>
+     <string name="ui_engine_failed">Could not cut “%1$s”</string>
++    <string name="ui_engine_empty_pill">No questions found</string>
++    <string name="ui_engine_empty">No questions were detected in “%1$s”</string>
++    <string name="ui_engine_empty_kept">The scan finished but found no question, so this is not a successful import. The book was kept in your library with 0 questions and its original file, so you can try Re-cut from the book’s menu. What the detectors saw:</string>
++    <string name="ui_engine_empty_unchanged">The scan finished but found no question. Your existing book was not changed and its original file was kept. What the detectors saw:</string>
+     <string name="ui_engine_show_log">Show details</string>
+     <string name="ui_engine_hide_log">Hide details</string>
+ </resources>
+diff --git a/MCQBooks/app/src/test/java/com/mcqbooks/study/engine/EngineTransitionsTest.kt b/MCQBooks/app/src/test/java/com/mcqbooks/study/engine/EngineTransitionsTest.kt
+index 7cad233..bbfe9ce 100644
+--- a/MCQBooks/app/src/test/java/com/mcqbooks/study/engine/EngineTransitionsTest.kt
++++ b/MCQBooks/app/src/test/java/com/mcqbooks/study/engine/EngineTransitionsTest.kt
+@@ -83,4 +83,22 @@ class EngineTransitionsTest {
+         assertEquals(EngineState.Idle, EngineTransitions.dismiss(EngineState.Finished("A", 1L, 1)))
+         assertEquals(EngineState.Idle, EngineTransitions.dismiss(EngineState.Failed("A", "x")))
+     }
++
++    @Test
++    fun failDefaultsToAnErrorAndCanCarryANoQuestionsReason() {
++        assertEquals(FailReason.Error, (EngineTransitions.fail(running, "x") as EngineState.Failed).reason)
++        val kept = EngineTransitions.fail(running, "report", FailReason.NoQuestionsKept) as EngineState.Failed
++        assertEquals(FailReason.NoQuestionsKept, kept.reason)
++        assertEquals("report", kept.log)
++        val unchanged = EngineTransitions.fail(running, "r", FailReason.NoQuestionsUnchanged) as EngineState.Failed
++        assertEquals(FailReason.NoQuestionsUnchanged, unchanged.reason)
++    }
++
++    @Test
++    fun aZeroQuestionResultIsNeverAFinishedState() {
++        // The engine reports zero-question scans through fail(); it must not be possible to confuse the two.
++        val failed = EngineTransitions.fail(running, "r", FailReason.NoQuestionsKept)
++        assertTrue(failed is EngineState.Failed)
++        assertEquals(EngineState.Idle, EngineTransitions.dismiss(failed))
++    }
+ }
+diff --git a/MCQBooks/python_tests/conftest.py b/MCQBooks/python_tests/conftest.py
+new file mode 100644
+index 0000000..ccdf053
+--- /dev/null
++++ b/MCQBooks/python_tests/conftest.py
+@@ -0,0 +1,52 @@
++import json
++import pathlib
++import sys
++
++import pytest
++
++HERE = pathlib.Path(__file__).resolve().parent
++sys.path.insert(0, str(HERE))
++sys.path.insert(0, str(HERE.parent / "app" / "src" / "main" / "python"))   # the REAL module the app ships
++
++import extract  # noqa: E402
++import synth  # noqa: E402
++
++
++class Sink:
++    """Stands in for the Kotlin ProgressSink / CancelFlag objects Chaquopy passes in."""
++
++    def __init__(self, cancel_after=None, fail=False):
++        self.calls, self.cancel_after, self.fail = [], cancel_after, fail
++
++    def onProgress(self, page, total, questions):
++        self.calls.append((page, total, questions))
++        if self.fail:
++            raise ValueError("ui went away")
++
++    def isCancelled(self):
++        return self.cancel_after is not None and len(self.calls) >= self.cancel_after
++
++
++@pytest.fixture
++def cut(tmp_path):
++    """cut(pages, style='auto', **kw) -> (result dict, book.json dict, book folder)"""
++    counter = {"n": 0}
++
++    def run(pages, style="auto", name="book", lib=None, progress=None, cancel=None):
++        counter["n"] += 1
++        src = synth.write_folder(tmp_path / f"src{counter['n']}", pages)
++        lib = lib or tmp_path / f"lib{counter['n']}"
++        raw = extract.run_book(str(src), str(lib), name, progress=progress, cancel=cancel, style=style)
++        out = lib / name
++        book = json.loads((out / "book.json").read_text(encoding="utf-8"))
++        return json.loads(raw), book, out
++
++    return run
++
++
++def assert_consistent(book):
++    """Every question's chapter equals the chapter of its page (the app derives it from the page)."""
++    pages = book["pages"]
++    for q in book["questions"]:
++        page = q["source"][0]["page_index"]
++        assert q["chapter"] == pages[page]["chapter"], (q["id"], q["chapter"], pages[page])
+diff --git a/MCQBooks/python_tests/synth.py b/MCQBooks/python_tests/synth.py
+new file mode 100644
+index 0000000..1da71f9
+--- /dev/null
++++ b/MCQBooks/python_tests/synth.py
+@@ -0,0 +1,153 @@
++"""Deterministic synthetic book pages for the extractor tests (no real book content, nothing to download).
++
++The pages follow the two layouts extract.py understands, at a size where one column is ~700 px wide:
++  pill  : dashed coloured separator, black oval inside a coloured pill = the answer
++  boxes : solid dark line with a centre dot as separator, four square boxes (one tinted) = the answer
++Each page has a right and a left column (Persian reading order: right first).
++"""
++import random
++
++import cv2
++import numpy as np
++
++SIZE = {"pill": (1818, 2571), "boxes": (1707, 2414)}          # (width, height)
++TOP = {"pill": 0.093, "boxes": 0.075}
++BOTTOM = {"pill": 0.927, "boxes": 0.945}
++COLW = 700
++WORDS = ("what is the most likely cause of this finding in a patient with fever and rash "
++         "which of the following drugs treats it best choose one answer below").split()
++INK = (35, 35, 35)
++
++
++def blank(style):
++    w, h = SIZE[style]
++    return np.full((h, w, 3), 255, np.uint8)
++
++
++def _line_of_text(img, x, y, rnd, width):
++    words, text = [], ""
++    while True:
++        w = rnd.choice(WORDS)
++        trial = (text + " " + w).strip()
++        if cv2.getTextSize(trial, cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2)[0][0] > width:
++            break
++        text = trial
++    cv2.putText(img, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, INK, 2, cv2.LINE_8)
++
++
++def _text(img, x, y, n, rnd, width=600, step=36):
++    for i in range(n):
++        _line_of_text(img, x, y + i * step, rnd, width)
++    return y + n * step
++
++
++def _pill_separator(img, x0, y):
++    for x in range(x0 + 20, x0 + 640, 20):                       # dashes: 12 px on, 8 px off
++        cv2.line(img, (x, y), (x + 11, y), (180, 120, 240), 3, cv2.LINE_8)
++
++
++def _pill_answer(img, x0, y, k):
++    """k = 0..3: position of the black oval (0 is the leftmost = letter د)."""
++    cv2.rectangle(img, (x0 + 10, y), (x0 + 250, y + 46), (210, 190, 255), -1)
++    cx = x0 + 10 + int(round(COLW * (0.047 + 0.072 * k)))
++    cv2.ellipse(img, (cx, y + 23), (18, 16), 0, 0, 360, (0, 0, 0), -1)
++
++
++def _box_separator(img, x0, y):
++    cv2.line(img, (x0 + 20, y), (x0 + 680, y), (60, 40, 120), 3, cv2.LINE_8)
++    cv2.circle(img, (x0 + 350, y), 6, (60, 40, 120), -1)
++
++
++def _box_answer(img, x0, y, k):
++    """Four 60 px boxes at 72 px pitch, side lines at mid height, box k tinted."""
++    w, h, pitch, first = 60, 36, 72, 212
++    for i in range(4):
++        x = x0 + first + i * pitch
++        if i == k:
++            cv2.rectangle(img, (x, y), (x + w, y + h), (190, 215, 250), -1)
++        cv2.rectangle(img, (x, y), (x + w, y + h), (60, 40, 120), 3)
++    mid = y + h // 2
++    cv2.line(img, (x0 + 110, mid), (x0 + 200, mid), (60, 40, 120), 3)
++    cv2.line(img, (x0 + 500, mid), (x0 + 600, mid), (60, 40, 120), 3)
++
++
++def column_x(style, side):
++    """Left x (page pixels) of the content in the right / left column. The gutter is at W/2."""
++    w, _ = SIZE[style]
++    cw = int(w * (0.385 if style == "pill" else 0.410))
++    gx = w // 2
++    return gx + 30 if side == "right" else gx - cw + 30
++
++
++def draw_block(img, style, side, y, answer_k, lines=5, rnd=None):
++    """stem, separator, a line of explanation, answer bar. Returns the y where the next block may start."""
++    rnd = rnd or random.Random(1)
++    x0 = column_x(style, side) - 30 + (0 if side == "right" else 0)
++    x0 = column_x(style, side) - 30
++    y = _text(img, x0 + 30, y + 30, lines, rnd)
++    sep_y = y + 12
++    (_pill_separator if style == "pill" else _box_separator)(img, x0, sep_y)
++    y = _text(img, x0 + 30, sep_y + 40, 1, rnd, width=400)
++    ans_y = y + 20
++    (_pill_answer if style == "pill" else _box_answer)(img, x0, ans_y, answer_k)
++    return ans_y + 46 + 40
++
++
++def draw_stem_only(img, style, side, y, lines, rnd):
++    x0 = column_x(style, side) - 30
++    return _text(img, x0 + 30, y + 30, lines, rnd)
++
++
++def draw_opener(img, style):
++    """Tall flat box in the upper part of the page, like a chapter 'Preview' box."""
++    w, h = img.shape[1], img.shape[0]
++    fill = (232, 232, 232) if style == "pill" else (245, 245, 245)
++    cv2.rectangle(img, (int(w * .12), int(h * .20)), (int(w * .88), int(h * .42)), fill, -1)
++    cv2.putText(img, "Preview", (int(w * .45), int(h * .30)), cv2.FONT_HERSHEY_SIMPLEX, 1.6, INK, 3)
++    return int(h * .42)
++
++
++def make_page(style, right, left, opener=False, seed=0, spill=None):
++    """right / left: lists of answer positions 0..3, one entry per question block in that column.
++
++    spill=(lines_bottom_right, lines_top_left): after the right column's blocks a stem begins
++    (no separator) and continues at the top of the left column, which then ends it with a separator."""
++    rnd = random.Random(seed)
++    img = blank(style)
++    w, h = img.shape[1], img.shape[0]
++    top = int(h * TOP[style]) + 20
++    after = (draw_opener(img, style) + int(h * (0.025 if style == "pill" else 0.055)) + 20) if opener else top
++    for side, ks in (("right", right), ("left", left)):
++        y = after if opener else top
++        if side == "left" and spill:
++            y = _text(img, column_x(style, "left"), y + 30, spill[1], rnd)
++            x0 = column_x(style, "left") - 30
++            (_pill_separator if style == "pill" else _box_separator)(img, x0, y + 12)
++            y += 52
++            (_pill_answer if style == "pill" else _box_answer)(img, x0, y, 1)
++            y += 46 + 40
++        for k in ks:
++            y = draw_block(img, style, side, y, k, rnd=rnd)
++            assert y < h * BOTTOM[style], "test layout overflows the column"
++        if side == "right" and spill:
++            draw_stem_only(img, style, "right", y, spill[0], rnd)
++    return img
++
++
++def text_page(style, seed=0):
++    """Plain page of text: no separators, no answer bars (cover, contents, or an unsupported layout)."""
++    rnd = random.Random(seed)
++    img = blank(style)
++    h = img.shape[0]
++    for side in ("right", "left"):
++        _text(img, column_x(style, side), int(h * TOP[style]) + 60, 40, rnd, width=560, step=40)
++    return img
++
++
++def write_folder(folder, pages):
++    folder.mkdir(parents=True, exist_ok=True)
++    for i, img in enumerate(pages):
++        ok, buf = cv2.imencode(".png", img)
++        assert ok
++        (folder / f"page{i + 1:03d}.png").write_bytes(buf.tobytes())
++    return folder
+diff --git a/MCQBooks/python_tests/test_extract.py b/MCQBooks/python_tests/test_extract.py
+new file mode 100644
+index 0000000..33dbd0e
+--- /dev/null
++++ b/MCQBooks/python_tests/test_extract.py
+@@ -0,0 +1,299 @@
++"""Regression tests for the real extractor (app/src/main/python/extract.py), run on synthetic pages.
++
++The main bug: Book started 'idle' and ignored every detection until a chapter Preview box was
++recognised, so a book without one was scanned completely and yielded zero questions."""
++import json
++
++import pytest
++
++import extract
++import synth
++from conftest import Sink, assert_consistent
++
++STYLES = ["pill", "boxes"]
++LETTERS = extract.LETTERS            # index 0..3 -> letter of the bar position: k=0 is the leftmost box = د
++
++
++def letter(k):
++    return LETTERS[3 - k]
++
++
++def answers(book):
++    return [q["answer"] for q in book["questions"]]
++
++
++# ------------------------------------------------------------------ the bug: no chapter opener
++@pytest.mark.parametrize("style", STYLES)
++def test_book_without_chapter_opener_still_yields_questions(cut, style):
++    pages = [synth.text_page(style),                                   # cover / contents
++             synth.make_page(style, [0, 1, 2, 3], [3, 2, 1], seed=1),
++             synth.make_page(style, [1, 2], [0, 0, 3], seed=2)]
++    res, book, out = cut(pages)
++    assert res["ok"] is True and res["status"] == "ok"
++    assert res["questions"] == len(book["questions"]) == 12
++    assert res["style"] == style and res["style_confidence"] == "high"
++    assert answers(book) == [letter(k) for k in [0, 1, 2, 3, 3, 2, 1, 1, 2, 0, 0, 3]]
++    assert res["openers"] == 0 and book["chapters"] == {}
++
++
++@pytest.mark.parametrize("style", STYLES)
++def test_no_opener_book_is_one_consistent_chapter(cut, style):
++    pages = [synth.make_page(style, [0, 1], [2], seed=3), synth.make_page(style, [3], [0, 1], seed=4)]
++    _, book, _ = cut(pages)
++    assert {q["chapter"] for q in book["questions"]} == {1}
++    assert [p["chapter"] for p in book["pages"]] == [1, 1]          # not 0: Kotlin copies this onto questions
++    assert [q["number"] for q in book["questions"]] == [1, 2, 3, 4, 5, 6]
++    assert [q["legacy_id"] for q in book["questions"]][:2] == ["ch01_q001", "ch01_q002"]
++    assert_consistent(book)
++
++
++@pytest.mark.parametrize("style", STYLES)
++def test_unmarked_right_column_is_not_glued_to_first_left_column_question(cut, style):
++    """Unmarked furniture in the earlier right column must not contaminate the first MCQ."""
++    import random
++
++    page = synth.blank(style)
++    h = page.shape[0]
++    top = int(h * synth.TOP[style]) + 20
++    rnd = random.Random(17)
++    synth.draw_stem_only(page, style, "right", top, 8, rnd)
++    synth.draw_block(page, style, "left", top, 2, rnd=rnd)
++
++    _, book, _ = cut([page], style=style)
++    assert len(book["questions"]) == 1
++    assert [s["page_index"] for s in book["questions"][0]["source"]] == [0]
++    assert not any("spans columns" in f for f in book["questions"][0]["flags"])
++
++
++@pytest.mark.parametrize("style", STYLES)
++def test_cover_page_is_not_glued_onto_the_first_question(cut, style):
++    pages = [synth.text_page(style, 1), synth.text_page(style, 2), synth.make_page(style, [0], [], seed=5)]
++    _, book, _ = cut(pages)
++    first = book["questions"][0]
++    assert [s["page_index"] for s in first["source"]] == [2]
++    assert not any("spans columns" in f for f in first["flags"])
++
++
++# ------------------------------------------------------------------ chapter openers keep working
++@pytest.mark.parametrize("style", STYLES)
++def test_chapter_openers_set_boundaries_and_restart_numbering(cut, style):
++    pages = [synth.text_page(style),
++             synth.make_page(style, [0, 1], [2], opener=True, seed=1),       # chapter 1 opens
++             synth.make_page(style, [3, 2], [1], seed=2),
++             synth.make_page(style, [0], [1, 2], opener=True, seed=3),       # chapter 2 opens
++             synth.make_page(style, [2], [3], seed=4)]
++    res, book, out = cut(pages)
++    assert res["openers"] == 2 and res["ok"]
++    assert [p["chapter"] for p in book["pages"]] == [0, 1, 1, 2, 2]        # before chapter 1 stays 0
++    by_ch = {c: [q for q in book["questions"] if q["chapter"] == c] for c in (1, 2)}
++    assert [len(by_ch[1]), len(by_ch[2])] == [6, 5] and len(book["questions"]) == 11
++    assert [q["number"] for q in by_ch[1]] == [1, 2, 3, 4, 5, 6]
++    assert [q["number"] for q in by_ch[2]] == [1, 2, 3, 4, 5]
++    assert sorted(book["chapters"]) == ["1", "2"]
++    assert [book["chapters"][c]["page"] for c in ("1", "2")] == [1, 3]
++    for c in book["chapters"].values():
++        assert (out / c["preview"]).is_file()
++    assert_consistent(book)
++
++
++@pytest.mark.parametrize("style", STYLES)
++def test_questions_before_the_first_opener_are_chapter_zero(cut, style):
++    """A missed chapter-1 opener must not hide that chapter's questions; they sit in 'Before chapter 1'."""
++    pages = [synth.make_page(style, [0, 1], [2], seed=1),
++             synth.make_page(style, [3], [1], seed=2),
++             synth.make_page(style, [2], [0], opener=True, seed=3),
++             synth.make_page(style, [1], [], seed=4)]
++    res, book, _ = cut(pages)
++    assert [p["chapter"] for p in book["pages"]] == [0, 0, 1, 1]
++    pre = [q for q in book["questions"] if q["chapter"] == 0]
++    assert len(pre) == 5 and [q["number"] for q in pre] == [1, 2, 3, 4, 5]
++    assert all(q["legacy_id"] is None for q in pre)            # would collide with chapter 1's old ids
++    assert len([q for q in book["questions"] if q["chapter"] == 1]) == 3
++    assert any("before the first chapter opener" in w for w in res["warnings"])
++    assert_consistent(book)
++
++
++# ------------------------------------------------------------------ order, pages, columns
++@pytest.mark.parametrize("style", STYLES)
++def test_reading_order_is_right_column_then_left_across_pages(cut, style):
++    pages = [synth.make_page(style, [0, 1], [2, 3], seed=1), synth.make_page(style, [1], [2], seed=2)]
++    _, book, _ = cut(pages)
++    seq = [(q["source"][0]["page_index"], 0 if (q["source"][0]["box"][0] + q["source"][0]["box"][2]) / 2 > .5 else 1)
++           for q in book["questions"]]
++    assert seq == [(0, 0), (0, 0), (0, 1), (0, 1), (1, 0), (1, 1)]
++    ids = [q["id"] for q in book["questions"]]
++    assert ids == sorted(ids) and len(set(ids)) == len(ids)
++    assert all(i.startswith("p000") for i in ids)
++
++
++@pytest.mark.parametrize("style", STYLES)
++def test_question_spanning_right_bottom_to_left_top(cut, style):
++    pages = [synth.make_page(style, [0, 1, 2], [3], seed=1, spill=(3, 3))]
++    _, book, _ = cut(pages)
++    spanning = [q for q in book["questions"] if len(q["source"]) == 2]
++    assert len(spanning) == 1
++    q = spanning[0]
++    assert any("spans columns" in f for f in q["flags"])
++    right, left = q["source"]
++    centre = lambda b: (b[0] + b[2]) / 2
++    assert centre(right["box"]) > .5 > centre(left["box"])    # right column piece first
++    assert q["answer"] == letter(1)
++    assert len(book["questions"]) == 5
++
++
++# ------------------------------------------------------------------ zero results are failures
++@pytest.mark.parametrize("style", STYLES)
++def test_blank_book_is_an_explicit_failure(cut, style):
++    pages = [synth.blank(style) for _ in range(4)]
++    res, book, out = cut(pages)
++    assert res["ok"] is False and res["status"] == "no_questions" and res["questions"] == 0
++    assert res["style_confidence"] == "none"
++    assert "NO QUESTIONS DETECTED" in res["report"] and "Pages: 4" in res["report"]
++    assert "No page had any separator" in res["report"]
++    assert (out / "diagnostics.txt").is_file() and (out / "diagnostics.json").is_file()
++    assert book["questions"] == [] and len(book["pages"]) == 4        # pages stay usable for manual cutting
++    assert book["diagnostics"]["status"] == "no_questions"
++
++
++def test_unsupported_layout_is_an_explicit_failure(cut):
++    res, book, _ = cut([synth.text_page("pill", s) for s in range(5)])
++    assert res["ok"] is False and res["questions"] == 0
++    assert res["separators"] == 0 and res["answer_bars"] == 0
++    assert "probably not supported" in res["report"]
++    assert any("only the default" in w for w in res["warnings"])
++
++
++def test_zero_result_never_touches_an_existing_book(cut, tmp_path):
++    """Re-running on a failing scan must leave the old book.json and its images alone."""
++    good = [synth.make_page("pill", [0, 1], [2], seed=1)]
++    lib = tmp_path / "shared"
++    res, book, out = cut(good, lib=lib)
++    assert res["ok"]
++    before = (out / "book.json").read_bytes()
++    images = sorted(p.name for p in (out / "images").iterdir())
++    res2, _, _ = cut([synth.blank("pill") for _ in range(2)], lib=lib)
++    assert res2["ok"] is False
++    assert (out / "book.json").read_bytes() == before
++    assert sorted(p.name for p in (out / "images").iterdir()) == images
++
++
++def test_no_pages_raises(tmp_path):
++    (tmp_path / "empty").mkdir()
++    with pytest.raises(RuntimeError, match="No pages"):
++        extract.run_book(str(tmp_path / "empty"), str(tmp_path / "lib"), "x")
++
++
++# ------------------------------------------------------------------ style choice and confidence
++@pytest.mark.parametrize("style", STYLES)
++def test_choose_style_is_confident_on_real_evidence(style, tmp_path):
++    pages = extract.Pages(synth.write_folder(tmp_path / "p", [
++        synth.text_page(style), synth.make_page(style, [0, 1, 2], [3, 2], seed=1)]))
++    info = extract.choose_style(pages)
++    assert info["style"] == style and info["confidence"] == "high"
++    other = "boxes" if style == "pill" else "pill"
++    assert info["evidence"][other] == 0 and info["evidence"][style] >= 10
++
++
++def test_choose_style_blank_is_none_not_a_silent_pill(tmp_path):
++    pages = extract.Pages(synth.write_folder(tmp_path / "p", [synth.blank("boxes")] * 3))
++    info = extract.choose_style(pages)
++    assert info["confidence"] == "none" and info["note"]
++    assert info["scores"] == {k: dict(answers=0, separators=0) for k in extract.STYLES}
++
++
++def test_choose_style_weak_evidence_is_low(tmp_path):
++    pages = extract.Pages(synth.write_folder(tmp_path / "p", [synth.make_page("boxes", [2], [], seed=1)]))
++    info = extract.choose_style(pages)
++    assert info["style"] == "boxes" and info["confidence"] == "low"
++
++
++def test_style_is_sampled_across_the_whole_book(tmp_path, monkeypatch):
++    """Evidence only in the last pages (long front matter) must still select the right style.
++    The old code looked at the first 16 pages only."""
++    monkeypatch.setattr(extract, "STYLE_SAMPLE", 4)
++    pages = [synth.text_page("boxes", i) for i in range(9)] + [synth.make_page("boxes", [0, 1, 2], [3], seed=9)]
++    book = extract.Pages(synth.write_folder(tmp_path / "p", pages))
++    assert extract.choose_style(book)["style"] == "boxes"
++    assert extract.guess_style(book) == "boxes"
++
++
++def test_forced_style_is_reported_as_such(cut):
++    res, book, _ = cut([synth.make_page("pill", [0], [1], seed=1)], style="pill")
++    assert res["ok"] and res["style_confidence"] == "forced"
++    assert book["diagnostics"]["style_scores"] is None
++
++
++# ------------------------------------------------------------------ progress and diagnostics
++@pytest.mark.parametrize("style", STYLES)
++def test_progress_and_diagnostics_agree(cut, style):
++    pages = [synth.make_page(style, [0, 1], [2], seed=1), synth.text_page(style),
++             synth.make_page(style, [3, 2], [1, 0], opener=True, seed=2)]
++    sink = Sink()
++    res, book, out = cut(pages, progress=sink)
++    assert [c[0] for c in sink.calls] == [1, 2, 3] and {c[1] for c in sink.calls} == {3}
++    qs = [c[2] for c in sink.calls]
++    assert qs == sorted(qs) and qs[-1] == res["questions"] == 7
++    d = book["diagnostics"]
++    full = json.loads((out / "diagnostics.json").read_text(encoding="utf-8"))
++    assert d["pages"] == 3 and d["questions"] == 7 and d["chapter_openers"] == 1 and d["opener_pages"] == [3]
++    assert d["separators"] == d["answer_bars"] == 7
++    assert [r[4] for r in full["per_page"]] == [3, 0, 4]                # questions created per page
++    assert sum(r[1] for r in full["per_page"]) == d["separators"]
++    assert sum(r[2] for r in full["per_page"]) == d["answer_bars"]
++    assert d["style"] == style and d["style_confidence"] == "high"
++    assert d["questions_without_answer"] == 0 and d["skipped_pieces"] >= 0
++    assert "Pages: 3" in res["report"] and "Questions: 7" in res["report"]
++    assert len(res["report"]) <= 1800
++
++
++def test_progress_callback_failure_is_reported_not_hidden(cut):
++    sink = Sink(fail=True)
++    res, book, _ = cut([synth.make_page("pill", [0], [1], seed=1), synth.make_page("pill", [2], [], seed=2)],
++                       progress=sink)
++    assert res["ok"] and len(sink.calls) == 2                 # the scan carried on
++    assert any("progress callback failed" in w and "ui went away" in w for w in res["warnings"])
++
++
++def test_cancel_stops_the_scan(cut):
++    pages = [synth.make_page("pill", [0], [1], seed=i) for i in range(3)]
++    flag = Sink(cancel_after=1)            # Kotlin's CancelFlag: turns true after the first page was reported
++    with pytest.raises(extract.Cancelled):
++        cut(pages, style="pill", progress=flag, cancel=flag)
++    assert len(flag.calls) == 1            # and the scan really stopped there
++
++
++def test_runaway_stem_memory_is_bounded(cut, monkeypatch):
++    """A long run of pages without separators must not pile up page crops until the phone runs out of memory."""
++    monkeypatch.setattr(extract, "MAX_STEM_PIECES", 3)
++    pages = [synth.make_page("pill", [0], [], seed=1)] + [synth.text_page("pill", i) for i in range(3)]
++    res, book, _ = cut(pages, style="pill")
++    assert res["ok"] and book["diagnostics"]["stem_overflow"] > 0
++    assert any("stem piece" in w for w in book["diagnostics"]["warnings"])
++
++
++# ------------------------------------------------------------------ manual cutting is untouched
++def test_manual_cut_still_works_on_a_cut_book(cut, tmp_path):
++    style = "pill"
++    pages = [synth.make_page(style, [0], [], seed=1)]
++    _, book, out = cut(pages, style=style)
++    src = tmp_path / "src1"
++    W, H = synth.SIZE[style]
++    top = int(H * synth.TOP[style]) + 20
++    x0 = synth.column_x(style, "right") - 30
++    ans_y = top + 318
++    box = [(x0 + 20) / W, (top + 20) / H, (x0 + 650) / W, (top + 230) / H]
++    abox = [(x0 + 5) / W, (ans_y - 4) / H, (x0 + 260) / W, (ans_y + 50) / H]
++    got = json.loads(extract.cut_manual(str(src), str(out), 0, box, abox))
++    assert got["id"].startswith("m0000_0_") and got["answer"] == letter(0)
++    assert (out / got["image"]).is_file() and (out / got["answer_image"]).is_file()
++    assert json.loads(extract.cut_manual(str(src), str(out), 0, box, None))["answer"] is None
++
++
++def test_manual_images_survive_a_recut_of_the_same_folder(cut, tmp_path):
++    lib = tmp_path / "keep"
++    pages = [synth.make_page("pill", [0, 1], [], seed=1)]
++    _, _, out = cut(pages, style="pill", lib=lib)
++    manual = out / "images" / "m0000_0_0500.webp"
++    manual.write_bytes(b"x")
++    cut(pages, style="pill", lib=lib)
++    assert manual.is_file()
