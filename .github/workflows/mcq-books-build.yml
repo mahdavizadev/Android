@@ -75,6 +75,7 @@ jobs:
           ids = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/Ids.kt")
           text = ids.read_text()
           text = text.replace('private val ID_PATTERN = Regex("^m?p(', 'private val ID_PATTERN = Regex("^[mp](')
+          text = text.replace('fun manualId(page: Int, box: NormBox): String = "m" + autoId(page, columnOf(box), yPerMille(box))', 'fun manualId(page: Int, box: NormBox): String = "m" + autoId(page, columnOf(box), yPerMille(box)).removePrefix("p")')
           ids.write_text(text)
           PY
 
