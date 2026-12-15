@@ -86,6 +86,33 @@ jobs:
           git apply --check mcq-zero-questions-fix.patch
           git apply mcq-zero-questions-fix.patch
 
+      - name: Use Android-supported PNG for extracted question images
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          extractor = Path("MCQBooks/app/src/main/python/extract.py")
+          source = extractor.read_text(encoding="utf-8")
+          count = source.count(".webp")
+          if count < 1:
+              raise SystemExit("Expected WebP output suffixes were not found in extract.py")
+          extractor.write_text(source.replace(".webp", ".png"), encoding="utf-8")
+
+          tests = Path("MCQBooks/python_tests/test_extract.py")
+          test_source = tests.read_text(encoding="utf-8")
+          test_source = test_source.replace(".webp", ".png")
+          anchor = '    assert res["style"] == style and res["style_confidence"] == "high"\\n'
+          check = (
+              anchor
+              + '    image_files = list((out / "images").iterdir())\\n'
+              + '    assert image_files and all(path.suffix == ".png" for path in image_files)\\n'
+          )
+          if anchor not in test_source:
+              raise SystemExit("Could not find image-output regression test insertion point")
+          tests.write_text(test_source.replace(anchor, check, 1), encoding="utf-8")
+          print(f"Changed {count} WebP suffix occurrence(s) to PNG in the Android extractor")
+          PY
+
       - name: Run extractor regression tests
         run: |
           python -m pip install numpy==1.26.2 opencv-python-headless==4.5.4.60 pytest
