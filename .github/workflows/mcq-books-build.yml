@@ -103,8 +103,23 @@ jobs:
           source = extractor.read_text(encoding="utf-8")
           count = source.count(".webp")
           if count < 1:
-              raise SystemExit("Expected WebP output suffixes were not found in extract.py")
-          extractor.write_text(source.replace(".webp", ".png"), encoding="utf-8")
+              raise SystemExit("Expected legacy WebP suffixes were not found in extract.py")
+          source = source.replace(".webp", ".png")
+          old_quality = 'cv2.imencode(".png", im, [cv2.IMWRITE_WEBP_QUALITY, quality])'
+          new_quality = (
+              'compression = max(0, min(9, round((100 - quality) * 9 / 100)))\\n'
+              '        ok, buf = cv2.imencode(".png", im, [cv2.IMWRITE_PNG_COMPRESSION, compression])'
+          )
+          old_manual = 'cv2.imencode(".png", im, [cv2.IMWRITE_WEBP_QUALITY, 92])'
+          new_manual = 'cv2.imencode(".png", im, [cv2.IMWRITE_PNG_COMPRESSION, 1])'
+          if old_quality not in source or old_manual not in source:
+              raise SystemExit("Could not find both legacy WebP encoder flags in extract.py")
+          source = source.replace(old_quality, new_quality, 1)
+          source = source.replace(old_manual, new_manual, 1)
+          source = source.replace("webp encode failed", "png encode failed")
+          if "IMWRITE_WEBP_QUALITY" in source:
+              raise SystemExit("A WebP encoder flag remains in the PNG extractor")
+          extractor.write_text(source, encoding="utf-8")
 
           tests = Path("MCQBooks/python_tests/test_extract.py")
           test_source = tests.read_text(encoding="utf-8")
