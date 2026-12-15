@@ -143,8 +143,8 @@ jobs:
           from pathlib import Path
           parser = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/data/importer/TextPackageParser.kt")
           source = parser.read_text(encoding="utf-8")
-          old = '            val number = Regex("-Q(\\\\d+)").find(id)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: questions.size + 1\\n            val front = '
-          new = old.replace('            val front = ', '            val chapterTitle = Regex("Ch(\\\\d+)_([^\\\\s]+)").find(fields[3])?.groupValues?.getOrNull(2)?.replace("_", " ").orEmpty()\\n            val front = ')
+          old = '            val number = Regex("-Q(\\\\d+)").find(id)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: questions.size + 1\n            val front = '
+          new = old.replace('            val front = ', '            val chapterTitle = Regex("Ch(\\\\d+)_([^\\\\s]+)").find(fields[3])?.groupValues?.getOrNull(2)?.replace("_", " ").orEmpty()\n            val front = ')
           if old not in source:
               raise SystemExit("Could not locate Anki TXT parser insertion point")
           source = source.replace(old, new, 1)
