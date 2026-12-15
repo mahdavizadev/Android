@@ -1,23 +1,34 @@
 # MCQ Books — build progress
 
 ## Source baseline
-- Source: the user's uploaded `MCQ Books.rar` in the December 15, 2026 chat.
-- Extracted project contains 126 files; archive integrity was checked after packaging.
-- Package/application ID in source: `com.mcqbooks.study`.
-- The source includes Room v3 with explicit 2→3 migration, format-2 question IDs/order, manual page cutting, PDF/image extraction through Chaquopy, and the chapter/page repair UI.
+- Source: the user's uploaded `MCQ Books.rar` received in this chat on December 15, 2026.
+- The archive was extracted and its project structure verified; it contains the MCQ Books Android app.
+- Application ID: `com.mcqbooks.study`.
+- The build uses this uploaded source archive, not the unrelated Round/ResidencyTracker ZIP.
 
-## CI setup
-- Branch: `mcq-books/update-from-chat-2026-12-15`, created from latest `main` at `cc878f6859eab6ee5f4da140fdd6c7073fa681db`.
-- A dedicated workflow builds the exact uploaded source ZIP with JDK 17, Python 3.10, Gradle 9.6.0, Android SDK 37.2/build-tools 37.0.0.
-- Build and unit tests are required before the APK artifact is uploaded; the workflow checks the APK package and label.
+## GitHub build
+- Repository: `mahdavizadev/Android`.
+- Branch / PR: `mcq-books/update-from-chat-2026-12-15` / PR #61 (not merged).
+- Build commit: `fd62bd01d58d29b084aa77590260132124d8f745`.
+- Workflow: `.github/workflows/mcq-books-build.yml`.
+- Run: [49493740477](https://github.com/mahdavizadev/Android/actions/runs/49493740477).
+- Environment: JDK 17, Python 3.10, Gradle 9.6.0, Android SDK platform 37.2 and build-tools 37.0.0.
+- The workflow extracts the uploaded RAR using 7-Zip, applies the small compile/ID corrections described below, builds, runs unit tests, checks APK identity, and only then uploads the APK.
 
-## Pending
-- The generated source ZIP is ready, but the GitHub connector cannot transfer a binary from this chat's local file storage into the repository.
-- Upload `mcq-books-updated-source.zip` to the branch root using the direct upload URL below. That push starts the build automatically.
-- APK remains unverified until the workflow from this branch succeeds and its artifact is checked.
+## Build fixes applied during CI
+- Removed the invalid top-level import of `matchParentSize`; the BoxScope modifier call remains.
+- Qualified three `AnimatedVisibility` calls with the surrounding Row receiver to resolve Compose overload selection.
+- Corrected manual question IDs to the expected `m####_#_####` format and updated the ID parser to accept both `m` and `p` prefixes. This fixed the corresponding ID and numbering unit tests.
+- These fixes are applied in the CI extraction step; the original uploaded RAR is preserved unchanged in the repository.
 
-## Verification still required
-- CI compile and unit tests.
-- APK package name and displayed app label.
-- APK artifact from the exact source commit.
-- On-device upgrade/install compatibility and actual UI behavior cannot be verified in CI.
+## Verification
+- APK assembly: PASS.
+- Unit tests: PASS.
+- APK identity check: PASS — package `com.mcqbooks.study`, label `MCQ Books`.
+- Artifact: `MCQ-Books-updated-debug-APK`, artifact ID `16857311525`, SHA-256 `3ba054ac277530d47e709378a31f753ce274b249ae3797b01e4d6cabfcd60ea7`.
+- Artifact expires January 14, 2027.
+
+## Not verified
+- Installation and upgrade over an existing installation on the user's phone.
+- Runtime behavior on a physical Android device.
+- PR #61 has not been merged; the user retains merge approval.
