@@ -40,12 +40,10 @@
 - Verification status: GitHub Actions run [49577461428](https://github.com/mahdavizadev/Android/actions/runs/49577461428) completed successfully for feature commit `9aed301098b0ee3535c5a94efebd691598d3f8fa`: 39 Python tests passed, Android unit tests passed, debug APK assembled, and `aapt` verified package `com.mcqbooks.study` with label `MCQ Books`. Artifact `16897424012` was downloaded and inspected; physical-device installation and real-book extraction remain unverified.
 
 
-## Editable chapter-boundary review (in progress)
+## Editable chapter-boundary review (implemented)
 - Added an in-app preview step after pasting the AI JSON. It displays the detected chapter list, PDF page count, expected question total, and each chapter's name and inclusive start/end PDF pages.
 - The user can correct chapter names, start pages, end pages, and expected question counts before extraction.
 - Final confirmation validates page bounds against the PDF page count, sequential chapter numbering, non-overlapping chapter ranges, and the sum of expected question counts. Invalid maps are rejected with a specific correction message.
 - The ready-made AI prompt remains available; automatic extraction remains available through the explicit skip-map action.
 - Implementation is applied to the freshly extracted archive in CI; the original RAR and saved user books are not modified.
-- Verification pending: run Python regressions, Android unit tests, APK build, and APK identity check on the exact branch commit. Physical-device behavior and a real-book import remain unverified.
-
-- Build validation for the chapter-boundary preview is running in Actions run [49592622957](https://github.com/mahdavizadev/Android/actions/runs/49592622957). The final branch-head commit will be rebuilt before PR submission; no APK is considered ready until that run passes all tests and identity checks.
+- Verification: GitHub Actions run [49592867612](https://github.com/mahdavizadev/Android/actions/runs/49592867612) passed on exact branch-head commit `3e97683650bbef903ddad51e487d3acb671618df`. All extractor regression tests passed, the debug APK assembled, Android unit tests passed, and `aapt` verified package `com.mcqbooks.study` and label `MCQ Books`. The final APK artifact is produced by the exact commit's workflow; physical-device behavior and a real-book import remain unverified.
