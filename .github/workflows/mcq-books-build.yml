@@ -105,7 +105,7 @@ jobs:
           if count < 1:
               raise SystemExit("Expected legacy WebP suffixes were not found in extract.py")
           source = source.replace(".webp", ".png")
-          old_quality = 'cv2.imencode(".png", im, [cv2.IMWRITE_WEBP_QUALITY, quality])'
+          old_quality = 'ok, buf = cv2.imencode(".png", im, [cv2.IMWRITE_WEBP_QUALITY, quality])'
           new_quality = (
               'compression = max(0, min(9, round((100 - quality) * 9 / 100)))\n'
               '        ok, buf = cv2.imencode(".png", im, [cv2.IMWRITE_PNG_COMPRESSION, compression])'
