@@ -19,6 +19,22 @@ try:
 except Exception as exc:
     raise SystemExit(f"Could not decode Markdown source patch: {exc}")
 
+# PROGRESS.md is maintained in the repository and may contain newer CI notes
+# than the historical snapshot bundled in this source patch. Exclude only that
+# documentation diff; all application/source hunks remain mandatory.
+sections = re.split(r"(?=^diff --git )", patch_text, flags=re.MULTILINE)
+kept_sections = []
+skipped_progress = 0
+for section in sections:
+    header = section.splitlines()[0] if section.splitlines() else ""
+    if header.startswith("diff --git ") and header.endswith(" b/PROGRESS.md"):
+        skipped_progress += 1
+        continue
+    kept_sections.append(section)
+if skipped_progress != 1:
+    raise SystemExit(f"Expected exactly one PROGRESS.md patch section; found {skipped_progress}")
+patch_text = "".join(kept_sections)
+
 for line in patch_text.splitlines():
     if line.startswith(("--- ", "+++ ")):
         raw_path = line[4:].split("\t", 1)[0].split(" ", 1)[0]
