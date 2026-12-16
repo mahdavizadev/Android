@@ -109,3 +109,14 @@
 - The architecture-inspection workflow passed on commit `6e7aeab7bd4911f2afa926c0e252994273898538`: extractor regression tests, debug APK assembly, Android unit tests, and package/label verification all passed. This was an inspection build, not a feature implementation build.
 - The next workflow step prints the exact Room entities, migrations, DAOs, repository, session builder, progress store, study UI/ViewModel, text importer, and answer-recovery code from the freshly extracted archive after all currently approved patches have been applied.
 - This source review is required before designing the migration and round event model; no existing user data or schema has been changed yet.
+
+
+## First implementation slice — round history and missing answers (CI verification pending)
+- Added an additive Room v4→v5 migration. Existing books, question IDs, saved sessions, current stars and seen flags are preserved; legacy session keys are upgraded with round 1 metadata.
+- Added durable per-round visit records (unique per book/round/question) and append-only star/unstar events. Reopening or revealing a question repeatedly in the same round does not add another credited visit.
+- Added stable chapter-balanced round selection: round 1 includes all live questions; rounds 2 and 3 select complementary halves per chapter, with starred questions included in both by default; round 4+ defaults to a star-weighted half with currently starred cards retained.
+- Completion of the selected scope prepares the next round automatically. The session sheet now reports selected-scope and per-chapter coverage.
+- Progress backup JSON now exports/imports round scopes, visit records and star/unstar history while remaining compatible with older format-1 backups.
+- Added a study-time answer-key prompt for unanswered questions. Choosing الف / ب / ج / د saves the answer to the existing stable question row; the menu also permits later correction.
+- Added unit tests for complementary round selection, chapter coverage, star-history interpretation, session-key round persistence and backup round-trip.
+- This is the first implementation slice only. The expected-vs-extracted audit/review workflow, user-facing star-history filters/sorting, and configurable round-four prioritization settings remain to be implemented. CI must compile the Room schema, pass all unit/extractor tests, and build/verify the exact APK before this slice is considered verified.
