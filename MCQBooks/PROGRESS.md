@@ -90,3 +90,4 @@
 - Exact source inspection confirmed the cause: the option `Row` inherited the screen's LTR layout direction. Setting `TextDirection.Content` on each Text only controls glyph direction; it does not reverse Row child placement.
 - Added a targeted patch that supplies `LayoutDirection.Rtl` around each complete option row, so the label is the first visual item at the right edge and option text follows it. Option order and content remain unchanged.
 - CI compile/test and APK verification pending.
+- PR #71 created as a separate stacked review; exact PR-head validation will be run before requesting merge.
