@@ -120,3 +120,13 @@
 - Added a study-time answer-key prompt for unanswered questions. Choosing الف / ب / ج / د saves the answer to the existing stable question row; the menu also permits later correction.
 - Added unit tests for complementary round selection, chapter coverage, star-history interpretation, session-key round persistence and backup round-trip.
 - This is the first implementation slice only. The expected-vs-extracted audit/review workflow, user-facing star-history filters/sorting, and configurable round-four prioritization settings remain to be implemented. CI must compile the Room schema, pass all unit/extractor tests, and build/verify the exact APK before this slice is considered verified.
+
+
+## Book audit — first extractor correction (CI verification pending)
+- The Markdown extractor already reports book/chapter expected-versus-found counts, missing question numbers, and per-question structural flags. The audit work builds on those outputs rather than treating extracted count as the expected truth.
+- Corrected review classification so an absent answer key is retained in the separate `missing_answers` list and count, but is no longer added to the actionable `needs_review.csv` or treated as an import warning.
+- Added a distinct `suspicious_stem` flag for very short or structurally weak extracted stems, with a per-question `review_kind` of `suspicious` or `accepted` and a dedicated manifest counter.
+- The import parser no longer emits a warning solely because answers are missing; it still reports extractor validation mismatches, skipped records, actionable review flags, and inferred answers.
+- Added a regression test confirming missing answers do not trigger the review queue while a suspicious short stem does.
+- This is the first audit-engine correction, not the complete high-throughput in-app audit/review screen. Bulk accept/reject/edit and persistent audit navigation remain outstanding.
+- Local focused Markdown-import tests pass. Full Python suite exceeded the local execution time budget and remains for GitHub Actions verification. Android compile/unit tests and exact APK verification are pending.
