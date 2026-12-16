@@ -167,3 +167,6 @@
 - APK configuration stopped before Kotlin compilation because Gradle could not resolve the existing KSP plugin marker com.google.devtools.ksp:2.3.10 from its configured plugin repositories. No APK or test artifact was produced by that attempt.
 - Retried the failed GitHub Actions job to distinguish a transient repository-resolution issue from a persistent build configuration problem.
 - Added a follow-up patch for explicit all-stars-removed and repeatedly-starred historical filters. That follow-up is not yet validated by the #157 attempt and must be included in the next full build.
+
+
+- Run #157 is green for the previously applied feature stack. A fresh full build is being triggered on the current branch head so the complete historical-star filter follow-up is included and verified before APK handoff.
