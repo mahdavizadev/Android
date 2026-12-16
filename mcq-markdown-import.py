@@ -36,9 +36,16 @@ result = subprocess.run(
 if result.returncode != 0:
     raise SystemExit("Could not apply Markdown source patch:\n" + result.stdout + result.stderr)
 
+# Public result types are consumed by the public LibraryViewModel state flow.
+search_index = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/MarkdownSearchIndex.kt"
+search_source = search_index.read_text(encoding="utf-8")
+search_source = search_source.replace("internal enum class SearchMatchKind", "enum class SearchMatchKind")
+search_source = search_source.replace("internal data class QuestionSearchResult", "data class QuestionSearchResult")
+search_index.write_text(search_source, encoding="utf-8")
+
 required = [
     ROOT / "app/src/main/python/extract_mcq.py",
-    ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/MarkdownSearchIndex.kt",
+    search_index,
     ROOT / "app/src/main/java/com/mcqbooks/study/ui/library/QuestionSearchDialog.kt",
     ROOT / "app/src/test/java/com/mcqbooks/study/data/importer/MarkdownSearchIndexTest.kt",
 ]
