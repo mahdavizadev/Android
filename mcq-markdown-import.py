@@ -125,7 +125,7 @@ recovery_service = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/Qu
 if not recovery_service.is_file():
     raise SystemExit("Question recovery patch did not create QuestionRecoveryService.kt")
 recovery_source = recovery_service.read_text(encoding="utf-8")
-recovery_source = recovery_source.replace("\s", "\\s")
+recovery_source = recovery_source.replace(r"\s", r"\\s")
 recovery_service.write_text(recovery_source, encoding="utf-8")
 if "\\\\s" not in recovery_service.read_text(encoding="utf-8"):
     raise SystemExit("Could not normalize Kotlin regex escape in QuestionRecoveryService.kt")
