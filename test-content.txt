@@ -1,0 +1,2 @@
+hello world from apply features test
+line2

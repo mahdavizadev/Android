@@ -12,8 +12,22 @@ on:
       - "MCQ Books.rar"
       - "mcq-zero-questions-fix.patch"
       - "mcq-chapter-map-*.py"
+      - "MCQBooks/PROGRESS.md"
       - "mcq-chapter-map-*.kt"
+      - "mcq-text-package-import.py.lzma.b64"
       - "apply-mcq-chapter-map.py"
+      - "mcq-markdown-import.py"
+      - "mcq-markdown.patch.xz.b64.*"
+      - "mcq-question-recovery.patch.xz.b64"
+      - "mcq-font-size-and-typography.patch.xz.b64"
+      - "mcq-rtl-option-alignment.patch.xz.b64"
+      - "mcq-round-history.patch.xz.b64"
+      - "mcq-book-audit.patch.xz.b64"
+      - "mcq-round-ui-audit.patch.xz.b64"
+      - "mcq-round-ui-audit-hotfix.patch.xz.b64"
+      - "mcq-round-auto-advance.patch.xz.b64"
+      - "mcq-round-extra-star-filters.patch.xz.b64"
+      - "validate-kotlin-escapes.py"
   workflow_dispatch:
 
 permissions:
@@ -123,6 +137,174 @@ jobs:
           python apply-mcq-chapter-map.py
           python -m py_compile MCQBooks/app/src/main/python/chapter_map.py
 
+      - name: Add editable chapter-boundary review screen
+        run: |
+          python mcq-chapter-map-preview.py
+
+      - name: Add structured text-package importer
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path('mcq-text-package-import.py.lzma.b64').read_text().strip()
+          Path('mcq-text-package-import.py').write_bytes(lzma.decompress(base64.b64decode(encoded)))
+          PY
+          python -m py_compile mcq-text-package-import.py
+          python mcq-text-package-import.py
+          python - <<'PY'
+          from pathlib import Path
+          parser = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/data/importer/TextPackageParser.kt")
+          source = parser.read_text(encoding="utf-8")
+          old = '            val number = Regex("-Q(\\\\d+)").find(id)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: questions.size + 1\n            val front = '
+          new = old.replace('            val front = ', '            val chapterTitle = Regex("Ch(\\\\d+)_([^\\\\s]+)").find(fields[3])?.groupValues?.getOrNull(2)?.replace("_", " ").orEmpty()\n            val front = ')
+          if old not in source:
+              raise SystemExit("Could not locate Anki TXT parser insertion point")
+          source = source.replace(old, new, 1)
+          old_call = '                id, chapter, number, "", front, "", emptyList(), answer,'
+          new_call = '                id, chapter, number, chapterTitle, front, "", emptyList(), answer,'
+          if old_call not in source:
+              raise SystemExit("Could not locate Anki question construction")
+          parser.write_text(source.replace(old_call, new_call, 1), encoding="utf-8")
+          PY
+
+      - name: Add on-device Markdown import and source search
+        run: |
+          python mcq-markdown-import.py
+          python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
+
+      - name: Apply live question font sizing and standard typography
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-font-size-and-typography.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-font-size-and-typography.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-font-size-and-typography.patch
+          git apply --directory=MCQBooks mcq-font-size-and-typography.patch
+          test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
+      - name: Fix RTL answer option label alignment
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-rtl-option-alignment.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-rtl-option-alignment.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-rtl-option-alignment.patch
+          git apply --directory=MCQBooks mcq-rtl-option-alignment.patch
+
+      - name: Add round history, round selection, backup history, and missing-answer capture
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-round-history.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-round-history.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-round-history.patch
+          git apply --directory=MCQBooks mcq-round-history.patch
+
+      - name: Add book audit classification and separate missing-answer status
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-book-audit.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-book-audit.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-book-audit.patch
+          git apply --directory=MCQBooks mcq-book-audit.patch
+          python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
+
+      - name: Add historical star filters, configurable round selection, and book audit review UI
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-round-ui-audit.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-round-ui-audit.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-round-ui-audit.patch
+          git apply --directory=MCQBooks mcq-round-ui-audit.patch
+
+      - name: Fix review flag collection type in round audit patch
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-round-ui-audit-hotfix.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-round-ui-audit-hotfix.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-round-ui-audit-hotfix.patch
+          git apply --directory=MCQBooks mcq-round-ui-audit-hotfix.patch
+
+      - name: Apply round settings to automatic round advancement
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-round-auto-advance.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-round-auto-advance.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-round-auto-advance.patch
+          git apply --directory=MCQBooks mcq-round-auto-advance.patch
+
+      - name: Add removed-star and repeated-star history filters
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-round-extra-star-filters.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-round-extra-star-filters.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-round-extra-star-filters.patch
+          git apply --directory=MCQBooks mcq-round-extra-star-filters.patch
+
+      - name: Inspect RTL option layout source
+        run: |
+          echo "=== Kotlin files containing Persian option markers ==="
+          grep -R -n -E "الف|ب\\)|ج\\)|د\\)|optionLabel|OptionRow|options" MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study --include='*.kt' | head -240 || true
+          echo "=== Study screen source files ==="
+          find MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study -maxdepth 1 -type f -name '*.kt' -print
+
+      - name: Inspect round tracking and book verification architecture
+        run: |
+          echo "=== Kotlin source inventory ==="
+          find MCQBooks/app/src/main/java/com/mcqbooks/study -type f -name '*.kt' | sort
+          echo "=== Existing question, session, study, and persistence symbols ==="
+          grep -R -n -E 'data class Question|class Question|@Entity|@Dao|seenCount|starHits|starred|lastSeenAt|SessionOptions|class StudyViewModel|fun .*star|fun .*answer|answerLabel|expectedQuestion|actualQuestion|needsReview' MCQBooks/app/src/main/java/com/mcqbooks/study --include='*.kt' | head -320 || true
+          echo "=== Room/database source candidates ==="
+          find MCQBooks/app/src/main/java/com/mcqbooks/study -type f \( -iname '*Database*' -o -iname '*Dao*' -o -iname '*Entity*' -o -iname '*Repository*' -o -iname '*Session*' \) | sort
+          echo "=== Python extractor audit/count symbols ==="
+          grep -R -n -E 'expected.*count|actual.*count|question_count|needs_review|review_flags|qid|questions_answers' MCQBooks/app/src/main/python --include='*.py' | head -220 || true
+      - name: Inspect exact persistence and study source before implementation
+        run: |
+          for f in \
+            data/db/Entities.kt data/db/AppDatabase.kt data/db/Daos.kt \
+            data/repo/Models.kt data/repo/LibraryRepository.kt data/repo/LibraryRepositoryImpl.kt \
+            data/session/Session.kt data/progress/Progress.kt data/progress/ProgressStore.kt \
+            ui/study/StudyViewModel.kt ui/study/StudyScreen.kt ui/book/BookViewModel.kt \
+            ui/book/SessionSheet.kt data/importer/TextPackageParser.kt \
+            data/importer/TextPackageImporter.kt data/importer/QuestionRecoveryService.kt; do
+            echo "===== $f ====="
+            cat "MCQBooks/app/src/main/java/com/mcqbooks/study/$f"
+          done
+          echo "===== DATABASE / IMPORT / EXPORT / BACKUP REFERENCES ====="
+          grep -R -n -E 'ProgressStore|backup|restore|export|import.*progress|answerLabel|starred|seenCount|starHits|expectedQuestionCount|expected_question_count|review_flags|needs_review' MCQBooks/app/src/main/java/com/mcqbooks/study --include='*.kt' | head -500 || true
+
+      - name: Validate Kotlin string escapes
+        run: python3 validate-kotlin-escapes.py MCQBooks
+
       - name: Run extractor regression tests
         run: |
           python -m pip install numpy==1.26.2 opencv-python-headless==4.5.4.60 pytest
@@ -130,6 +312,22 @@ jobs:
 
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
+
+      - name: Align generated Session tests with current options API
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          test = Path("MCQBooks/app/src/test/java/com/mcqbooks/study/SessionTest.kt")
+          source = test.read_text(encoding="utf-8")
+          old = "SessionOptions(chapters, parity, starredOnly, unseenOnly)"
+          new = "SessionOptions(chapters = chapters, parity = parity, starredOnly = starredOnly, unseenOnly = unseenOnly)"
+          count = source.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one outdated SessionOptions call; found {count}")
+          test.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Updated SessionTest.kt to use named filter arguments; production API unchanged.")
+          PY
 
       - name: Run unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
@@ -147,3 +345,18 @@ jobs:
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Package complete extracted Android source
+        run: |
+          find MCQBooks -type d \
+            \( -name __pycache__ -o -name .pytest_cache -o -name .kotlin -o -name .gradle -o -name build \) \
+            -prune -exec rm -rf {} +
+          (cd MCQBooks && zip -qr "$RUNNER_TEMP/MCQ-Books-Android-source.zip" . \
+            -x "*/build/*" "*/.gradle/*" "*/__pycache__/*" ".pytest_cache/*" "*.pyc")
+      - name: Upload complete source handoff
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-Android-complete-source
+          path: ${{ runner.temp }}/MCQ-Books-Android-source.zip
+          if-no-files-found: error
+          retention-days: 7

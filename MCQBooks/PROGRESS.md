@@ -38,3 +38,135 @@
 - Added Python regression tests for schema validation, page-count mismatch, overlapping ranges, expected-total mismatch, page-to-chapter assignment, and discrepancy reporting.
 - The original `MCQ Books.rar` remains unchanged; the workflow applies these surgical source changes after extracting the archive.
 - Verification status: GitHub Actions run [49577461428](https://github.com/mahdavizadev/Android/actions/runs/49577461428) completed successfully for feature commit `9aed301098b0ee3535c5a94efebd691598d3f8fa`: 39 Python tests passed, Android unit tests passed, debug APK assembled, and `aapt` verified package `com.mcqbooks.study` with label `MCQ Books`. Artifact `16897424012` was downloaded and inspected; physical-device installation and real-book extraction remain unverified.
+
+
+## Editable chapter-boundary review (implemented)
+- Added an in-app preview step after pasting the AI JSON. It displays the detected chapter list, PDF page count, expected question total, and each chapter's name and inclusive start/end PDF pages.
+- The user can correct chapter names, start pages, end pages, and expected question counts before extraction.
+- Final confirmation validates page bounds against the PDF page count, sequential chapter numbering, non-overlapping chapter ranges, and the sum of expected question counts. Invalid maps are rejected with a specific correction message.
+- The ready-made AI prompt remains available; automatic extraction remains available through the explicit skip-map action.
+- Implementation is applied to the freshly extracted archive in CI; the original RAR and saved user books are not modified.
+- Verification: GitHub Actions run [49592867612](https://github.com/mahdavizadev/Android/actions/runs/49592867612) passed on exact branch-head commit `3e97683650bbef903ddad51e487d3acb671618df`. All extractor regression tests passed, the debug APK assembled, Android unit tests passed, and `aapt` verified package `com.mcqbooks.study` and label `MCQ Books`. The final APK artifact is produced by the exact commit's workflow; physical-device behavior and a real-book import remain unverified.
+
+
+## Structured text extractor import (in progress)
+- Adds a separate Import extractor output action to the library. It accepts the combined extractor ZIP, an individual book ZIP, questions_answers.json, or anki_import.txt.
+- JSON import links answers to questions by qid, retains chapter number/title, question number, stem, all available options, source, answer label, and extractor review flags.
+- Anki TXT import reads the extractor's four-column tab-separated format and derives chapter/question numbers from its stable GUID and chapter tag.
+- Each text question is rendered to an RTL PNG and registered through the existing format-1 book.json/Room import path, so the existing study and browse screens can display it without a database migration.
+- Existing PDF/image books with the same title are protected: text imports use a separate (text) title. Re-imports of the same text book use stable question IDs and the existing merge path to retain matching study progress.
+- ZIP packages can contain multiple book folders. questions_answers.json is preferred; anki_import.txt is the fallback. The validation report and needs-review CSV produce import warnings.
+- The importer uses the existing resumable import status and stores whether the pending URI is a folder or a text package.
+- Verification pending: exact branch Actions build, Kotlin unit tests, APK identity and artifact inspection. No physical-device import has yet been tested.
+
+
+## Session unit-test compatibility correction (in progress)
+- The extracted test suite still used the pre-stride positional constructor form for `SessionOptions`, passing Boolean filters into the new integer `stride` and `residue` parameters.
+- The build workflow now applies a guarded, exact one-occurrence correction to the generated `SessionTest.kt`, using named arguments for `chapters`, `parity`, `starredOnly`, and `unseenOnly`. Production session behavior is unchanged and the test assertions remain active.
+- Verification pending: rerun the complete workflow on this exact commit, confirm unit tests and APK identity, then inspect the uploaded APK artifact. No APK is considered ready until those checks pass.
+
+
+## Markdown patch documentation conflict correction
+- CI exposed that the bundled historical Markdown-import patch also contains an older `PROGRESS.md` documentation hunk. The current repository progress file has since grown, so that single hunk no longer applies and stopped CI before tests/build.
+- The patch applier now excludes exactly the one `PROGRESS.md` diff section while keeping every application/source patch section required. It fails closed if that expected single section is absent or duplicated. Current progress documentation remains intact.
+- Verification pending on the updated branch commit.
+
+
+## Question font-size preference and typography (implemented; CI verification pending)
+- Root cause: the existing Compact / Comfortable / Large preference was persisted in SharedPreferences and shown in Settings, but the live study screen never observed or applied it.
+- Text-imported questions were displayed only as fixed-size PNGs. The new importer writes a small per-question JSON sidecar beside each generated image; the study screen renders those questions as selectable-size text instead. Older Markdown imports can use their already-saved questions_answers.json as a fallback, cached once per book. Existing scanned/PDF page images remain unchanged.
+- The preference now updates the study screen live and scales text answers as well as text-based question stems/options. Sizes are Compact 16sp, Comfortable 19sp, Large 23sp; text answers use a matching larger scale.
+- The app typography explicitly uses Android's standard sans-serif (Roboto) family. Text questions use the same sans-serif family for consistent rendering.
+- Added unit tests for the three question and answer size mappings. No database schema or migration changes; existing user progress and saved books are preserved.
+- CI verification pending for the exact branch commit. Physical-device visual verification remains pending.
+
+
+## Persian answer-option alignment (investigation)
+- Screenshot feedback identifies that Persian option labels (الف، ب، ج، د) are currently laid out at the far left/end of each option line instead of the RTL leading edge on the right.
+- A CI-only source inspection step is being used to locate the exact option-row implementation in the generated Android source extracted from the bundled archive. No application source has been changed for this issue yet.
+- Intended correction: keep each label and its option text together in one RTL row, with the label at the right/start side; preserve option order and text.
+- Verification pending; no claim of fix until the updated APK and rendered layout are checked.
+
+- Exact source inspection confirmed the cause: the option `Row` inherited the screen's LTR layout direction. Setting `TextDirection.Content` on each Text only controls glyph direction; it does not reverse Row child placement.
+- Added a targeted patch that supplies `LayoutDirection.Rtl` around each complete option row, so the label is the first visual item at the right edge and option text follows it. Option order and content remain unchanged.
+- CI compile/test and APK verification pending.
+- PR #71 created as a separate stacked review; exact PR-head validation will be run before requesting merge.
+
+
+## Round-based question history and rapid book verification (in progress)
+- User-approved scope: record each question's study visit by round (at most one credited visit per question per round); preserve total visits and per-round coverage independently.
+- Star state is historical, not a destructive Boolean: record star and unstar events with round number so filters can retrieve current stars, stars in a selected round, previously starred but later unstarred questions, and questions never starred.
+- Default selection policy requested: round 1 selects all questions; rounds 2 and 3 split the not-yet-balanced pool into complementary halves; round 4 onward prioritizes stars. Selection ratio, star inclusion and prioritization policy must be configurable. Balance selection across chapters and show actual round coverage plus the proposed next set.
+- Verification priorities: expected-versus-extracted question-count mismatches and false-positive/non-question detections are actionable alarms. Missing answers alone are not alarms.
+- When studying a question with no answer, prompt for الف / ب / ج / د, save the chosen answer against the stable question identity for later rounds, and allow correction.
+- Data-safety requirements: preserve stable question IDs, existing study progress and imported books; do not erase star history; include new history in backup/restore; preserve existing Room migrations and installed-user compatibility.
+- Current implementation branch: `mcq-books/round-history-and-fast-audit-2026-12-16`, created from tested integrated feature commit `ab7ad0a0e3d8286a8984908ecb89205a65f75499`. The repository `main` is older and does not yet contain this MCQ Books feature chain, so the new branch deliberately preserves the latest integrated feature baseline rather than discarding it.
+- First CI pass adds a temporary architecture-inspection step after all current source patches are applied. This identifies the exact Room question model, persistence layer, study session flow, and extractor verification fields before making schema or UI changes.
+- No application behavior or database schema has been changed yet. No user data is modified by this inspection step.
+
+
+## Implementation preparation — exact source review
+- The architecture-inspection workflow passed on commit `6e7aeab7bd4911f2afa926c0e252994273898538`: extractor regression tests, debug APK assembly, Android unit tests, and package/label verification all passed. This was an inspection build, not a feature implementation build.
+- The next workflow step prints the exact Room entities, migrations, DAOs, repository, session builder, progress store, study UI/ViewModel, text importer, and answer-recovery code from the freshly extracted archive after all currently approved patches have been applied.
+- This source review is required before designing the migration and round event model; no existing user data or schema has been changed yet.
+
+
+## First implementation slice — round history and missing answers (CI verification pending)
+- Added an additive Room v4→v5 migration. Existing books, question IDs, saved sessions, current stars and seen flags are preserved; legacy session keys are upgraded with round 1 metadata.
+- Added durable per-round visit records (unique per book/round/question) and append-only star/unstar events. Reopening or revealing a question repeatedly in the same round does not add another credited visit.
+- Added stable chapter-balanced round selection: round 1 includes all live questions; rounds 2 and 3 select complementary halves per chapter, with starred questions included in both by default; round 4+ defaults to a star-weighted half with currently starred cards retained.
+- Completion of the selected scope prepares the next round automatically. The session sheet now reports selected-scope and per-chapter coverage.
+- Progress backup JSON now exports/imports round scopes, visit records and star/unstar history while remaining compatible with older format-1 backups.
+- Added a study-time answer-key prompt for unanswered questions. Choosing الف / ب / ج / د saves the answer to the existing stable question row; the menu also permits later correction.
+- Added unit tests for complementary round selection, chapter coverage, star-history interpretation, session-key round persistence and backup round-trip.
+- This is the first implementation slice only. The expected-vs-extracted audit/review workflow, user-facing star-history filters/sorting, and configurable round-four prioritization settings remain to be implemented. CI must compile the Room schema, pass all unit/extractor tests, and build/verify the exact APK before this slice is considered verified.
+
+
+## Book audit — first extractor correction (CI verification pending)
+- The Markdown extractor already reports book/chapter expected-versus-found counts, missing question numbers, and per-question structural flags. The audit work builds on those outputs rather than treating extracted count as the expected truth.
+- Corrected review classification so an absent answer key is retained in the separate `missing_answers` list and count, but is no longer added to the actionable `needs_review.csv` or treated as an import warning.
+- Added a distinct `suspicious_stem` flag for very short or structurally weak extracted stems, with a per-question `review_kind` of `suspicious` or `accepted` and a dedicated manifest counter.
+- The import parser no longer emits a warning solely because answers are missing; it still reports extractor validation mismatches, skipped records, actionable review flags, and inferred answers.
+- Added a regression test confirming missing answers do not trigger the review queue while a suspicious short stem does.
+- This is the first audit-engine correction, not the complete high-throughput in-app audit/review screen. Bulk accept/reject/edit and persistent audit navigation remain outstanding.
+- Local focused Markdown-import tests pass. Full Python suite exceeded the local execution time budget and remains for GitHub Actions verification. Android compile/unit tests and exact APK verification are pending.
+
+
+## Integrated round-history and book-audit validation — 2026-12-16
+- The round-history/missing-answer patch was applied by GitHub Actions run [49808078149](https://github.com/mahdavizadev/Android/actions/runs/49808078149). Extractor regression tests, debug APK assembly, Android unit tests, package/label checks, and source handoff all passed for that build.
+- The book-audit patch is now wired as a separate post-round-history workflow step. It removes missing-answer-only warnings and adds suspicious-stem classification in the extractor manifest/review output.
+- This run did not yet execute the book-audit step, and it does not verify the full in-app audit/review screen. The next integrated run must apply both patches and pass the complete test/build pipeline before further UI work is considered verified.
+- Remaining work includes the high-throughput in-app audit/review workflow, historical-star filters/sorting, configurable round selection, full backup/restore and migration checks, and final exact-commit APK inspection.
+
+
+## Round-history controls and in-app book audit — implementation slice (CI pending)
+- Added selectable historical-star filters to the study session setup: currently starred, ever starred, never starred, starred in a chosen round, and starred through a chosen round with no later-round star. Added book-order and ascending/descending star-frequency sorting. These filters use the append-only star event history; a removed star is not misclassified as never-starred.
+- Added persistent round-selection preferences: include starred questions in both complementary halves of rounds 2–3, choose the round-4+ policy (starred-first, currently-starred-only, or ever-starred-only), and set the percentage used by starred-first selection. Existing round scopes remain frozen once a round is created; settings apply to future rounds and do not shift active-round boundaries.
+- Added a compact in-app book verification sheet from the book menu. It lists flagged imported questions, supports multi-select accept/reject, and allows editing the question stem and options before re-rendering its text image and updating its JSON source record.
+- Connected extractor review CSV flags to stable imported question rows. Missing-answer-only flags remain stored for information but are excluded from the audit queue and warning count.
+- Preserved chapter expected counts from the validation report in the imported book data and seeded chapter verification counts only when no user-entered count already exists. This does not add a database migration or overwrite existing manual counts.
+- Added unit tests for historical-star filter semantics, session-key persistence, review-flag propagation, missing-answer-only no-alarm behavior, and expected-count persistence.
+- Patch is applied after the previously validated round-history and audit-engine patches. GitHub Actions must now pass extractor tests, Kotlin compilation/unit tests, APK identity verification, and artifact upload before this slice is considered verified. Physical-device behavior and a real 700+ question book audit remain unverified.
+
+
+## Automatic round-transition consistency fix — CI pending
+- Automatic completion now creates the next round using the saved round-selection preferences, rather than silently reverting to defaults.
+- Removed the manual “new round” shortcuts that could skip an automatically prepared, still-incomplete round. The legacy ViewModel action now refuses to create another round while the latest round is incomplete or already has a prepared successor.
+- This preserves the once-per-round completion boundary and prevents accidental round-number jumps.
+- This change is applied as a small follow-on patch after the round UI/audit patch and must pass the exact-commit build and unit tests.
+
+
+## Complete historical-star filter coverage — CI pending
+- Added explicit “all stars removed” and “repeatedly starred” filters alongside current, ever, never, round-specific, and through-round filters.
+- Repeated-star detection uses the append-only star history as well as the durable all-time star-hit counter, so removing a star does not erase its past.
+- Added regression assertions for cards that were starred more than once and later fully unstarred.
+
+
+## Build retry and historical-star filter follow-up — 2026-12-16
+- Run [#157](https://github.com/mahdavizadev/Android/actions/runs/49833493630) applied the round-history, audit, historical-star UI, and automatic-advance patches successfully; extractor regression tests also passed.
+- APK configuration stopped before Kotlin compilation because Gradle could not resolve the existing KSP plugin marker com.google.devtools.ksp:2.3.10 from its configured plugin repositories. No APK or test artifact was produced by that attempt.
+- Retried the failed GitHub Actions job to distinguish a transient repository-resolution issue from a persistent build configuration problem.
+- Added a follow-up patch for explicit all-stars-removed and repeatedly-starred historical filters. That follow-up is not yet validated by the #157 attempt and must be included in the next full build.
+
+
+- Run #157 is green for the previously applied feature stack. A fresh full build is being triggered on the current branch head so the complete historical-star filter follow-up is included and verified before APK handoff.
