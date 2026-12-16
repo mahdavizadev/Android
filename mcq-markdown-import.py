@@ -167,3 +167,6 @@ while i < len(recovery_source):
         raise SystemExit("Unterminated Kotlin string in question recovery source")
 recovery_service.write_text("".join(out), encoding="utf-8")
 print(f"Escaped {changed} unsupported Kotlin string escape(s) in question recovery source.")
+for line_no, line in enumerate(recovery_source.splitlines(), 1):
+    if 68 <= line_no <= 76:
+        print(f"RECOVERY_SOURCE:{line_no}:{line!r}")
