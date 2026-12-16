@@ -178,6 +178,13 @@ jobs:
           git apply --directory=MCQBooks mcq-font-size-and-typography.patch
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
 
+      - name: Inspect RTL option layout source
+        run: |
+          echo "=== Kotlin files containing Persian option markers ==="
+          grep -R -n -E "الف|ب\\)|ج\\)|د\\)|optionLabel|OptionRow|options" MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study --include='*.kt' | head -240 || true
+          echo "=== Study screen source files ==="
+          find MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study -maxdepth 1 -type f -name '*.kt' -print
+
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
 
