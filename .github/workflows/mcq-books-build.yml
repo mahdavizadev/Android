@@ -1,5 +1,6 @@
 # Trigger CI for every final patch revision before review.
-# Post-extraction verification report + Fix-problems UI.
+# Post-extraction verification report (data layer).
+# Fix-problems UI temporarily disabled until EngineCard patch is fixed.
 name: Build MCQ Books APK
 
 on:
@@ -122,10 +123,6 @@ jobs:
         run: |
           python apply-mcq-chapter-map.py
           python -m py_compile MCQBooks/app/src/main/python/chapter_map.py
-
-      - name: Apply post-extraction verification UI
-        run: |
-          python apply_verification_ui.py
 
       - name: Run extractor regression tests
         run: |
