@@ -118,3 +118,16 @@ result = subprocess.run(
 if result.returncode != 0:
     raise SystemExit("Could not apply question recovery patch:\n" + result.stdout + result.stderr)
 print("Applied question recovery feature.")
+
+# Kotlin does not accept Python/regex-style single-backslash escapes such as \\s.
+# Keep the regex escape in the generated Kotlin source as a doubled backslash.
+recovery_service = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/QuestionRecoveryService.kt"
+if not recovery_service.is_file():
+    raise SystemExit("Question recovery patch did not create QuestionRecoveryService.kt")
+recovery_source = recovery_service.read_text(encoding="utf-8")
+recovery_source = recovery_source.replace("\\\\s", "\\\\\\\\s")
+recovery_service.write_text(recovery_source, encoding="utf-8")
+if "\\\\s" not in recovery_service.read_text(encoding="utf-8"):
+    raise SystemExit("Could not normalize Kotlin regex escape in QuestionRecoveryService.kt")
+print("Validated Kotlin regex escapes in question recovery source.")
+
