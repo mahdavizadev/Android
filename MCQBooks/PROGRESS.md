@@ -5,36 +5,30 @@
 - Application ID: `com.mcqbooks.study`.
 - Existing build corrections (Compose imports/receiver qualification and question IDs) remain in the workflow extraction step; the RAR is preserved unchanged.
 
+## Post-extraction verification (current)
+- Simple, transparent checks after the extractor finishes.
+- **Count check** (per chapter): expected vs actual. Status = ok / missing / extra.
+- **Shape check** (every item): a real MCQ needs a non-empty stem and at least 2 options. Answer is intentionally optional.
+- Report stored in `book.json` as `chapter_count_report` (schema_version 2).
+- Each question is tagged with `is_valid_mcq`, `suspicious`, and optional `suspicious_reason`.
+- `has_problems` is true when any chapter is not ok, or there are unassigned or suspicious items.
+- Design goal: rapid report → user taps “Fix problems” → ready AI prompt for missing/suspicious items → paste result back. Answers are filled later while studying (“No answer set yet” → set answer).
+- Data layer is ready. UI (report card + Fix problems button + study-time answer prompt) is the next step on top of this report.
+
 ## Zero-question extraction fix
 - Branch: `mcq-books/fix-zero-question-extraction-2026-12-15`.
 - The build workflow applies `mcq-zero-questions-fix.patch` to the freshly extracted project after the existing compatibility corrections.
-- The patch changes only the MCQ Books Kotlin/Python source, resource strings, engine unit tests, and adds synthetic Python extractor tests.
-- Root cause: the extractor previously began in `idle` and ignored separator/answer detections until a chapter Preview opener was recognised. Books without a recognised opener could complete with zero questions and appear successful.
+- Root cause: the extractor previously began in `idle` and ignored separator/answer detections until a chapter Preview opener was recognised.
 - The fix begins in a stem state, bounds accumulated pieces, preserves chapter-opener handling, emits extraction diagnostics, and treats zero-question scans as failures.
-- New imports retain the source/pages for manual recovery but are visibly marked as failed. A zero-question re-cut does not install its staging output, preserving the existing book.
 
-## Verification
-- Prior baseline build (before this patch): APK assembly, existing unit tests, and APK identity check passed in workflow run [49493740477](https://github.com/mahdavizadev/Android/actions/runs/49493740477). This does **not** verify the current patch.
-- Local spot checks against the patch's Python extractor: no-opener regression passed for both synthetic layouts; zero-result existing-book preservation test passed.
-- The AI chapter-map feature branch passed its complete Python regression suite (39 tests), Android unit tests, debug APK assembly, and APK identity verification in GitHub Actions run [49577461428](https://github.com/mahdavizadev/Android/actions/runs/49577461428).
-- Android image-output compatibility fix: the extracted question/answer image suffixes are changed from `.webp` to `.png` before tests/build. This avoids requesting the WebP encoder that is missing in the user's Chaquopy OpenCV runtime; existing saved books are not rewritten.
-- Added a regression assertion that newly generated image files use `.png`; the manual-cut image filename expectation is updated to `.png`.
-- The CI build and desktop OpenCV tests verify PNG output, but actual physical-device Chaquopy execution still requires the user to retry with the new APK.
+## AI-assisted chapter mapping
+- Versioned JSON contract + ready-to-copy AI prompt for chapter names, inclusive 1-based PDF page ranges, and expected question counts.
+- Client-side and Python validation of page count, sequential numbers, non-overlapping ranges, and totals.
+- Expected-versus-actual counts and unassigned questions are recorded. Report is the foundation for the post-extraction verification above.
 
 ## Safety and scope
 - The original `MCQ Books.rar` is not replaced.
 - No BatchGrab or ResidencyStudyTracker files are changed.
 - No Room schema or migration edits are included.
-- No APK is considered ready until the exact patch commit's Actions build, tests, and APK identity verification pass.
-
-
-## AI-assisted chapter mapping (in progress)
-- Added a versioned JSON contract and a ready-to-copy AI prompt for mapping chapter names, inclusive 1-based PDF page ranges, and expected question counts.
-- Added client-side structural validation before the import starts. The Python extractor integration independently validates the map against the actual PDF page count, sequential chapter numbering, non-overlapping ranges, and count totals.
-- The chapter map is applied to extracted page metadata and each question's first source page. Existing question image cutting, IDs, manual edits, and saved-book merge behavior are left intact.
-- The map is saved beside the source PDF and reused on later re-cuts, so a future re-cut does not silently revert the book to automatic chapter detection.
-- Expected-versus-actual totals are stored in book.json. Per-chapter mismatches and unassigned questions are surfaced as a warning on the completed import card.
-- Extraction output records expected-versus-actual counts per chapter and the number of unassigned questions. A map with a PDF page-count mismatch is rejected rather than silently falling back to automatic chapter detection.
-- Added Python regression tests for schema validation, page-count mismatch, overlapping ranges, expected-total mismatch, page-to-chapter assignment, and discrepancy reporting.
-- The original `MCQ Books.rar` remains unchanged; the workflow applies these surgical source changes after extracting the archive.
-- Verification status: GitHub Actions run [49577461428](https://github.com/mahdavizadev/Android/actions/runs/49577461428) completed successfully for feature commit `9aed301098b0ee3535c5a94efebd691598d3f8fa`: 39 Python tests passed, Android unit tests passed, debug APK assembled, and `aapt` verified package `com.mcqbooks.study` with label `MCQ Books`. Artifact `16897424012` was downloaded and inspected; physical-device installation and real-book extraction remain unverified.
+- Answer remains optional at import time; the study screen should prompt the user to set it when missing.
+- No APK is considered ready until the exact commit’s Actions build, tests, and APK identity verification pass.
