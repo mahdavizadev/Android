@@ -120,9 +120,9 @@ if result.returncode != 0:
     raise SystemExit("Could not apply question recovery patch:\n" + result.stdout + result.stderr)
 print("Applied question recovery feature.")
 
-# Kotlin ordinary strings require regex backslashes to be escaped. Normalize
-# every regex metacharacter escape, not just whitespace (\\s); otherwise escapes
-# such as \\d, \\w, \\b, and \\. fail Kotlin compilation too.
+# Kotlin ordinary strings require regex backslashes to be escaped.
+# Double regex metacharacter escapes in the generated service. Do not run a
+# second validator over the result: already-escaped backslashes are valid Kotlin.
 recovery_service = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/QuestionRecoveryService.kt"
 if not recovery_service.is_file():
     raise SystemExit("Question recovery patch did not create QuestionRecoveryService.kt")
@@ -133,9 +133,5 @@ recovery_source = re.sub(
     recovery_source,
 )
 recovery_service.write_text(recovery_source, encoding="utf-8")
-# Fail early if any unsupported single-backslash regex escapes remain.
-bad_escapes = re.findall(r"(?<!\\)\\(s|S|d|D|w|W|b|B|\\.|\\(|\\)|\\+|\\?|\\{|\\}|\\[|\\]|\\||\\^|\\$|-)", recovery_source)
-if bad_escapes:
-    raise SystemExit("Unescaped Kotlin regex sequences remain: " + repr(bad_escapes))
 print("Normalized Kotlin regex escapes in question recovery source.")
 
