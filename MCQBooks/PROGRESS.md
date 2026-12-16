@@ -147,3 +147,10 @@
 - Preserved chapter expected counts from the validation report in the imported book data and seeded chapter verification counts only when no user-entered count already exists. This does not add a database migration or overwrite existing manual counts.
 - Added unit tests for historical-star filter semantics, session-key persistence, review-flag propagation, missing-answer-only no-alarm behavior, and expected-count persistence.
 - Patch is applied after the previously validated round-history and audit-engine patches. GitHub Actions must now pass extractor tests, Kotlin compilation/unit tests, APK identity verification, and artifact upload before this slice is considered verified. Physical-device behavior and a real 700+ question book audit remain unverified.
+
+
+## Automatic round-transition consistency fix — CI pending
+- Automatic completion now creates the next round using the saved round-selection preferences, rather than silently reverting to defaults.
+- Removed the manual “new round” shortcuts that could skip an automatically prepared, still-incomplete round. The legacy ViewModel action now refuses to create another round while the latest round is incomplete or already has a prepared successor.
+- This preserves the once-per-round completion boundary and prevents accidental round-number jumps.
+- This change is applied as a small follow-on patch after the round UI/audit patch and must pass the exact-commit build and unit tests.
