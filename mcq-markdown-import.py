@@ -44,12 +44,34 @@ search_source = search_source.replace("internal data class QuestionSearchResult"
 old_match = '''            val excerpt = lines.subList(contextStart, contextEnd + 1).joinToString("\\n").trim()
             val normalizedExcerpt = normalize(excerpt)
             if (!tokens.all { normalizedExcerpt.contains(it) }) continue
+
+            val lineNumber = index + 1
 '''
 new_match = '''            val excerpt = lines.subList(contextStart, contextEnd + 1).joinToString("\\n").trim()
-            val normalizedLine = normalize(lines[index])
-            if (tokens.none { normalizedLine.contains(it) }) continue
             val normalizedExcerpt = normalize(excerpt)
             if (!tokens.all { normalizedExcerpt.contains(it) }) continue
+
+            var bestIndex = -1
+            var bestScore = -1
+            for (candidate in contextStart..contextEnd) {
+                val candidateText = normalize(lines[candidate])
+                val tokenCount = tokens.count { candidateText.contains(it) }
+                if (tokenCount == 0) continue
+                val candidateLine = candidate + 1
+                val priority = when {
+                    questionByLine.containsKey(candidateLine) -> 2
+                    missingByLine.containsKey(candidateLine) -> 1
+                    else -> 0
+                }
+                val score = tokenCount * 10 + priority
+                if (score > bestScore) {
+                    bestScore = score
+                    bestIndex = candidate
+                }
+            }
+            if (bestIndex != index) continue
+
+            val lineNumber = bestIndex + 1
 '''
 if old_match not in search_source:
     raise SystemExit("Could not find Markdown search match block to refine result classification")
