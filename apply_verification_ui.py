@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Extend the post-extraction verification UI on the Finished engine card.
 
-Adds:
-- Clearer report status (ok / missing / extra / suspicious)
-- "Fix problems" button that copies a ready AI recovery prompt
-Answer remains optional; study screen will prompt to set missing answers later.
+Adds a short note + one-tap "Copy Fix-problems AI prompt" when chapterMapWarning is present.
+Answer remains optional; user sets answers while studying.
 """
 from pathlib import Path
 
@@ -21,13 +19,39 @@ def replace_once(path, old, new, label):
         raise SystemExit(f"{label}: expected exactly one match, found {count}")
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
+text = engine_card.read_text(encoding="utf-8")
+
+# Always ensure the two imports exist (idempotent).
+if "LocalClipboardManager" not in text:
+    # Prefer inserting after the last existing androidx.compose.ui import.
+    import_line = "import androidx.compose.ui.platform.LocalClipboardManager\n"
+    if "import androidx.compose.ui.platform." in text:
+        # insert after the last platform import if any, else after first ui import
+        lines = text.splitlines(keepends=True)
+        last_ui = max(i for i, ln in enumerate(lines) if ln.startswith("import androidx.compose.ui."))
+        lines.insert(last_ui + 1, import_line)
+        text = "".join(lines)
+    else:
+        text = "import androidx.compose.ui.platform.LocalClipboardManager\n" + text
+
+if "AnnotatedString" not in text:
+    import_line = "import androidx.compose.ui.text.AnnotatedString\n"
+    lines = text.splitlines(keepends=True)
+    last_ui = max((i for i, ln in enumerate(lines) if ln.startswith("import androidx.compose.ui.")), default=-1)
+    if last_ui >= 0:
+        lines.insert(last_ui + 1, import_line)
+        text = "".join(lines)
+    else:
+        text = "import androidx.compose.ui.text.AnnotatedString\n" + text
+
+engine_card.write_text(text, encoding="utf-8")
+
 # Improve the finished card: clearer note + Fix-problems prompt button
-replace_once(
-    engine_card,
-    '''                    state.chapterMapWarning?.let { warning ->
+old_block = '''                    state.chapterMapWarning?.let { warning ->
                         Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }''',
-    '''                    state.chapterMapWarning?.let { warning ->
+                    }'''
+
+new_block = '''                    state.chapterMapWarning?.let { warning ->
                         Text(
                             warning,
                             style = MaterialTheme.typography.bodySmall,
@@ -58,23 +82,7 @@ If a candidate is not a real MCQ, omit it.
                         }) {
                             Text("Copy Fix-problems AI prompt")
                         }
-                    }''',
-    "finished verification Fix-problems UI",
-)
+                    }'''
 
-# Ensure clipboard imports exist
-text = engine_card.read_text(encoding="utf-8")
-if "LocalClipboardManager" not in text:
-    anchor = "import androidx.compose.ui.res.stringResource"
-    if anchor not in text:
-        raise SystemExit("EngineCard stringResource import anchor missing")
-    text = text.replace(
-        anchor,
-        "import androidx.compose.ui.platform.LocalClipboardManager\n"
-        "import androidx.compose.ui.text.AnnotatedString\n"
-        + anchor,
-        1,
-    )
-    engine_card.write_text(text, encoding="utf-8")
-
+replace_once(engine_card, old_block, new_block, "finished verification Fix-problems UI")
 print("Applied post-extraction verification UI (Fix-problems prompt on Finished card).")
