@@ -175,14 +175,21 @@ jobs:
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
 
-      - name: Diagnose Session unit-test API mismatch
+      - name: Align generated Session tests with current options API
         run: |
-          echo '--- SessionTest.kt ---'
-          nl -ba MCQBooks/app/src/test/java/com/mcqbooks/study/SessionTest.kt | sed -n '1,100p'
-          echo '--- Session production source ---'
-          nl -ba MCQBooks/app/src/main/java/com/mcqbooks/study/data/session/Session.kt | sed -n '1,115p'
-          echo '--- Unit-test compiler diagnostics ---'
-          true
+          python - <<'PY'
+          from pathlib import Path
+
+          test = Path("MCQBooks/app/src/test/java/com/mcqbooks/study/SessionTest.kt")
+          source = test.read_text(encoding="utf-8")
+          old = "SessionOptions(chapters, parity, starredOnly, unseenOnly)"
+          new = "SessionOptions(chapters = chapters, parity = parity, starredOnly = starredOnly, unseenOnly = unseenOnly)"
+          count = source.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one outdated SessionOptions call; found {count}")
+          test.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Updated SessionTest.kt to use named filter arguments; production API unchanged.")
+          PY
 
       - name: Run unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
