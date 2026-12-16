@@ -154,3 +154,9 @@
 - Removed the manual “new round” shortcuts that could skip an automatically prepared, still-incomplete round. The legacy ViewModel action now refuses to create another round while the latest round is incomplete or already has a prepared successor.
 - This preserves the once-per-round completion boundary and prevents accidental round-number jumps.
 - This change is applied as a small follow-on patch after the round UI/audit patch and must pass the exact-commit build and unit tests.
+
+
+## Complete historical-star filter coverage — CI pending
+- Added explicit “all stars removed” and “repeatedly starred” filters alongside current, ever, never, round-specific, and through-round filters.
+- Repeated-star detection uses the append-only star history as well as the durable all-time star-hit counter, so removing a star does not erase its past.
+- Added regression assertions for cards that were starred more than once and later fully unstarred.
