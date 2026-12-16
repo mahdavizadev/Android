@@ -41,6 +41,19 @@ search_index = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/Markdo
 search_source = search_index.read_text(encoding="utf-8")
 search_source = search_source.replace("internal enum class SearchMatchKind", "enum class SearchMatchKind")
 search_source = search_source.replace("internal data class QuestionSearchResult", "data class QuestionSearchResult")
+old_match = '''            val excerpt = lines.subList(contextStart, contextEnd + 1).joinToString("\\n").trim()
+            val normalizedExcerpt = normalize(excerpt)
+            if (!tokens.all { normalizedExcerpt.contains(it) }) continue
+'''
+new_match = '''            val excerpt = lines.subList(contextStart, contextEnd + 1).joinToString("\\n").trim()
+            val normalizedLine = normalize(lines[index])
+            if (tokens.none { normalizedLine.contains(it) }) continue
+            val normalizedExcerpt = normalize(excerpt)
+            if (!tokens.all { normalizedExcerpt.contains(it) }) continue
+'''
+if old_match not in search_source:
+    raise SystemExit("Could not find Markdown search match block to refine result classification")
+search_source = search_source.replace(old_match, new_match, 1)
 search_index.write_text(search_source, encoding="utf-8")
 
 required = [
