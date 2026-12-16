@@ -178,6 +178,18 @@ jobs:
           git apply --directory=MCQBooks mcq-font-size-and-typography.patch
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
 
+      - name: Fix RTL answer option label alignment
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-rtl-option-alignment.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-rtl-option-alignment.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-rtl-option-alignment.patch
+          git apply --directory=MCQBooks mcq-rtl-option-alignment.patch
+
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
