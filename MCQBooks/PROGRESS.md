@@ -64,3 +64,9 @@
 - The extracted test suite still used the pre-stride positional constructor form for `SessionOptions`, passing Boolean filters into the new integer `stride` and `residue` parameters.
 - The build workflow now applies a guarded, exact one-occurrence correction to the generated `SessionTest.kt`, using named arguments for `chapters`, `parity`, `starredOnly`, and `unseenOnly`. Production session behavior is unchanged and the test assertions remain active.
 - Verification pending: rerun the complete workflow on this exact commit, confirm unit tests and APK identity, then inspect the uploaded APK artifact. No APK is considered ready until those checks pass.
+
+
+## Markdown patch documentation conflict correction
+- CI exposed that the bundled historical Markdown-import patch also contains an older `PROGRESS.md` documentation hunk. The current repository progress file has since grown, so that single hunk no longer applies and stopped CI before tests/build.
+- The patch applier now excludes exactly the one `PROGRESS.md` diff section while keeping every application/source patch section required. It fails closed if that expected single section is absent or duplicated. Current progress documentation remains intact.
+- Verification pending on the updated branch commit.
