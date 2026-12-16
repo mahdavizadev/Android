@@ -160,3 +160,10 @@
 - Added explicit “all stars removed” and “repeatedly starred” filters alongside current, ever, never, round-specific, and through-round filters.
 - Repeated-star detection uses the append-only star history as well as the durable all-time star-hit counter, so removing a star does not erase its past.
 - Added regression assertions for cards that were starred more than once and later fully unstarred.
+
+
+## Build retry and historical-star filter follow-up — 2026-12-16
+- Run [#157](https://github.com/mahdavizadev/Android/actions/runs/49833493630) applied the round-history, audit, historical-star UI, and automatic-advance patches successfully; extractor regression tests also passed.
+- APK configuration stopped before Kotlin compilation because Gradle could not resolve the existing KSP plugin marker com.google.devtools.ksp:2.3.10 from its configured plugin repositories. No APK or test artifact was produced by that attempt.
+- Retried the failed GitHub Actions job to distinguish a transient repository-resolution issue from a persistent build configuration problem.
+- Added a follow-up patch for explicit all-stars-removed and repeatedly-starred historical filters. That follow-up is not yet validated by the #157 attempt and must be included in the next full build.
