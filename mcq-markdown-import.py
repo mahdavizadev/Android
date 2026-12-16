@@ -2,6 +2,7 @@
 """Apply the on-device Markdown importer, source search, and question recovery patches."""
 import base64
 import lzma
+import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
@@ -119,15 +120,22 @@ if result.returncode != 0:
     raise SystemExit("Could not apply question recovery patch:\n" + result.stdout + result.stderr)
 print("Applied question recovery feature.")
 
-# Kotlin does not accept Python/regex-style single-backslash escapes such as \\s.
-# Keep the regex escape in the generated Kotlin source as a doubled backslash.
+# Kotlin ordinary strings require regex backslashes to be escaped. Normalize
+# every regex metacharacter escape, not just whitespace (\\s); otherwise escapes
+# such as \\d, \\w, \\b, and \\. fail Kotlin compilation too.
 recovery_service = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/QuestionRecoveryService.kt"
 if not recovery_service.is_file():
     raise SystemExit("Question recovery patch did not create QuestionRecoveryService.kt")
 recovery_source = recovery_service.read_text(encoding="utf-8")
-recovery_source = recovery_source.replace(r"\s", r"\\s")
+recovery_source = re.sub(
+    r"(?<!\\)\\([sSdDwWbB.()+?{}\\[\\]|^$-])",
+    r"\\\\\\1",
+    recovery_source,
+)
 recovery_service.write_text(recovery_source, encoding="utf-8")
-if "\\\\s" not in recovery_service.read_text(encoding="utf-8"):
-    raise SystemExit("Could not normalize Kotlin regex escape in QuestionRecoveryService.kt")
-print("Validated Kotlin regex escapes in question recovery source.")
+# Fail early if any unsupported single-backslash regex escapes remain.
+bad_escapes = re.findall(r"(?<!\\)\\([sSdDwWbB.()+?{}\\[\\]|^$-])", recovery_source)
+if bad_escapes:
+    raise SystemExit("Unescaped Kotlin regex sequences remain: " + repr(bad_escapes))
+print("Normalized Kotlin regex escapes in question recovery source.")
 
