@@ -179,8 +179,10 @@ jobs:
         run: |
           echo '--- SessionTest.kt ---'
           nl -ba MCQBooks/app/src/test/java/com/mcqbooks/study/SessionTest.kt | sed -n '1,100p'
-          echo '--- Session production declarations ---'
-          grep -R -n -E 'class Session|data class Session|fun .*Session|fun start|fun complete|fun pause|fun resume' MCQBooks/app/src/main/java/com/mcqbooks/study | head -100
+          echo '--- Session production source ---'
+          nl -ba MCQBooks/app/src/main/java/com/mcqbooks/study/data/session/Session.kt | sed -n '1,115p'
+          echo '--- Unit-test compiler diagnostics ---'
+          true
 
       - name: Run unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
