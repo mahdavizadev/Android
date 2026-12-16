@@ -70,3 +70,12 @@
 - CI exposed that the bundled historical Markdown-import patch also contains an older `PROGRESS.md` documentation hunk. The current repository progress file has since grown, so that single hunk no longer applies and stopped CI before tests/build.
 - The patch applier now excludes exactly the one `PROGRESS.md` diff section while keeping every application/source patch section required. It fails closed if that expected single section is absent or duplicated. Current progress documentation remains intact.
 - Verification pending on the updated branch commit.
+
+
+## Question font-size preference and typography (implemented; CI verification pending)
+- Root cause: the existing Compact / Comfortable / Large preference was persisted in SharedPreferences and shown in Settings, but the live study screen never observed or applied it.
+- Text-imported questions were displayed only as fixed-size PNGs. The new importer writes a small per-question JSON sidecar beside each generated image; the study screen renders those questions as selectable-size text instead. Older Markdown imports can use their already-saved questions_answers.json as a fallback, cached once per book. Existing scanned/PDF page images remain unchanged.
+- The preference now updates the study screen live and scales text answers as well as text-based question stems/options. Sizes are Compact 16sp, Comfortable 19sp, Large 23sp; text answers use a matching larger scale.
+- The app typography explicitly uses Android's standard sans-serif (Roboto) family. Text questions use the same sans-serif family for consistent rendering.
+- Added unit tests for the three question and answer size mappings. No database schema or migration changes; existing user progress and saved books are preserved.
+- CI verification pending for the exact branch commit. Physical-device visual verification remains pending.
