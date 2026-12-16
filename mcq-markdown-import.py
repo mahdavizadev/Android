@@ -120,17 +120,50 @@ if result.returncode != 0:
     raise SystemExit("Could not apply question recovery patch:\n" + result.stdout + result.stderr)
 print("Applied question recovery feature.")
 
-# Kotlin ordinary strings only permit a small set of escapes. Preserve those and
-# already-escaped backslashes; double every other standalone backslash so regex
-# tokens such as \\s, \\d, and \\b reach java.util.regex unchanged.
+# Kotlin ordinary strings only permit a small set of escapes. Walk the generated
+# source lexically so regex escapes are corrected without altering comments,
+# character literals, or Kotlin raw triple-quoted strings.
 recovery_service = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/QuestionRecoveryService.kt"
 if not recovery_service.is_file():
     raise SystemExit("Question recovery patch did not create QuestionRecoveryService.kt")
 recovery_source = recovery_service.read_text(encoding="utf-8")
-recovery_source = re.sub(
-    r"""(?<!\\)\\(?![tbnr'"$\\])""",
-    r"\\\\",
-    recovery_source,
-)
-recovery_service.write_text(recovery_source, encoding="utf-8")
-print("Escaped unsupported Kotlin string backslashes in question recovery source.")
+out = []
+i = 0
+changed = 0
+while i < len(recovery_source):
+    if recovery_source.startswith('"""', i):
+        end = recovery_source.find('"""', i + 3)
+        if end < 0:
+            raise SystemExit("Unterminated Kotlin raw string in question recovery source")
+        out.append(recovery_source[i:end + 3])
+        i = end + 3
+        continue
+    ch = recovery_source[i]
+    if ch != '"':
+        out.append(ch)
+        i += 1
+        continue
+    # Ordinary Kotlin string literal.
+    out.append(ch)
+    i += 1
+    while i < len(recovery_source):
+        ch = recovery_source[i]
+        if ch == '"':
+            out.append(ch)
+            i += 1
+            break
+        if ch == "\\" and i + 1 < len(recovery_source):
+            nxt = recovery_source[i + 1]
+            if nxt not in "tbnr'\"$\\u":
+                out.append("\\\\")
+                changed += 1
+            out.append(ch)
+            out.append(nxt)
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    else:
+        raise SystemExit("Unterminated Kotlin string in question recovery source")
+recovery_service.write_text("".join(out), encoding="utf-8")
+print(f"Escaped {changed} unsupported Kotlin string escape(s) in question recovery source.")
