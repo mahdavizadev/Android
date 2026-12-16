@@ -1,6 +1,5 @@
 # Trigger CI for every final patch revision before review.
-# AI chapter-map integration verification; final validation of documented feature commit.
-# PNG image-output compatibility fix: validate the exact final PR head.
+# Post-extraction verification report + Fix-problems UI.
 name: Build MCQ Books APK
 
 on:
@@ -14,6 +13,7 @@ on:
       - "mcq-chapter-map-*.py"
       - "mcq-chapter-map-*.kt"
       - "apply-mcq-chapter-map.py"
+      - "apply_verification_ui.py"
   workflow_dispatch:
 
 permissions:
@@ -122,6 +122,10 @@ jobs:
         run: |
           python apply-mcq-chapter-map.py
           python -m py_compile MCQBooks/app/src/main/python/chapter_map.py
+
+      - name: Apply post-extraction verification UI
+        run: |
+          python apply_verification_ui.py
 
       - name: Run extractor regression tests
         run: |
