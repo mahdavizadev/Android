@@ -179,3 +179,6 @@
 - Star/unstar events and direct chapter study use the resolved active round rather than simply taking the highest stored round number.
 - Added regression coverage for new-book Round 1 defaults, unfinished-round ordering, missing round gaps, and advancing only after all earlier rounds are completed.
 - Verification pending: run the full extractor suite, Android unit tests, debug APK build, and APK identity check on this exact branch head. Existing installed v5 databases and physical-device behavior require separate verification; no database version downgrade or destructive data reset is included.
+
+
+- CI diagnosis: the failed assertion expected Round 3 when Round 2 had no stored row. That expectation contradicted the resolver's required earliest-unfinished rule: a missing Round 2 row is the next round to create, so the correct result is Round 2. Kept the production resolver unchanged and corrected the regression fixture through a separate post-patch test-only patch. The full unit suite and exact-commit APK verification are being rerun.
