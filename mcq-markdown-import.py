@@ -171,4 +171,12 @@ print(f"Escaped {changed} unsupported Kotlin string escape(s) in question recove
 # Four UI features
 subprocess.check_call(["python3", "decode_compact.py"])
 subprocess.check_call(["python3", "apply_four_compact.py"])
+# Fix invalid padding(horizontal=..., top=...) which is not a Compose overload
+ss = ROOT / "app/src/main/java/com/mcqbooks/study/ui/settings/SettingsScreen.kt"
+ss_text = ss.read_text(encoding="utf-8")
+bad_pad = "modifier = Modifier.padding(horizontal = Dimens.sm, top = Dimens.sm)"
+good_pad = "modifier = Modifier.padding(horizontal = Dimens.sm).padding(top = Dimens.sm)"
+if bad_pad in ss_text:
+    ss.write_text(ss_text.replace(bad_pad, good_pad, 1), encoding="utf-8")
+    print("Fixed SettingsScreen padding overload")
 print("Applied four UI features.")
