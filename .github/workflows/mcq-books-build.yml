@@ -208,6 +208,21 @@ jobs:
           find MCQBooks/app/src/main/java/com/mcqbooks/study -type f \( -iname '*Database*' -o -iname '*Dao*' -o -iname '*Entity*' -o -iname '*Repository*' -o -iname '*Session*' \) | sort
           echo "=== Python extractor audit/count symbols ==="
           grep -R -n -E 'expected.*count|actual.*count|question_count|needs_review|review_flags|qid|questions_answers' MCQBooks/app/src/main/python --include='*.py' | head -220 || true
+      - name: Inspect exact persistence and study source before implementation
+        run: |
+          for f in \
+            data/db/Entities.kt data/db/AppDatabase.kt data/db/Daos.kt \
+            data/repo/Models.kt data/repo/LibraryRepository.kt data/repo/LibraryRepositoryImpl.kt \
+            data/session/Session.kt data/progress/Progress.kt data/progress/ProgressStore.kt \
+            ui/study/StudyViewModel.kt ui/study/StudyScreen.kt ui/book/BookViewModel.kt \
+            ui/book/SessionSheet.kt data/importer/TextPackageParser.kt \
+            data/importer/TextPackageImporter.kt data/importer/QuestionRecoveryService.kt; do
+            echo "===== $f ====="
+            cat "MCQBooks/app/src/main/java/com/mcqbooks/study/$f"
+          done
+          echo "===== DATABASE / IMPORT / EXPORT / BACKUP REFERENCES ====="
+          grep -R -n -E 'ProgressStore|backup|restore|export|import.*progress|answerLabel|starred|seenCount|starHits|expectedQuestionCount|expected_question_count|review_flags|needs_review' MCQBooks/app/src/main/java/com/mcqbooks/study --include='*.kt' | head -500 || true
+
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
 
