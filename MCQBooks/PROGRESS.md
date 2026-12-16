@@ -103,3 +103,9 @@
 - Current implementation branch: `mcq-books/round-history-and-fast-audit-2026-12-16`, created from tested integrated feature commit `ab7ad0a0e3d8286a8984908ecb89205a65f75499`. The repository `main` is older and does not yet contain this MCQ Books feature chain, so the new branch deliberately preserves the latest integrated feature baseline rather than discarding it.
 - First CI pass adds a temporary architecture-inspection step after all current source patches are applied. This identifies the exact Room question model, persistence layer, study session flow, and extractor verification fields before making schema or UI changes.
 - No application behavior or database schema has been changed yet. No user data is modified by this inspection step.
+
+
+## Implementation preparation — exact source review
+- The architecture-inspection workflow passed on commit `6e7aeab7bd4911f2afa926c0e252994273898538`: extractor regression tests, debug APK assembly, Android unit tests, and package/label verification all passed. This was an inspection build, not a feature implementation build.
+- The next workflow step prints the exact Room entities, migrations, DAOs, repository, session builder, progress store, study UI/ViewModel, text importer, and answer-recovery code from the freshly extracted archive after all currently approved patches have been applied.
+- This source review is required before designing the migration and round event model; no existing user data or schema has been changed yet.
