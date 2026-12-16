@@ -16,6 +16,8 @@ on:
       - "mcq-chapter-map-*.kt"
       - "mcq-text-package-import.py.lzma.b64"
       - "apply-mcq-chapter-map.py"
+      - "mcq-markdown-import.py"
+      - "mcq-markdown.patch.xz.b64.*"
   workflow_dispatch:
 
 permissions:
@@ -155,6 +157,11 @@ jobs:
           parser.write_text(source.replace(old_call, new_call, 1), encoding="utf-8")
           PY
 
+      - name: Add on-device Markdown import and source search
+        run: |
+          python mcq-markdown-import.py
+          python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
+
       - name: Run extractor regression tests
         run: |
           python -m pip install numpy==1.26.2 opencv-python-headless==4.5.4.60 pytest
@@ -182,8 +189,11 @@ jobs:
 
       - name: Package complete extracted Android source
         run: |
-          zip -qr "$RUNNER_TEMP/MCQ-Books-Android-source.zip" . \
-            -x ".git/*" "*/.git/*" "*/build/*" "*/.gradle/*"
+          find MCQBooks -type d \
+            \( -name __pycache__ -o -name .pytest_cache -o -name .kotlin -o -name .gradle -o -name build \) \
+            -prune -exec rm -rf {} +
+          (cd MCQBooks && zip -qr "$RUNNER_TEMP/MCQ-Books-Android-source.zip" . \
+            -x "*/build/*" "*/.gradle/*" "*/__pycache__/*" ".pytest_cache/*" "*.pyc")
       - name: Upload complete source handoff
         uses: actions/upload-artifact@v4
         with:
