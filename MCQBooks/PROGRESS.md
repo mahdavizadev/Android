@@ -79,3 +79,15 @@
 - The app typography explicitly uses Android's standard sans-serif (Roboto) family. Text questions use the same sans-serif family for consistent rendering.
 - Added unit tests for the three question and answer size mappings. No database schema or migration changes; existing user progress and saved books are preserved.
 - CI verification pending for the exact branch commit. Physical-device visual verification remains pending.
+
+
+## Persian answer-option alignment (investigation)
+- Screenshot feedback identifies that Persian option labels (الف، ب، ج، د) are currently laid out at the far left/end of each option line instead of the RTL leading edge on the right.
+- A CI-only source inspection step is being used to locate the exact option-row implementation in the generated Android source extracted from the bundled archive. No application source has been changed for this issue yet.
+- Intended correction: keep each label and its option text together in one RTL row, with the label at the right/start side; preserve option order and text.
+- Verification pending; no claim of fix until the updated APK and rendered layout are checked.
+
+- Exact source inspection confirmed the cause: the option `Row` inherited the screen's LTR layout direction. Setting `TextDirection.Content` on each Text only controls glyph direction; it does not reverse Row child placement.
+- Added a targeted patch that supplies `LayoutDirection.Rtl` around each complete option row, so the label is the first visual item at the right edge and option text follows it. Option order and content remain unchanged.
+- CI compile/test and APK verification pending.
+- PR #71 created as a separate stacked review; exact PR-head validation will be run before requesting merge.
