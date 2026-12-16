@@ -19,6 +19,7 @@ on:
       - "mcq-markdown-import.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
+      - "mcq-font-size-and-typography.patch.xz.b64"
       - "validate-kotlin-escapes.py"
   workflow_dispatch:
 
@@ -163,6 +164,19 @@ jobs:
         run: |
           python mcq-markdown-import.py
           python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
+
+      - name: Apply live question font sizing and standard typography
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-font-size-and-typography.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-font-size-and-typography.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-font-size-and-typography.patch
+          git apply --directory=MCQBooks mcq-font-size-and-typography.patch
+          test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
 
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
