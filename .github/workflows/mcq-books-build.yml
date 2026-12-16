@@ -21,6 +21,8 @@ on:
       - "apply-mcq-chapter-map.py"
       - "mcq-markdown-import.py"
       - "mcq-markdown.patch.xz.b64.*"
+      - "mcq-question-recovery.patch.xz.b64"
+      - "validate-kotlin-escapes.py"
   workflow_dispatch:
 
 permissions:
@@ -164,6 +166,9 @@ jobs:
         run: |
           python mcq-markdown-import.py
           python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
+
+      - name: Validate Kotlin string escapes
+        run: python3 validate-kotlin-escapes.py MCQBooks
 
       - name: Run extractor regression tests
         run: |
