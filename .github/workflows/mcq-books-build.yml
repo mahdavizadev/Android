@@ -345,6 +345,23 @@ jobs:
       - name: Run unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
 
+      - name: Capture round-one test diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/round-one-diagnostics"
+          cp MCQBooks/app/build/test-results/testDebugUnitTest/TEST-com.mcqbooks.study.RoundStudyTest.xml "$RUNNER_TEMP/round-one-diagnostics/" 2>/dev/null || true
+          cp MCQBooks/app/src/main/java/com/mcqbooks/study/data/session/RoundStudy.kt "$RUNNER_TEMP/round-one-diagnostics/" 2>/dev/null || true
+          cp MCQBooks/app/src/test/java/com/mcqbooks/study/RoundStudyTest.kt "$RUNNER_TEMP/round-one-diagnostics/" 2>/dev/null || true
+          find "$RUNNER_TEMP/round-one-diagnostics" -maxdepth 1 -type f -printf '%f %s bytes\\n'
+      - name: Upload round-one test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: round-one-test-diagnostics
+          path: ${{ runner.temp }}/round-one-diagnostics/*
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Verify APK identity
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
