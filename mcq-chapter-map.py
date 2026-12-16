@@ -1,4 +1,4 @@
-"""Apply a versioned AI chapter map to extractor book.json output."""
+"""Apply a versioned AI chapter map to extractor book.json output + simple post-extraction verification."""
 import json
 from pathlib import Path
 
@@ -69,6 +69,24 @@ def validate_chapter_map(raw, page_count):
     return dict(data, chapters=normalized)
 
 
+def is_valid_mcq(question):
+    """Simple shape check: real MCQ needs a stem and at least 2 options.
+    Answer is optional (user sets it while studying).
+    """
+    if not isinstance(question, dict):
+        return False, "not an object"
+    stem = (question.get("stem") or question.get("text") or question.get("question") or "").strip()
+    if not stem:
+        return False, "empty stem"
+    options = question.get("options") or question.get("choices") or []
+    if not isinstance(options, list):
+        return False, "options not a list"
+    real_options = [o for o in options if (isinstance(o, str) and o.strip()) or (isinstance(o, dict) and (o.get("text") or "").strip())]
+    if len(real_options) < 2:
+        return False, f"only {len(real_options)} option(s)"
+    return True, "ok"
+
+
 def apply_chapter_map(book_dir, raw_map):
     book_file = Path(book_dir) / "book.json"
     data = json.loads(book_file.read_text(encoding="utf-8"))
@@ -89,7 +107,8 @@ def apply_chapter_map(book_dir, raw_map):
             page["chapter"] = page_chapters[index]
     actual = {str(c["chapter_number"]): 0 for c in chapter_map["chapters"]}
     unassigned = 0
-    for question in questions:
+    suspicious = []
+    for q_index, question in enumerate(questions):
         source = question.get("source") or []
         page_index = None
         if source and isinstance(source[0], dict):
@@ -104,6 +123,19 @@ def apply_chapter_map(book_dir, raw_map):
             actual[str(chapter_no)] += 1
         else:
             unassigned += 1
+        ok, reason = is_valid_mcq(question)
+        question["is_valid_mcq"] = ok
+        if not ok:
+            suspicious.append({
+                "index": q_index,
+                "qid": question.get("qid") or question.get("id"),
+                "chapter": chapter_no,
+                "reason": reason,
+            })
+            question["suspicious"] = True
+            question["suspicious_reason"] = reason
+        else:
+            question["suspicious"] = False
     old_chapters = data.get("chapters") or {}
     chapters_out = {}
     for chapter in chapter_map["chapters"]:
@@ -115,21 +147,28 @@ def apply_chapter_map(book_dir, raw_map):
             "name": chapter["chapter_name"],
         }
     data["chapters"] = chapters_out
+    chapter_reports = []
+    for c in chapter_map["chapters"]:
+        key = str(c["chapter_number"])
+        expected = c["expected_question_count"]
+        found = actual[key]
+        chapter_reports.append({
+            "chapter_number": c["chapter_number"],
+            "chapter_name": c["chapter_name"],
+            "expected": expected,
+            "actual": found,
+            "difference": found - expected,
+            "status": "ok" if found == expected else ("missing" if found < expected else "extra"),
+        })
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "expected_total": chapter_map["total_questions"],
         "actual_total": len(questions),
         "unassigned_questions": unassigned,
-        "chapters": [
-            {
-                "chapter_number": c["chapter_number"],
-                "chapter_name": c["chapter_name"],
-                "expected": c["expected_question_count"],
-                "actual": actual[str(c["chapter_number"])],
-                "difference": actual[str(c["chapter_number"])] - c["expected_question_count"],
-            }
-            for c in chapter_map["chapters"]
-        ],
+        "suspicious_count": len(suspicious),
+        "suspicious": suspicious,
+        "chapters": chapter_reports,
+        "has_problems": any(r["status"] != "ok" for r in chapter_reports) or unassigned > 0 or len(suspicious) > 0,
     }
     data["chapter_map"] = chapter_map
     data["chapter_count_report"] = report
