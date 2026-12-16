@@ -91,3 +91,15 @@
 - Added a targeted patch that supplies `LayoutDirection.Rtl` around each complete option row, so the label is the first visual item at the right edge and option text follows it. Option order and content remain unchanged.
 - CI compile/test and APK verification pending.
 - PR #71 created as a separate stacked review; exact PR-head validation will be run before requesting merge.
+
+
+## Round-based question history and rapid book verification (in progress)
+- User-approved scope: record each question's study visit by round (at most one credited visit per question per round); preserve total visits and per-round coverage independently.
+- Star state is historical, not a destructive Boolean: record star and unstar events with round number so filters can retrieve current stars, stars in a selected round, previously starred but later unstarred questions, and questions never starred.
+- Default selection policy requested: round 1 selects all questions; rounds 2 and 3 split the not-yet-balanced pool into complementary halves; round 4 onward prioritizes stars. Selection ratio, star inclusion and prioritization policy must be configurable. Balance selection across chapters and show actual round coverage plus the proposed next set.
+- Verification priorities: expected-versus-extracted question-count mismatches and false-positive/non-question detections are actionable alarms. Missing answers alone are not alarms.
+- When studying a question with no answer, prompt for الف / ب / ج / د, save the chosen answer against the stable question identity for later rounds, and allow correction.
+- Data-safety requirements: preserve stable question IDs, existing study progress and imported books; do not erase star history; include new history in backup/restore; preserve existing Room migrations and installed-user compatibility.
+- Current implementation branch: `mcq-books/round-history-and-fast-audit-2026-12-16`, created from tested integrated feature commit `ab7ad0a0e3d8286a8984908ecb89205a65f75499`. The repository `main` is older and does not yet contain this MCQ Books feature chain, so the new branch deliberately preserves the latest integrated feature baseline rather than discarding it.
+- First CI pass adds a temporary architecture-inspection step after all current source patches are applied. This identifies the exact Room question model, persistence layer, study session flow, and extractor verification fields before making schema or UI changes.
+- No application behavior or database schema has been changed yet. No user data is modified by this inspection step.
