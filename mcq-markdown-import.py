@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the on-device Markdown importer and source-search patch to MCQBooks."""
+"""Apply the on-device Markdown importer, source search, and question recovery patches."""
 import base64
 import lzma
 import subprocess
@@ -88,3 +88,33 @@ missing = [str(path) for path in required if not path.is_file()]
 if missing:
     raise SystemExit("Markdown patch incomplete; missing: " + ", ".join(missing))
 print("Applied on-device Markdown import and source-search patch.")
+
+# Apply the recovery feature only after the Markdown importer has created its source files.
+recovery_patch = Path("mcq-question-recovery.patch.xz.b64")
+if not recovery_patch.is_file():
+    raise SystemExit("Question recovery patch is missing")
+try:
+    recovery_text = lzma.decompress(
+        base64.b64decode(recovery_patch.read_text(encoding="ascii").strip(), validate=True)
+    ).decode("utf-8")
+except Exception as exc:
+    raise SystemExit(f"Could not decode question recovery patch: {exc}")
+
+for line in recovery_text.splitlines():
+    if line.startswith(("--- ", "+++ ")):
+        raw_path = line[4:].split("\t", 1)[0].split(" ", 1)[0]
+        if raw_path == "/dev/null":
+            continue
+        path = PurePosixPath(raw_path[2:] if raw_path.startswith(("a/", "b/")) else raw_path)
+        if path.is_absolute() or ".." in path.parts:
+            raise SystemExit(f"Unsafe path in question recovery patch: {raw_path}")
+
+result = subprocess.run(
+    ["patch", "-p1", "-d", str(ROOT), "--batch", "--forward"],
+    input=recovery_text,
+    text=True,
+    capture_output=True,
+)
+if result.returncode != 0:
+    raise SystemExit("Could not apply question recovery patch:\n" + result.stdout + result.stderr)
+print("Applied question recovery feature.")
