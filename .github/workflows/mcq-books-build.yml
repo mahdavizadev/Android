@@ -179,3 +179,15 @@ jobs:
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Package complete extracted Android source
+        run: |
+          zip -qr "$RUNNER_TEMP/MCQ-Books-Android-source.zip" . \
+            -x ".git/*" "*/.git/*" "*/build/*" "*/.gradle/*"
+      - name: Upload complete source handoff
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-Android-complete-source
+          path: ${{ runner.temp }}/MCQ-Books-Android-source.zip
+          if-no-files-found: error
+          retention-days: 7
