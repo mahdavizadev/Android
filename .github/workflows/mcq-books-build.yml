@@ -20,6 +20,7 @@ on:
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
+      - "mcq-rtl-option-alignment.patch.xz.b64"
       - "validate-kotlin-escapes.py"
   workflow_dispatch:
 
