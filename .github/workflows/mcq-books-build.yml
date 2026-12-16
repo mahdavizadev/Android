@@ -27,6 +27,7 @@ on:
       - "mcq-round-ui-audit-hotfix.patch.xz.b64"
       - "mcq-round-auto-advance.patch.xz.b64"
       - "mcq-round-extra-star-filters.patch.xz.b64"
+      - "mcq-active-round-detection.patch.xz.b64"
       - "validate-kotlin-escapes.py"
   workflow_dispatch:
 
@@ -269,6 +270,18 @@ jobs:
           PY
           git apply --check --directory=MCQBooks mcq-round-extra-star-filters.patch
           git apply --directory=MCQBooks mcq-round-extra-star-filters.patch
+
+      - name: Start new round tracking at round one and resolve the first unfinished round
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-active-round-detection.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-active-round-detection.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-active-round-detection.patch
+          git apply --directory=MCQBooks mcq-active-round-detection.patch
 
       - name: Inspect RTL option layout source
         run: |
