@@ -198,6 +198,16 @@ jobs:
           echo "=== Study screen source files ==="
           find MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study -maxdepth 1 -type f -name '*.kt' -print
 
+      - name: Inspect round tracking and book verification architecture
+        run: |
+          echo "=== Kotlin source inventory ==="
+          find MCQBooks/app/src/main/java/com/mcqbooks/study -type f -name '*.kt' | sort
+          echo "=== Existing question, session, study, and persistence symbols ==="
+          grep -R -n -E 'data class Question|class Question|@Entity|@Dao|seenCount|starHits|starred|lastSeenAt|SessionOptions|class StudyViewModel|fun .*star|fun .*answer|answerLabel|expectedQuestion|actualQuestion|needsReview' MCQBooks/app/src/main/java/com/mcqbooks/study --include='*.kt' | head -320 || true
+          echo "=== Room/database source candidates ==="
+          find MCQBooks/app/src/main/java/com/mcqbooks/study -type f \( -iname '*Database*' -o -iname '*Dao*' -o -iname '*Entity*' -o -iname '*Repository*' -o -iname '*Session*' \) | sort
+          echo "=== Python extractor audit/count symbols ==="
+          grep -R -n -E 'expected.*count|actual.*count|question_count|needs_review|review_flags|qid|questions_answers' MCQBooks/app/src/main/python --include='*.py' | head -220 || true
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
 
