@@ -128,13 +128,13 @@ if not recovery_service.is_file():
     raise SystemExit("Question recovery patch did not create QuestionRecoveryService.kt")
 recovery_source = recovery_service.read_text(encoding="utf-8")
 recovery_source = re.sub(
-    r"(?<!\\)\\([sSdDwWbB.()+?{}\\[\\]|^$-])",
+    r"(?<!\\)\\(s|S|d|D|w|W|b|B|\\.|\\(|\\)|\\+|\\?|\\{|\\}|\\[|\\]|\\||\\^|\\$|-)",
     r"\\\\\\1",
     recovery_source,
 )
 recovery_service.write_text(recovery_source, encoding="utf-8")
 # Fail early if any unsupported single-backslash regex escapes remain.
-bad_escapes = re.findall(r"(?<!\\)\\([sSdDwWbB.()+?{}\\[\\]|^$-])", recovery_source)
+bad_escapes = re.findall(r"(?<!\\)\\(s|S|d|D|w|W|b|B|\\.|\\(|\\)|\\+|\\?|\\{|\\}|\\[|\\]|\\||\\^|\\$|-)", recovery_source)
 if bad_escapes:
     raise SystemExit("Unescaped Kotlin regex sequences remain: " + repr(bad_escapes))
 print("Normalized Kotlin regex escapes in question recovery source.")
