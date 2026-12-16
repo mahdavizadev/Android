@@ -130,3 +130,10 @@
 - Added a regression test confirming missing answers do not trigger the review queue while a suspicious short stem does.
 - This is the first audit-engine correction, not the complete high-throughput in-app audit/review screen. Bulk accept/reject/edit and persistent audit navigation remain outstanding.
 - Local focused Markdown-import tests pass. Full Python suite exceeded the local execution time budget and remains for GitHub Actions verification. Android compile/unit tests and exact APK verification are pending.
+
+
+## Integrated round-history and book-audit validation — 2026-12-16
+- The round-history/missing-answer patch was applied by GitHub Actions run [49808078149](https://github.com/mahdavizadev/Android/actions/runs/49808078149). Extractor regression tests, debug APK assembly, Android unit tests, package/label checks, and source handoff all passed for that build.
+- The book-audit patch is now wired as a separate post-round-history workflow step. It removes missing-answer-only warnings and adds suspicious-stem classification in the extractor manifest/review output.
+- This run did not yet execute the book-audit step, and it does not verify the full in-app audit/review screen. The next integrated run must apply both patches and pass the complete test/build pipeline before further UI work is considered verified.
+- Remaining work includes the high-throughput in-app audit/review workflow, historical-star filters/sorting, configurable round selection, full backup/restore and migration checks, and final exact-commit APK inspection.
