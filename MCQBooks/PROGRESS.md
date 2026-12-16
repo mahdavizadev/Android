@@ -58,3 +58,9 @@
 - ZIP packages can contain multiple book folders. questions_answers.json is preferred; anki_import.txt is the fallback. The validation report and needs-review CSV produce import warnings.
 - The importer uses the existing resumable import status and stores whether the pending URI is a folder or a text package.
 - Verification pending: exact branch Actions build, Kotlin unit tests, APK identity and artifact inspection. No physical-device import has yet been tested.
+
+
+## Session unit-test compatibility correction (in progress)
+- The extracted test suite still used the pre-stride positional constructor form for `SessionOptions`, passing Boolean filters into the new integer `stride` and `residue` parameters.
+- The build workflow now applies a guarded, exact one-occurrence correction to the generated `SessionTest.kt`, using named arguments for `chapters`, `parity`, `starredOnly`, and `unseenOnly`. Production session behavior is unchanged and the test assertions remain active.
+- Verification pending: rerun the complete workflow on this exact commit, confirm unit tests and APK identity, then inspect the uploaded APK artifact. No APK is considered ready until those checks pass.
