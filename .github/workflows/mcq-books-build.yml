@@ -26,6 +26,7 @@ on:
       - "mcq-round-ui-audit.patch.xz.b64"
       - "mcq-round-ui-audit-hotfix.patch.xz.b64"
       - "mcq-round-auto-advance.patch.xz.b64"
+      - "mcq-round-extra-star-filters.patch.xz.b64"
       - "validate-kotlin-escapes.py"
   workflow_dispatch:
 
@@ -256,6 +257,18 @@ jobs:
           PY
           git apply --check --directory=MCQBooks mcq-round-auto-advance.patch
           git apply --directory=MCQBooks mcq-round-auto-advance.patch
+
+      - name: Add removed-star and repeated-star history filters
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-round-extra-star-filters.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-round-extra-star-filters.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-round-extra-star-filters.patch
+          git apply --directory=MCQBooks mcq-round-extra-star-filters.patch
 
       - name: Inspect RTL option layout source
         run: |
