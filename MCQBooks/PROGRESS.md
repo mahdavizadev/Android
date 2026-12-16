@@ -137,3 +137,13 @@
 - The book-audit patch is now wired as a separate post-round-history workflow step. It removes missing-answer-only warnings and adds suspicious-stem classification in the extractor manifest/review output.
 - This run did not yet execute the book-audit step, and it does not verify the full in-app audit/review screen. The next integrated run must apply both patches and pass the complete test/build pipeline before further UI work is considered verified.
 - Remaining work includes the high-throughput in-app audit/review workflow, historical-star filters/sorting, configurable round selection, full backup/restore and migration checks, and final exact-commit APK inspection.
+
+
+## Round-history controls and in-app book audit — implementation slice (CI pending)
+- Added selectable historical-star filters to the study session setup: currently starred, ever starred, never starred, starred in a chosen round, and starred through a chosen round with no later-round star. Added book-order and ascending/descending star-frequency sorting. These filters use the append-only star event history; a removed star is not misclassified as never-starred.
+- Added persistent round-selection preferences: include starred questions in both complementary halves of rounds 2–3, choose the round-4+ policy (starred-first, currently-starred-only, or ever-starred-only), and set the percentage used by starred-first selection. Existing round scopes remain frozen once a round is created; settings apply to future rounds and do not shift active-round boundaries.
+- Added a compact in-app book verification sheet from the book menu. It lists flagged imported questions, supports multi-select accept/reject, and allows editing the question stem and options before re-rendering its text image and updating its JSON source record.
+- Connected extractor review CSV flags to stable imported question rows. Missing-answer-only flags remain stored for information but are excluded from the audit queue and warning count.
+- Preserved chapter expected counts from the validation report in the imported book data and seeded chapter verification counts only when no user-entered count already exists. This does not add a database migration or overwrite existing manual counts.
+- Added unit tests for historical-star filter semantics, session-key persistence, review-flag propagation, missing-answer-only no-alarm behavior, and expected-count persistence.
+- Patch is applied after the previously validated round-history and audit-engine patches. GitHub Actions must now pass extractor tests, Kotlin compilation/unit tests, APK identity verification, and artifact upload before this slice is considered verified. Physical-device behavior and a real 700+ question book audit remain unverified.
