@@ -127,6 +127,14 @@ recovery_service = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/Qu
 if not recovery_service.is_file():
     raise SystemExit("Question recovery patch did not create QuestionRecoveryService.kt")
 recovery_source = recovery_service.read_text(encoding="utf-8")
+# Keep the HTML line-break regex in a Kotlin raw string: \s is not a legal
+# escape in an ordinary Kotlin string literal.
+bad_regex = r'raw.replace(Regex("(?i)<br\s*/?>|</t[dh]>|</tr>"), "\n")'
+good_regex = r'raw.replace(Regex("""(?i)<br\s*/?>|</t[dh]>|</tr>"""), "\n")'
+if bad_regex in recovery_source:
+    recovery_source = recovery_source.replace(bad_regex, good_regex, 1)
+elif good_regex not in recovery_source:
+    raise SystemExit("Could not locate the QuestionRecoveryService HTML regex to validate/fix")
 out = []
 i = 0
 changed = 0
