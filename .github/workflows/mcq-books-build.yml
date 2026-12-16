@@ -27,6 +27,8 @@ on:
       - "mcq-round-ui-audit-hotfix.patch.xz.b64"
       - "mcq-round-auto-advance.patch.xz.b64"
       - "mcq-round-extra-star-filters.patch.xz.b64"
+      - "mcq-active-round-detection.patch.xz.b64"
+      - "mcq-active-round-test-fix.patch.xz.b64"
       - "validate-kotlin-escapes.py"
   workflow_dispatch:
 
@@ -270,6 +272,30 @@ jobs:
           git apply --check --directory=MCQBooks mcq-round-extra-star-filters.patch
           git apply --directory=MCQBooks mcq-round-extra-star-filters.patch
 
+      - name: Start new round tracking at round one and resolve the first unfinished round
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-active-round-detection.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-active-round-detection.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-active-round-detection.patch
+          git apply --directory=MCQBooks mcq-active-round-detection.patch
+
+      - name: Correct missing-round-gap regression expectation
+        run: |
+          python - <<'PY'
+          import base64, lzma
+          from pathlib import Path
+          encoded = Path("mcq-active-round-test-fix.patch.xz.b64").read_text(encoding="ascii").strip()
+          patch = lzma.decompress(base64.b64decode(encoded, validate=True))
+          Path("mcq-active-round-test-fix.patch").write_bytes(patch)
+          PY
+          git apply --check --directory=MCQBooks mcq-active-round-test-fix.patch
+          git apply --directory=MCQBooks mcq-active-round-test-fix.patch
+
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
@@ -331,6 +357,23 @@ jobs:
 
       - name: Run unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
+
+      - name: Capture round-one test diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/round-one-diagnostics"
+          cp MCQBooks/app/build/test-results/testDebugUnitTest/TEST-com.mcqbooks.study.RoundStudyTest.xml "$RUNNER_TEMP/round-one-diagnostics/" 2>/dev/null || true
+          cp MCQBooks/app/src/main/java/com/mcqbooks/study/data/session/RoundStudy.kt "$RUNNER_TEMP/round-one-diagnostics/" 2>/dev/null || true
+          cp MCQBooks/app/src/test/java/com/mcqbooks/study/RoundStudyTest.kt "$RUNNER_TEMP/round-one-diagnostics/" 2>/dev/null || true
+          find "$RUNNER_TEMP/round-one-diagnostics" -maxdepth 1 -type f -printf '%f %s bytes\\n'
+      - name: Upload round-one test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: round-one-test-diagnostics
+          path: ${{ runner.temp }}/round-one-diagnostics/*
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Verify APK identity
         run: |
