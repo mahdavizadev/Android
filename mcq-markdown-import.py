@@ -37,7 +37,6 @@ result = subprocess.run(
 if result.returncode != 0:
     raise SystemExit("Could not apply Markdown source patch:\n" + result.stdout + result.stderr)
 
-# Public result types are consumed by the public LibraryViewModel state flow.
 search_index = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/MarkdownSearchIndex.kt"
 search_source = search_index.read_text(encoding="utf-8")
 search_source = search_source.replace("internal enum class SearchMatchKind", "enum class SearchMatchKind")
@@ -90,7 +89,6 @@ if missing:
     raise SystemExit("Markdown patch incomplete; missing: " + ", ".join(missing))
 print("Applied on-device Markdown import and source-search patch.")
 
-# Apply the recovery feature only after the Markdown importer has created its source files.
 recovery_patch = Path("mcq-question-recovery.patch.xz.b64")
 if not recovery_patch.is_file():
     raise SystemExit("Question recovery patch is missing")
@@ -120,15 +118,10 @@ if result.returncode != 0:
     raise SystemExit("Could not apply question recovery patch:\n" + result.stdout + result.stderr)
 print("Applied question recovery feature.")
 
-# Kotlin ordinary strings only permit a small set of escapes. Walk the generated
-# source lexically so regex escapes are corrected without altering comments,
-# character literals, or Kotlin raw triple-quoted strings.
 recovery_service = ROOT / "app/src/main/java/com/mcqbooks/study/data/importer/QuestionRecoveryService.kt"
 if not recovery_service.is_file():
     raise SystemExit("Question recovery patch did not create QuestionRecoveryService.kt")
 recovery_source = recovery_service.read_text(encoding="utf-8")
-# Keep the HTML line-break regex in a Kotlin raw string: \s is not a legal
-# escape in an ordinary Kotlin string literal.
 bad_regex = r'raw.replace(Regex("(?i)<br\s*/?>|</t[dh]>|</tr>"), "\n")'
 good_regex = r'raw.replace(Regex("""(?i)<br\s*/?>|</t[dh]>|</tr>"""), "\n")'
 if bad_regex in recovery_source:
@@ -151,7 +144,6 @@ while i < len(recovery_source):
         out.append(ch)
         i += 1
         continue
-    # Ordinary Kotlin string literal.
     out.append(ch)
     i += 1
     while i < len(recovery_source):
@@ -175,6 +167,8 @@ while i < len(recovery_source):
         raise SystemExit("Unterminated Kotlin string in question recovery source")
 recovery_service.write_text("".join(out), encoding="utf-8")
 print(f"Escaped {changed} unsupported Kotlin string escape(s) in question recovery source.")
-for line_no, line in enumerate(recovery_source.splitlines(), 1):
-    if 68 <= line_no <= 76:
-        print(f"RECOVERY_SOURCE:{line_no}:{line!r}")
+
+# Four UI features
+subprocess.check_call(["python3", "decode_compact.py"])
+subprocess.check_call(["python3", "apply_four_compact.py"])
+print("Applied four UI features.")
