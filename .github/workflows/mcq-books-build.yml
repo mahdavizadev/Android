@@ -17,6 +17,7 @@ on:
       - "mcq-text-package-import.py.lzma.b64"
       - "apply-mcq-chapter-map.py"
       - "mcq-markdown-import.py"
+      - "mcq-markdown-html-table-fix.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -269,6 +270,11 @@ jobs:
           PY
           git apply --check --directory=MCQBooks mcq-round-extra-star-filters.patch
           git apply --directory=MCQBooks mcq-round-extra-star-filters.patch
+
+      - name: Fix compact HTML tables in Markdown imports
+        run: |
+          python mcq-markdown-html-table-fix.py
+          python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
 
       - name: Inspect RTL option layout source
         run: |

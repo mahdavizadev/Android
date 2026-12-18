@@ -170,3 +170,11 @@
 
 
 - Run #157 is green for the previously applied feature stack. A fresh full build is being triggered on the current branch head so the complete historical-star filter follow-up is included and verified before APK handoff.
+
+
+## Markdown HTML-table import correction — 2026-12-18 (CI pending)
+- Root cause: the Markdown extractor converted HTML `<table>` rows into Markdown rows but limited the output to the number of physical source lines occupied by the table. When an entire HTML table was on one line, only its first row survived; chapter topic counts and declared totals were lost. This explains why Markdown books with compact HTML chapter tables could be imported with missing chapters or incorrect question counts.
+- The CI patch now expands every HTML table row, including multiple rows from a single source line, and keeps a mapping back to original Markdown line numbers. Question source references and missing-question excerpts continue to point to the original file.
+- Added regression coverage for multiple single-line HTML chapter tables, all row counts, chapter titles, expected/found totals, and unchanged original question line references. Existing multi-line HTML-table and appendix regression remains in place.
+- The change is applied after the existing Markdown, question-recovery, round-history, and audit patches to the freshly extracted source. The RAR, existing books, Room schema, migrations, and saved study progress are not replaced or modified.
+- Verification pending: run the complete Python suite, Kotlin unit tests, exact-commit debug APK build, package/label check, and artifact inspection on branch `mcq-books/fix-markdown-html-tables-2026-12-18`. Physical-device import of the user's full Infectious Diseases Markdown file remains unverified.
