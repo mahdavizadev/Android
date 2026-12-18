@@ -92,32 +92,15 @@ def normalize_html_tables(lines):
         raise SystemExit(f"Expected one question source-line constructor; found {source.count(old)}")
     source = source.replace(old, new, 1)
 
-    old = '''            line_start = (previous["source_line_end"] + 1) if previous else (ch["end"] + 1)
-            line_end = (following["source_line_start"] - 1) if following else len(lines)
-            excerpt = "\\n".join(lines[max(0, line_start - 1):max(0, line_end)])[:5000].strip()
-            missing_questions.append(dict(
-                chapter_no=ci, chapter_title=ch["title"], number=missing_number,
-                after_question=previous["n"] if previous else None,
-                before_question=following["n"] if following else None,
-                source_line_start=line_start, source_line_end=max(line_start, line_end),
-                source_excerpt=excerpt, status="unresolved",
-            ))'''
-    if source.count(old) != 1:
-        # Avoid changing source excerpts if a later compatible extractor revision has moved this block.
-        raise SystemExit("Could not locate the exact missing-question source excerpt block.")
-    new = '''            line_start_index = previous["source_line_end_index"] + 1 if previous else ch["end"]
-            line_end_index = following["source_line_start_index"] - 1 if following else len(lines) - 1
-            excerpt = "\\n".join(lines[max(0, line_start_index):max(0, line_end_index + 1)])[:5000].strip()
-            line_start = SOURCE_LINE_MAP[line_start_index] if 0 <= line_start_index < len(SOURCE_LINE_MAP) else line_start_index + 1
-            line_end = SOURCE_LINE_MAP[line_end_index] if 0 <= line_end_index < len(SOURCE_LINE_MAP) else line_start
-            missing_questions.append(dict(
-                chapter_no=ci, chapter_title=ch["title"], number=missing_number,
-                after_question=previous["n"] if previous else None,
-                before_question=following["n"] if following else None,
-                source_line_start=line_start, source_line_end=max(line_start, line_end),
-                source_excerpt=excerpt, status="unresolved",
-            ))'''
-    source = source.replace(old, new, 1)
+    block_start = source.find('            line_start = ', source.find("for missing_number in missing:"))
+    excerpt_start = source.find('            excerpt = ', block_start)
+    excerpt_end = source.find("\n", excerpt_start)
+    if block_start < 0 or excerpt_start < 0 or excerpt_end < 0:
+        raise SystemExit("Could not locate the missing-question excerpt line.")
+    new_excerpt = """            line_start_index = next((i for i, original in enumerate(SOURCE_LINE_MAP) if original >= line_start), len(lines))
+            line_end_index = max((i for i, original in enumerate(SOURCE_LINE_MAP) if original <= line_end), default=line_start_index)
+            excerpt = "\\\\n".join(lines[max(0, line_start_index):max(0, line_end_index + 1)])[:5000].strip()"""
+    source = source[:excerpt_start] + new_excerpt + source[excerpt_end:]
 
     old = '            table_line_start=ch["start"] + 1, table_line_end=ch["end"],'
     new = '''            table_line_start=SOURCE_LINE_MAP[ch["start"]] if ch["start"] < len(SOURCE_LINE_MAP) else ch["start"] + 1,
