@@ -18,11 +18,6 @@ on:
       - "apply-mcq-chapter-map.py"
       - "mcq-markdown-import.py"
       - "mcq-markdown-html-table-fix.py"
-      - "mcq-kaci-markdown-integration.py"
-      - "kaci_bridge_function.pyfrag"
-      - "kaci_md_extractor.py"
-      - "kaci_md_import.py"
-      - "test_kaci_md_extractor.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -280,13 +275,6 @@ jobs:
         run: |
           python mcq-markdown-html-table-fix.py
           python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
-
-      - name: Add KACI v2 option-block Markdown parser
-        run: |
-          python mcq-kaci-markdown-integration.py
-          python -m py_compile MCQBooks/app/src/main/python/bridge.py
-          python -m py_compile MCQBooks/app/src/main/python/kaci_md_extractor.py
-          python -m py_compile MCQBooks/app/src/main/python/kaci_md_import.py
 
       - name: Inspect RTL option layout source
         run: |
