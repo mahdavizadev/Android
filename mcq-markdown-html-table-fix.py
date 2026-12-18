@@ -201,9 +201,9 @@ def test_single_line_html_chapter_tables_keep_every_row_and_chapter(tmp_path, mo
 def test_html_table_row_expansion_maps_generated_rows_to_original_line(tmp_path):
     source = tmp_path / "inline.md"
     source.write_text(
-        "# Chapter\\n<table><tr><th>Topic</th><th>تعداد سئوالات</th></tr>"
-        "<tr><td>One</td><td>1</td></tr><tr><td>تعداد سئوالات: 1</td><td></td></tr></table>\\n"
-        "1- A question?\\nالف) A\\nب) B\\nج) C\\nد) D\\n",
+        "# Chapter\n<table><tr><th>Topic</th><th>تعداد سئوالات</th></tr>"
+        "<tr><td>One</td><td>1</td></tr><tr><td>تعداد سئوالات: 1</td><td></td></tr></table>\n"
+        "1- A question?\nالف) A\nب) B\nج) C\nد) D\n",
         encoding="utf-8",
     )
     lines = extract_mcq.preprocess(source)
