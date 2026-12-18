@@ -94,7 +94,7 @@ def normalize_html_tables(lines):
 
     old = '''            line_start = (previous["source_line_end"] + 1) if previous else (ch["end"] + 1)
             line_end = (following["source_line_start"] - 1) if following else len(lines)
-            excerpt = "\\\\\\\\n".join(lines[max(0, line_start - 1):max(0, line_end)])[:5000].strip()
+            excerpt = "\\n".join(lines[max(0, line_start - 1):max(0, line_end)])[:5000].strip()
             missing_questions.append(dict(
                 chapter_no=ci, chapter_title=ch["title"], number=missing_number,
                 after_question=previous["n"] if previous else None,
@@ -107,7 +107,7 @@ def normalize_html_tables(lines):
         raise SystemExit("Could not locate the exact missing-question source excerpt block.")
     new = '''            line_start_index = previous["source_line_end_index"] + 1 if previous else ch["end"]
             line_end_index = following["source_line_start_index"] - 1 if following else len(lines) - 1
-            excerpt = "\\\\\\\\n".join(lines[max(0, line_start_index):max(0, line_end_index + 1)])[:5000].strip()
+            excerpt = "\\n".join(lines[max(0, line_start_index):max(0, line_end_index + 1)])[:5000].strip()
             line_start = SOURCE_LINE_MAP[line_start_index] if 0 <= line_start_index < len(SOURCE_LINE_MAP) else line_start_index + 1
             line_end = SOURCE_LINE_MAP[line_end_index] if 0 <= line_end_index < len(SOURCE_LINE_MAP) else line_start
             missing_questions.append(dict(
