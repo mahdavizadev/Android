@@ -146,6 +146,28 @@ once(p,'''    val scheme = if (darkTheme && amoled) {
     }
     val paletteScheme = base.copy(
         primary = accent.first,
+        onPrimary = Color.White,
+        background = if (darkTheme) base.background else when (palette) {
+            ThemePalette.ROSE -> Color(0xFFFBF6EF)
+            ThemePalette.OCEAN -> Color(0xFFF0F7FA)
+            ThemePalette.FOREST -> Color(0xFFF2F7F0)
+            ThemePalette.LAVENDER -> Color(0xFFF6F2FB)
+            ThemePalette.AMBER -> Color(0xFFFAF5E9)
+        },
+        surface = if (darkTheme) base.surface else when (palette) {
+            ThemePalette.ROSE -> Color(0xFFFBF6EF)
+            ThemePalette.OCEAN -> Color(0xFFF7FBFD)
+            ThemePalette.FOREST -> Color(0xFFF8FBF6)
+            ThemePalette.LAVENDER -> Color(0xFFFBF9FE)
+            ThemePalette.AMBER -> Color(0xFFFFFBF2)
+        },
+        surfaceContainerHigh = if (darkTheme) base.surfaceContainerHigh else when (palette) {
+            ThemePalette.ROSE -> Color(0xFFECE3D7)
+            ThemePalette.OCEAN -> Color(0xFFE0EDF2)
+            ThemePalette.FOREST -> Color(0xFFE2EDE0)
+            ThemePalette.LAVENDER -> Color(0xFFEAE3F3)
+            ThemePalette.AMBER -> Color(0xFFF0E6D1)
+        },
         primaryContainer = if (darkTheme) accent.first.copy(alpha = 0.34f) else accent.second,
         onPrimaryContainer = if (darkTheme) Color.White else accent.third,
         secondary = accent.first,
