@@ -1,3 +1,6 @@
+# Rebuild after correcting history reconciliation DAO receiver.
+# Include legacy all-time counter fields in progress backup regression tests.
+# Progress durability regression coverage and exact-commit verification.
 # Trigger CI for every final patch revision before review.
 # AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
@@ -340,6 +343,14 @@ jobs:
           grep -q 'if (chapterFinished)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           grep -q 'tonalElevation = 2.dp' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
           grep -q 'weight(1f)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+
+      - name: Harden progress persistence and backup-history recovery
+        run: |
+          python mcq-progress-safety.py
+          grep -q 'viewModel.markSeen(question)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'updatedAt <= :time' MCQBooks/app/src/main/java/com/mcqbooks/study/data/db/Daos.kt
+          grep -q 'reconcileHistoryCounters(row.id)' MCQBooks/app/src/main/java/com/mcqbooks/study/data/progress/ProgressStore.kt
+          grep -q 'assertEquals(1, a.seenCount)' MCQBooks/app/src/test/java/com/mcqbooks/study/ProgressTest.kt
 
       - name: Inspect RTL option layout source
         run: |
