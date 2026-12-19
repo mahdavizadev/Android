@@ -75,8 +75,6 @@ s = once(
     "BookImage(file = answerImage, decodeWidth = decodeWidth)",
     "remove answer callback from image",
 )
-s = s.replace("import androidx.compose.animation.slideOutVertically\n", "")
-s = s.replace("import androidx.compose.material3.FilledTonalIconButton\n", "")
 study.write_text(s, encoding="utf-8")
 
 content = root / "TextQuestionContent.kt"
