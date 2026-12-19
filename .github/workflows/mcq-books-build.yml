@@ -1,6 +1,7 @@
 # Trigger CI for every final patch revision before review.
 # AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
+# Final verification: corrected interactive quiz selection state and five palettes.
 name: Build MCQ Books APK
 
 on:
@@ -17,6 +18,12 @@ on:
       - "mcq-text-package-import.py.lzma.b64"
       - "apply-mcq-chapter-map.py"
       - "mcq-markdown-import.py"
+      - "mcq-markdown-html-table-fix.py"
+      - "mcq-study-ui-fix.py"
+      - "mcq-study-answer-toolbar.py"
+      - "mcq-study-simplify-controls.py"
+      - "mcq-study-followup-controls.py"
+      - "mcq-chapter-completion-floating-start.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -269,6 +276,70 @@ jobs:
           PY
           git apply --check --directory=MCQBooks mcq-round-extra-star-filters.patch
           git apply --directory=MCQBooks mcq-round-extra-star-filters.patch
+
+      - name: Fix compact HTML tables in Markdown imports
+        run: |
+          python mcq-markdown-html-table-fix.py
+          python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
+
+      - name: Keep study controls visible and polish structured JSON question rendering
+        run: |
+          python mcq-study-ui-fix.py
+          grep -q 'val showChrome = true' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          ! grep -q 'delay(4000)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'QUESTION' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
+      - name: Add green correct-answer marker and move study controls above the question
+        run: |
+          python mcq-study-answer-toolbar.py
+          python - <<'PY'
+          from pathlib import Path
+          study = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt")
+          source = study.read_text(encoding="utf-8")
+          old = "        AnimatedVisibility(\n            visible = revealed,\n"
+          new = (
+              "        val structuredTextQuestion = question.imagePath?.startsWith(\"images/text_\") == true\n"
+              "        AnimatedVisibility(\n"
+              "            visible = revealed && !(structuredTextQuestion && !question.answerLabel.isNullOrBlank() && question.answerImagePath == null),\n"
+          )
+          if source.count(old) != 1:
+              raise SystemExit("Could not identify the answer panel for compact JSON answer display")
+          study.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+          grep -q 'correctAnswerLabel.matchesOption' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+          grep -q 'Alignment.TopEnd' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          ! grep -q 'delay(250)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+
+      - name: Fix answer reveal, enable quiz options, and add five color themes
+        run: |
+          python mcq-interactive-quiz-themes.py
+          grep -q 'correctAnswerLabel = question.answerLabel' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onOptionSelected' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+          grep -q 'ThemePalette.LAVENDER' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/theme/Theme.kt
+          grep -q 'ThemePalette.AMBER' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/settings/SettingsScreen.kt
+
+      - name: Simplify study controls and collapse chapter details
+        run: |
+          python mcq-study-simplify-controls.py
+          grep -q 'onOptionSelected = { _ -> viewModel.markSeen(question) }' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Show more' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+          ! grep -q 'text = stringResource(if (revealed) R.string.study_hide_answer else R.string.show_answer)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+
+      - name: Add auto-next, star position, and question label
+        run: |
+          python mcq-study-followup-controls.py
+          grep -q 'viewModel.markSeen(item)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Move star button to bottom' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Chapter \${question.chapter} · Question \${question.number}' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onOptionSelected(option.label, isCorrect)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
+      - name: Return to book after chapter completion and keep study action floating
+        run: |
+          python mcq-chapter-completion-floating-start.py
+          grep -q 'val chapterFinished =' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'if (chapterFinished)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'tonalElevation = 2.dp' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+          grep -q 'weight(1f)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
 
       - name: Inspect RTL option layout source
         run: |
