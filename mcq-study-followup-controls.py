@@ -134,10 +134,10 @@ p.write_text(s, encoding="utf-8")
 p = base / "ui/study/TextQuestionContent.kt"
 s = p.read_text(encoding="utf-8")
 s = s.replace("onOptionSelected: (String) -> Unit = {},", "onOptionSelected: (String, Boolean) -> Unit = { _, _ -> },", 1)
-s = s.replace("modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && !correctAnswerLabel.isNullOrBlank()) {
+s = s.replace("""modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && !correctAnswerLabel.isNullOrBlank()) {
                         selectedOptionLabel = option.label
                         onOptionSelected(option.label)
-                    },",
+                    },""",
 """modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && selectedOptionLabel == null && !correctAnswerLabel.isNullOrBlank()) {
                         selectedOptionLabel = option.label
                         onOptionSelected(option.label, isCorrect)
