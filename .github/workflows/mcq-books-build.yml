@@ -110,6 +110,9 @@ jobs:
           ids.write_text(text)
           PY
 
+      - name: Inspect book progress UI insertion points
+        run: python mcq-progress-ui-inspect.py
+
       - name: Apply zero-question extraction fix
         run: |
           git apply --check mcq-zero-questions-fix.patch
