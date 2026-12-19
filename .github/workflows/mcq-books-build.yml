@@ -38,6 +38,9 @@ on:
       - "mcq-round-auto-advance.patch.xz.b64"
       - "mcq-round-extra-star-filters.patch.xz.b64"
       - "validate-kotlin-escapes.py"
+      - "mcq-progress-safety.py"
+      - "mcq-progress-ui-inspect.py"
+      - "mcq-progress-ring.py"
   workflow_dispatch:
 
 permissions:
@@ -109,6 +112,9 @@ jobs:
           text = text.replace('fun manualId(page: Int, box: NormBox): String = "m" + autoId(page, columnOf(box), yPerMille(box))', 'fun manualId(page: Int, box: NormBox): String = "m" + autoId(page, columnOf(box), yPerMille(box)).removePrefix("p")')
           ids.write_text(text)
           PY
+
+      - name: Inspect book progress UI insertion points
+        run: python mcq-progress-ui-inspect.py
 
       - name: Apply zero-question extraction fix
         run: |
@@ -351,6 +357,14 @@ jobs:
           grep -q 'updatedAt <= :time' MCQBooks/app/src/main/java/com/mcqbooks/study/data/db/Daos.kt
           grep -q 'reconcileHistoryCounters(row.id)' MCQBooks/app/src/main/java/com/mcqbooks/study/data/progress/ProgressStore.kt
           grep -q 'assertEquals(1, a.seenCount)' MCQBooks/app/src/test/java/com/mcqbooks/study/ProgressTest.kt
+
+      - name: Add persistent book-wide circular progress ring
+        run: |
+          python mcq-progress-ring.py
+          grep -q 'val bookProgress by viewModel.bookProgress.collectAsStateWithLifecycle()' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'CircularProgressIndicator' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/ChapterListScreen.kt
+          grep -q 'mutableBookProgress.value' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyViewModel.kt
+          grep -q 'private var progressBookId: Long? = null' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyViewModel.kt
 
       - name: Inspect RTL option layout source
         run: |
