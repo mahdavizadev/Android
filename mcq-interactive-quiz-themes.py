@@ -9,13 +9,7 @@ once(study,'''                    textSize = questionTextSize,
                     fallback = {''','''                    textSize = questionTextSize,
                     correctAnswerLabel = question.answerLabel,
                     answerRevealed = revealed,
-                    onOptionSelected = { _ ->
-                        revealedId = question.questionId
-                        viewModel.markSeen(question)
-                        if (question.answerLabel.isNullOrBlank() && question.answerImagePath == null) {
-                            answerDialogOpen = true
-                        }
-                    },
+                    onOptionSelected = { _ -> },
                     fallback = {''')
 p=base/"ui/study/TextQuestionContent.kt"
 s=p.read_text(encoding="utf-8").replace("import androidx.compose.foundation.background\n","import androidx.compose.foundation.background\nimport androidx.compose.foundation.clickable\n")
@@ -43,7 +37,7 @@ once(p,'''                Surface(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {''','''                val isCorrect = correctAnswerLabel.matchesOption(option.label)
                 val isSelected = selectedOptionLabel == option.label
-                val showCorrect = answerRevealed && isCorrect
+                val showCorrect = (answerRevealed || selectedOptionLabel != null) && isCorrect
                 val optionBackground = when {
                     isSelected && !isCorrect -> colors.errorContainer
                     showCorrect -> androidx.compose.ui.graphics.Color(0xFFDDF3E5)
