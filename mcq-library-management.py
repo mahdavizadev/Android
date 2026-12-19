@@ -36,6 +36,23 @@ def screen(s):
     var renameSaving by remember { mutableStateOf(false) }
 ''')
  s=s.replace('    val clipboard = LocalClipboardManager.current\n','    val clipboard = LocalClipboardManager.current\n    val scope = rememberCoroutineScope()\n')
+ header='''                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                painterResource(R.drawable.ic_ui_tune),
+                                contentDescription = stringResource(R.string.settings),
+                            )
+                        }'''
+ headerNew=header+'''
+                        TextButton(onClick = { sortOrder = when(sortOrder) {
+                            "name_asc" -> "name_desc"; "name_desc" -> "questions"; "questions" -> "progress_desc"; "progress_desc" -> "progress_asc"; else -> "name_asc"
+                        } }) {
+                            Text("Sort: " + when(sortOrder) {
+                                "name_desc" -> "Z–A"; "questions" -> "Questions"; "progress_desc" -> "Progress ↓"; "progress_asc" -> "Progress ↑"; else -> "A–Z"
+                            })
+                        }'''
+ if 'Text("Sort: " + when(sortOrder)' not in s:
+  if header not in s: raise SystemExit("Library header sort insertion point missing")
+  s=s.replace(header,headerNew,1)
  old='''            if (list != null && list.isEmpty()) {
                 item(key = "empty") { EmptyLibrary() }
             }
@@ -44,18 +61,6 @@ def screen(s):
             }
 '''
  new='''            if (list != null && list.isEmpty()) item(key = "empty") { EmptyLibrary() }
-            if (!list.isNullOrEmpty()) {
-                item(key = "sort-controls") {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.xs),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                        Text(list.size.toString()+" books",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick={sortOrder=when(sortOrder) {
-                            "name_asc"->"name_desc";"name_desc"->"questions";"questions"->"progress_desc";"progress_desc"->"progress_asc";else->"name_asc"
-                        }}) { Text("Sort: "+when(sortOrder) {
-                            "name_desc"->"Name Z–A";"questions"->"Most questions";"progress_desc"->"Most progress";"progress_asc"->"Least progress";else->"Name A–Z"
-                        }+"  ↻") }
-                    }
-                }
-            }
             val sortedBooks=remember(list,sortOrder) {
                 val source=list.orEmpty()
                 when(sortOrder) {
