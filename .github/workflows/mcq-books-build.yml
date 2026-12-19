@@ -1,3 +1,4 @@
+# Progress durability regression coverage and exact-commit verification.
 # Trigger CI for every final patch revision before review.
 # AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
