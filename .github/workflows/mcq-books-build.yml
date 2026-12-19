@@ -38,6 +38,9 @@ on:
       - "mcq-round-auto-advance.patch.xz.b64"
       - "mcq-round-extra-star-filters.patch.xz.b64"
       - "validate-kotlin-escapes.py"
+      - "mcq-progress-safety.py"
+      - "mcq-progress-ui-inspect.py"
+      - "mcq-progress-ring.py"
   workflow_dispatch:
 
 permissions:
