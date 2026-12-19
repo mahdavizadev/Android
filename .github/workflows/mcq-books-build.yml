@@ -22,6 +22,7 @@ on:
       - "mcq-study-ui-fix.py"
       - "mcq-study-answer-toolbar.py"
       - "mcq-study-simplify-controls.py"
+      - "mcq-study-followup-controls.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -322,6 +323,14 @@ jobs:
           grep -q 'onOptionSelected = { _ -> viewModel.markSeen(question) }' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           grep -q 'Show more' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
           ! grep -q 'text = stringResource(if (revealed) R.string.study_hide_answer else R.string.show_answer)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+
+      - name: Add auto-next, star position, and question label
+        run: |
+          python mcq-study-followup-controls.py
+          grep -q 'viewModel.markSeen(item)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Move star button to bottom' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Chapter \${question.chapter} · Question \${question.number}' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onOptionSelected(option.label, isCorrect)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
 
       - name: Inspect RTL option layout source
         run: |
