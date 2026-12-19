@@ -23,6 +23,7 @@ on:
       - "mcq-study-answer-toolbar.py"
       - "mcq-study-simplify-controls.py"
       - "mcq-study-followup-controls.py"
+      - "mcq-chapter-completion-floating-start.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -331,6 +332,14 @@ jobs:
           grep -q 'Move star button to bottom' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           grep -q 'Chapter \${question.chapter} · Question \${question.number}' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           grep -q 'onOptionSelected(option.label, isCorrect)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
+      - name: Return to book after chapter completion and keep study action floating
+        run: |
+          python mcq-chapter-completion-floating-start.py
+          grep -q 'val chapterFinished =' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'if (chapterFinished)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'tonalElevation = 2.dp' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+          grep -q 'Modifier.*weight(1f)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
 
       - name: Inspect RTL option layout source
         run: |
