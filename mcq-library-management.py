@@ -36,23 +36,24 @@ def screen(s):
     var renameSaving by remember { mutableStateOf(false) }
 ''')
  s=s.replace('    val clipboard = LocalClipboardManager.current\n','    val clipboard = LocalClipboardManager.current\n    val scope = rememberCoroutineScope()\n')
- header='''                        IconButton(onClick = onOpenSettings) {
-                            Icon(
-                                painterResource(R.drawable.ic_ui_tune),
-                                contentDescription = stringResource(R.string.settings),
-                            )
-                        }'''
- headerNew=header+'''
-                        TextButton(onClick = { sortOrder = when(sortOrder) {
+ title='''                    Text(
+                        text = stringResource(R.string.library_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                    )'''
+ titleNew='''                    Text(
+                        text = stringResource(R.string.library_title) + " · " + when(sortOrder) {
+                            "name_desc" -> "Z–A"; "questions" -> "Questions"; "progress_desc" -> "Progress ↓"; "progress_asc" -> "Progress ↑"; else -> "A–Z"
+                        },
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { sortOrder = when(sortOrder) {
                             "name_asc" -> "name_desc"; "name_desc" -> "questions"; "questions" -> "progress_desc"; "progress_desc" -> "progress_asc"; else -> "name_asc"
-                        } }) {
-                            Text("Sort: " + when(sortOrder) {
-                                "name_desc" -> "Z–A"; "questions" -> "Questions"; "progress_desc" -> "Progress ↓"; "progress_asc" -> "Progress ↑"; else -> "A–Z"
-                            })
-                        }'''
- if 'Text("Sort: " + when(sortOrder)' not in s:
-  if header not in s: raise SystemExit("Library header sort insertion point missing")
-  s=s.replace(header,headerNew,1)
+                        } },
+                    )'''
+ if 'modifier = Modifier.clickable { sortOrder = when(sortOrder)' not in s:
+  if title not in s: raise SystemExit("Library title sort insertion point missing")
+  s=s.replace(title,titleNew,1)
  old='''            if (list != null && list.isEmpty()) {
                 item(key = "empty") { EmptyLibrary() }
             }
