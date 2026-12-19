@@ -64,7 +64,7 @@ def screen(s):
             }
 '''
  new='''            if (list != null && list.isEmpty()) item(key = "empty") { EmptyLibrary() }
-            val sortedBooks=remember(list,sortOrder) {
+            val sortedBooks=run {
                 val source=list.orEmpty()
                 when(sortOrder) {
                     "name_desc"->source.sortedByDescending{it.name.lowercase()}
