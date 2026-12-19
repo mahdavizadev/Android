@@ -24,7 +24,7 @@ def vm(s):
 
 '''+a,1)
 def screen(s):
- s=s.replace('import androidx.compose.material3.ExperimentalMaterial3Api\n','import androidx.compose.material3.ExperimentalMaterial3Api\nimport androidx.compose.material3.DropdownMenu\nimport androidx.compose.material3.DropdownMenuItem\n')
+ s=s.replace('import androidx.compose.material3.ExperimentalMaterial3Api\n','import androidx.compose.material3.ExperimentalMaterial3Api\nimport androidx.compose.foundation.layout.Box\nimport androidx.compose.material3.DropdownMenu\nimport androidx.compose.material3.DropdownMenuItem\n')
  s=s.replace('import androidx.compose.runtime.remember\n','import androidx.compose.runtime.remember\nimport androidx.compose.runtime.rememberCoroutineScope\n')
  s=s.replace('import androidx.lifecycle.compose.collectAsStateWithLifecycle\n','import androidx.lifecycle.compose.collectAsStateWithLifecycle\nimport kotlinx.coroutines.launch\n')
  s=s.replace('    var showQuestionSearch by rememberSaveable { mutableStateOf(false) }\n','''    var showQuestionSearch by rememberSaveable { mutableStateOf(false) }
@@ -48,7 +48,7 @@ def screen(s):
                 item(key = "sort-controls") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.xs),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(list.size.toString()+" books",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        androidx.compose.material3.Box {
+                        Box {
                             TextButton(onClick={showSortMenu=true}) { Text("Sort: "+when(sortOrder) {
                                 "name_desc"->"Name Z–A";"questions"->"Most questions";"progress_desc"->"Most progress";"progress_asc"->"Least progress";else->"Name A–Z"
                             }) }
