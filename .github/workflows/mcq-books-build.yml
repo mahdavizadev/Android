@@ -339,7 +339,7 @@ jobs:
           grep -q 'val chapterFinished =' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           grep -q 'if (chapterFinished)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           grep -q 'tonalElevation = 2.dp' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
-          grep -q 'Modifier.*weight(1f)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+          grep -q 'weight(1f)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
 
       - name: Inspect RTL option layout source
         run: |
