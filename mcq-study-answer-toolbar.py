@@ -87,7 +87,7 @@ s = once(
     "    textSize: QuestionTextSize,\n    correctAnswerLabel: String? = null,\n    fallback: @Composable () -> Unit,\n) {",
     "pass correct answer label",
 )
-s = once(s, ".padding(horizontal = 12.dp, vertical = 20.dp),",
+s = once(s, ".padding(horizontal = 16.dp, vertical = 20.dp),",
          ".padding(horizontal = 12.dp, vertical = 10.dp),", "compact outer padding")
 s = once(s, "verticalArrangement = Arrangement.spacedBy(14.dp),",
          "verticalArrangement = Arrangement.spacedBy(8.dp),", "compact outer spacing")
