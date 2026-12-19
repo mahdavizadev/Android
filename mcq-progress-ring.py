@@ -23,4 +23,4 @@ replace_once(p, '    val questions = data?.questions.orEmpty()\n    val totalFou
 replace_once(p, '                    } else if (data != null) {\n                        Box {\n', '                    } else if (data != null) {\n                        CircularProgressIndicator(progress = { bookProgress.coerceIn(0f, 1f) }, modifier = Modifier.padding(end = 8.dp).size(28.dp), strokeWidth = 2.dp, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)\n                        Box {\n', "show chapter screen ring")
 # Apply library rename and sorting after the progress-ring edits.
 exec(compile(Path("mcq-library-management.py").read_text(encoding="utf-8"), "mcq-library-management.py", "exec"))
-print("Added book-wide progress ring, safe book rename, and library sorting; CI retry with sort control in existing library header.")
+print("Added book-wide progress ring, safe book rename, and library sorting; CI retry using clickable library title for sort selection.")
