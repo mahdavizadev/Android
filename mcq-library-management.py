@@ -42,14 +42,16 @@ def screen(s):
                         fontWeight = FontWeight.Bold,
                     )'''
  titleNew='''                    Text(
-                        text = stringResource(R.string.library_title) + " · " + when(sortOrder) {
-                            "name_desc" -> "Z–A"; "questions" -> "Questions"; "progress_desc" -> "Progress ↓"; "progress_asc" -> "Progress ↑"; else -> "A–Z"
-                        },
+                        text = stringResource(R.string.library_title) + " · " + sortOrder,
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { sortOrder = when(sortOrder) {
-                            "name_asc" -> "name_desc"; "name_desc" -> "questions"; "questions" -> "progress_desc"; "progress_desc" -> "progress_asc"; else -> "name_asc"
-                        } },
+                        modifier = Modifier.clickable {
+                            sortOrder = if (sortOrder == "name_asc") "name_desc"
+                                else if (sortOrder == "name_desc") "questions"
+                                else if (sortOrder == "questions") "progress_desc"
+                                else if (sortOrder == "progress_desc") "progress_asc"
+                                else "name_asc"
+                        },
                     )'''
  if 'modifier = Modifier.clickable { sortOrder = when(sortOrder)' not in s:
   if title not in s: raise SystemExit("Library title sort insertion point missing")
