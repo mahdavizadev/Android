@@ -1,7 +1,7 @@
 # Trigger CI for every final patch revision before review.
 # AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
-# Final verification: interactive quiz feedback and coordinated five-palette themes.
+# Final verification: corrected interactive quiz selection state and five palettes.
 name: Build MCQ Books APK
 
 on:
