@@ -5,7 +5,7 @@ base = Path("MCQBooks/app/src/main/java/com/mcqbooks/study")
 # not QuestionPage (which intentionally has no ViewModel reference).
 p = base / "ui/study/StudyScreen.kt"
 s = p.read_text(encoding="utf-8")
-s = s.replace("onOptionSelected = { _ -> viewModel.markSeen(question) },", "onOptionSelected = { _, _ -> onOptionSelected(it, _) },") if False else s
+s = s.replace("onOptionSelected = { _ -> viewModel.markSeen(question) },", "onOptionSelected = { _ -> viewModel.markSeen(question) },") if False else s
 # Remove the invalid argument from the previous patch; the next section wires it correctly.
 if "onOptionSelected = { _ -> viewModel.markSeen(question) }," not in s:
     raise SystemExit("Expected previous invalid callback not found")
@@ -133,11 +133,14 @@ p.write_text(s, encoding="utf-8")
 # and prevents a second selection before the next question.
 p = base / "ui/study/TextQuestionContent.kt"
 s = p.read_text(encoding="utf-8")
-s = s.replace("onOptionSelected: (String) -> Unit = {},", "onOptionSelected: (String, Boolean) -> Unit = {},", 1)
-s = s.replace("modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && !correctAnswerLabel.isNullOrBlank()) {\n                        selectedOptionLabel = option.label\n                        onOptionSelected(option.label)\n                    },",
+s = s.replace("onOptionSelected: (String) -> Unit = {},", "onOptionSelected: (String, Boolean) -> Unit = { _, _ -> },", 1)
+s = s.replace("modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && !correctAnswerLabel.isNullOrBlank()) {
+                        selectedOptionLabel = option.label
+                        onOptionSelected(option.label)
+                    },",
 """modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && selectedOptionLabel == null && !correctAnswerLabel.isNullOrBlank()) {
                         selectedOptionLabel = option.label
                         onOptionSelected(option.label, isCorrect)
                     },""", 1)
 p.write_text(s, encoding="utf-8")
-print("Fixed callback scope; added correct-answer auto-next, star position toggle, and explicit question numbering.")
+print("Fixed callback scope and default lambda; added correct-answer auto-next, star position toggle, and explicit question numbering.")
