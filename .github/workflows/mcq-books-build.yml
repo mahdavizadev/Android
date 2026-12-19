@@ -21,6 +21,7 @@ on:
       - "mcq-markdown-html-table-fix.py"
       - "mcq-study-ui-fix.py"
       - "mcq-study-answer-toolbar.py"
+      - "mcq-study-simplify-controls.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -314,6 +315,13 @@ jobs:
           grep -q 'onOptionSelected' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
           grep -q 'ThemePalette.LAVENDER' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/theme/Theme.kt
           grep -q 'ThemePalette.AMBER' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/settings/SettingsScreen.kt
+
+      - name: Simplify study controls and collapse chapter details
+        run: |
+          python mcq-study-simplify-controls.py
+          grep -q 'onOptionSelected = { _ -> viewModel.markSeen(question) }' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Show more' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+          ! grep -q 'text = stringResource(if (revealed) R.string.study_hide_answer else R.string.show_answer)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
 
       - name: Inspect RTL option layout source
         run: |
