@@ -307,6 +307,14 @@ jobs:
           grep -q 'Alignment.TopEnd' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           ! grep -q 'delay(250)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
 
+      - name: Fix answer reveal, enable quiz options, and add five color themes
+        run: |
+          python mcq-interactive-quiz-themes.py
+          grep -q 'correctAnswerLabel = question.answerLabel' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onOptionSelected' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+          grep -q 'ThemePalette.LAVENDER' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/theme/Theme.kt
+          grep -q 'ThemePalette.AMBER' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/settings/SettingsScreen.kt
+
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
