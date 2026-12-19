@@ -355,6 +355,13 @@ jobs:
           grep -q 'reconcileHistoryCounters(row.id)' MCQBooks/app/src/main/java/com/mcqbooks/study/data/progress/ProgressStore.kt
           grep -q 'assertEquals(1, a.seenCount)' MCQBooks/app/src/test/java/com/mcqbooks/study/ProgressTest.kt
 
+      - name: Add persistent book-wide circular progress ring
+        run: |
+          python mcq-progress-ring.py
+          grep -q 'val bookProgress by viewModel.bookProgress.collectAsStateWithLifecycle()' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'CircularProgressIndicator' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/ChapterListScreen.kt
+          grep -q 'mutableBookProgress.value' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyViewModel.kt
+
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
