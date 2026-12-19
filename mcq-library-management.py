@@ -24,7 +24,7 @@ def vm(s):
 
 '''+a,1)
 def screen(s):
- s=s.replace('import androidx.compose.material3.ExperimentalMaterial3Api\n','import androidx.compose.material3.ExperimentalMaterial3Api\nimport androidx.compose.foundation.layout.Box\nimport androidx.compose.material3.DropdownMenu\nimport androidx.compose.material3.DropdownMenuItem\n')
+ s=s.replace('import androidx.compose.material3.ExperimentalMaterial3Api\n','import androidx.compose.material3.ExperimentalMaterial3Api\n')
  s=s.replace('import androidx.compose.runtime.remember\n','import androidx.compose.runtime.remember\nimport androidx.compose.runtime.rememberCoroutineScope\n')
  s=s.replace('import androidx.lifecycle.compose.collectAsStateWithLifecycle\n','import androidx.lifecycle.compose.collectAsStateWithLifecycle\nimport kotlinx.coroutines.launch\n')
  s=s.replace('    var showQuestionSearch by rememberSaveable { mutableStateOf(false) }\n','''    var showQuestionSearch by rememberSaveable { mutableStateOf(false) }
@@ -48,16 +48,11 @@ def screen(s):
                 item(key = "sort-controls") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.xs),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                         Text(list.size.toString()+" books",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Box {
-                            TextButton(onClick={showSortMenu=true}) { Text("Sort: "+when(sortOrder) {
-                                "name_desc"->"Name Z–A";"questions"->"Most questions";"progress_desc"->"Most progress";"progress_asc"->"Least progress";else->"Name A–Z"
-                            }) }
-                            DropdownMenu(expanded=showSortMenu,onDismissRequest={showSortMenu=false}) {
-                                listOf("name_asc" to "Name A–Z","name_desc" to "Name Z–A","questions" to "Most questions","progress_desc" to "Most progress","progress_asc" to "Least progress").forEach { (key,label)->
-                                    DropdownMenuItem(text={Text(label)},onClick={sortOrder=key;showSortMenu=false})
-                                }
-                            }
-                        }
+                        TextButton(onClick={sortOrder=when(sortOrder) {
+                            "name_asc"->"name_desc";"name_desc"->"questions";"questions"->"progress_desc";"progress_desc"->"progress_asc";else->"name_asc"
+                        }}) { Text("Sort: "+when(sortOrder) {
+                            "name_desc"->"Name Z–A";"questions"->"Most questions";"progress_desc"->"Most progress";"progress_asc"->"Least progress";else->"Name A–Z"
+                        }+"  ↻") }
                     }
                 }
             }
@@ -103,13 +98,7 @@ def screen(s):
                     Text(
                         text = total.toString(),
 '''
- b='''                var menuExpanded by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick={menuExpanded=true}) { Text("⋮",style=MaterialTheme.typography.titleLarge) }
-                    DropdownMenu(expanded=menuExpanded,onDismissRequest={menuExpanded=false}) {
-                        DropdownMenuItem(text={Text("Rename")},onClick={menuExpanded=false;onRename()})
-                    }
-                }
+ b='''                IconButton(onClick=onRename) { Text("✎",style=MaterialTheme.typography.titleLarge) }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = total.toString(),
