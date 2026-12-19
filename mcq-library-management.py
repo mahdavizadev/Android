@@ -118,4 +118,6 @@ def screen(s):
 edit("data/db/Daos.kt",dao)
 edit("ui/library/LibraryViewModel.kt",vm)
 edit("ui/library/LibraryScreen.kt",screen)
+p=root/"ui/library/LibraryScreen.kt"
+print("\n".join(f"{i+1}: {line}" for i,line in enumerate(p.read_text(encoding="utf-8").splitlines()) if 205 <= i+1 <= 220))
 print("Added non-destructive book rename and sorting.")
