@@ -62,7 +62,7 @@ p = ROOT / "data/progress/Progress.kt"
 replace_once(
     p,
     '            seen = row.seen || entry.seen,\n            lastSeenAt = listOfNotNull(row.lastSeenAt, entry.lastSeenAt).maxOrNull(),\n',
-    '            seen = row.seen || entry.seen,\n            starHits = maxOf(row.starHits, if (entry.starred) 1 else 0),\n            seenCount = maxOf(row.seenCount, if (entry.seen) 1 else 0),\n            lastSeenAt = listOfNotNull(row.lastSeenAt, entry.lastSeenAt).maxOrNull(),\n',
+    '            seen = row.seen || entry.seen,\n            starHits = maxOf(row.starHits, if (row.starred || entry.starred) 1 else 0),\n            seenCount = maxOf(row.seenCount, if (row.seen || entry.seen) 1 else 0),\n            lastSeenAt = listOfNotNull(row.lastSeenAt, entry.lastSeenAt).maxOrNull(),\n',
     "preserve legacy backup counters",
 )
 
