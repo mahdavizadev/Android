@@ -18,6 +18,7 @@ on:
       - "apply-mcq-chapter-map.py"
       - "mcq-markdown-import.py"
       - "mcq-markdown-html-table-fix.py"
+      - "mcq-study-ui-fix.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -275,6 +276,13 @@ jobs:
         run: |
           python mcq-markdown-html-table-fix.py
           python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
+
+      - name: Keep study controls visible and polish structured JSON question rendering
+        run: |
+          python mcq-study-ui-fix.py
+          grep -q 'val showChrome = true' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          ! grep -q 'delay(4000)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'QUESTION' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
 
       - name: Inspect RTL option layout source
         run: |
