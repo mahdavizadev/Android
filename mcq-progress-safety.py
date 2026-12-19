@@ -73,4 +73,11 @@ replace_once(
     "legacy backup counter assertions",
 )
 
+replace_once(
+    TESTS,
+    '        val existing = listOf(question(1, "a", starred = true, seen = true, lastSeenAt = 3))\n',
+    '        val existing = listOf(question(1, "a", starred = true, seen = true, lastSeenAt = 3).copy(starHits = 1, seenCount = 1))\n',
+    "idempotent import starts with normalized legacy counters",
+)
+
 print("Applied MCQ Books progress-safety hardening.")
