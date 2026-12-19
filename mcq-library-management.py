@@ -104,7 +104,7 @@ def screen(s):
                         text = total.toString(),
 '''
  b='''                var menuExpanded by remember { mutableStateOf(false) }
-                androidx.compose.material3.Box {
+                Box {
                     IconButton(onClick={menuExpanded=true}) { Text("⋮",style=MaterialTheme.typography.titleLarge) }
                     DropdownMenu(expanded=menuExpanded,onDismissRequest={menuExpanded=false}) {
                         DropdownMenuItem(text={Text("Rename")},onClick={menuExpanded=false;onRename()})
