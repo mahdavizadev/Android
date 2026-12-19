@@ -68,6 +68,9 @@ once(p,'''                Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {''')
+once(p,'''                            text = option.text,
+                            color = colors.onSurface,''','''                            text = option.text,
+                            color = optionForeground,''')
 once(p,'''                        if (correctAnswerLabel.matchesOption(option.label)) {
                             Surface(
                                 color = androidx.compose.ui.graphics.Color(0xFFE2F4E8),
