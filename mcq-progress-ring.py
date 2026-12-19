@@ -15,7 +15,7 @@ p = ROOT / "ui/study/StudyViewModel.kt"
 replace_once(
     p,
     '    private val mutableState = MutableStateFlow<StudyState?>(null)\n    val state: StateFlow<StudyState?> = mutableState.asStateFlow()\n',
-    '    private val mutableState = MutableStateFlow<StudyState?>(null)\n    val state: StateFlow<StudyState?> = mutableState.asStateFlow()\n    private val mutableBookProgress = MutableStateFlow(0f)\n    val bookProgress: StateFlow<Float> = mutableBookProgress.asStateFlow()\n',
+    '    private val mutableState = MutableStateFlow<StudyState?>(null)\n    val state: StateFlow<StudyState?> = mutableState.asStateFlow()\n    private val mutableBookProgress = MutableStateFlow(0f)\n    val bookProgress: StateFlow<Float> = mutableBookProgress.asStateFlow()\n    private var progressBookId: Long? = null\n',
     "book-wide progress state",
 )
 replace_once(
