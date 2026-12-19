@@ -19,6 +19,7 @@ on:
       - "mcq-markdown-import.py"
       - "mcq-markdown-html-table-fix.py"
       - "mcq-study-ui-fix.py"
+      - "mcq-study-answer-toolbar.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -283,6 +284,27 @@ jobs:
           grep -q 'val showChrome = true' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           ! grep -q 'delay(4000)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           grep -q 'QUESTION' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
+      - name: Add green correct-answer marker and move study controls above the question
+        run: |
+          python mcq-study-answer-toolbar.py
+          python - <<'PY'
+          from pathlib import Path
+          study = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt")
+          source = study.read_text(encoding="utf-8")
+          old = "        AnimatedVisibility(\n            visible = revealed,\n"
+          new = (
+              "        val structuredTextQuestion = question.imagePath?.startsWith(\"images/text_\") == true\n"
+              "        AnimatedVisibility(\n"
+              "            visible = revealed && !(structuredTextQuestion && !question.answerLabel.isNullOrBlank() && question.answerImagePath == null),\n"
+          )
+          if source.count(old) != 1:
+              raise SystemExit("Could not identify the answer panel for compact JSON answer display")
+          study.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+          grep -q 'correctAnswerLabel.matchesOption' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+          grep -q 'Alignment.TopEnd' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          ! grep -q 'delay(250)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
 
       - name: Inspect RTL option layout source
         run: |
