@@ -21,7 +21,7 @@ replace_once(
 replace_once(
     p,
     '        opened = bookId to sessionKey\n        job = viewModelScope.launch {\n',
-    '        opened = bookId to sessionKey\n        mutableBookProgress.value = 0f\n        job = viewModelScope.launch {\n',
+    '        if (progressBookId != bookId) {\n            mutableBookProgress.value = 0f\n            progressBookId = bookId\n        }\n        opened = bookId to sessionKey\n        job = viewModelScope.launch {\n',
     "reset progress while a different book opens",
 )
 replace_once(
