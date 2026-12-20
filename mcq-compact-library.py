@@ -31,12 +31,24 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
                 horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = book.name,
-                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 1,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = book.name,
+                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "✎",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable(onClick = onRename)
+                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.ui_book_chapters, book.chapters),
                         style = MaterialTheme.typography.labelSmall,
@@ -75,13 +87,6 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                IconButton(onClick = onRename) {
-                    Text(
-                        text = "✎",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 StatusPill(
                     text = stringResource(R.string.ui_starred_count, book.starred),
                     icon = R.drawable.ic_ui_star,
