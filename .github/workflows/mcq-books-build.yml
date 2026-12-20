@@ -383,31 +383,11 @@ jobs:
           print("Compact library card checks passed.")
           PY
 
-      - name: Restore rename action on compact book cards
+      - name: Verify rename action on compact book cards
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          import re
-          path = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt")
-          source = path.read_text(encoding="utf-8")
-          old = "private fun BookCard(book: LibraryBook, onClick: () -> Unit) {"
-          new = "private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit) {"
-          if old not in source:
-              raise SystemExit("Expected compact BookCard signature was not found; refusing unsafe edit.")
-          source = source.replace(old, new, 1)
-          anchor = """                StatusPill(
-                    text = stringResource(R.string.ui_starred_count, book.starred),"""
-          replacement = """                TextButton(onClick = onRename) { Text("Rename") }
-                StatusPill(
-                    text = stringResource(R.string.ui_starred_count, book.starred),"""
-          if anchor not in source:
-              raise SystemExit("Could not locate compact card footer; refusing unsafe edit.")
-          source = source.replace(anchor, replacement, 1)
-          path.write_text(source, encoding="utf-8")
-          assert "private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit)" in source
-          assert "TextButton(onClick = onRename)" in source
-          print("Restored rename action on compact book cards.")
-          PY
+          grep -q 'private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q 'TextButton(onClick = onRename)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          echo 'Compact card rename action verified.'
 
       - name: Inspect RTL option layout source
         run: |
