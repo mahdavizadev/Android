@@ -8,12 +8,12 @@ imports = [
     "import androidx.compose.material3.Icon",
     "import androidx.compose.material3.IconButton",
 ]
-package_line = "package com.mcqbooks.study.ui.library\\n"
+package_line = "package com.mcqbooks.study.ui.library\n"
 if package_line not in source:
     raise SystemExit("Could not locate LibraryScreen package declaration")
 for line in imports:
     if line not in source:
-        source = source.replace(package_line, package_line + line + "\\n", 1)
+        source = source.replace(package_line, package_line + line + "\n", 1)
 start = source.find("@Composable\nprivate fun BookCard(")
 end = source.find("\n@Composable\nprivate fun ImportCard", start)
 if start < 0 or end < 0:
