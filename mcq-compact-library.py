@@ -8,7 +8,7 @@ if start < 0 or end < 0:
     raise SystemExit("Could not locate the complete BookCard function")
 
 replacement = '''@Composable
-private fun BookCard(book: LibraryBook, onClick: () -> Unit) {
+private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit) {
     val total = rememberAnimatedInt(book.total)
     Card(
         modifier = Modifier
@@ -72,6 +72,7 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(onClick = onRename) { Text("Rename") }
                 StatusPill(
                     text = stringResource(R.string.ui_starred_count, book.starred),
                     icon = R.drawable.ic_ui_star,
