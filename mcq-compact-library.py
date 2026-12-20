@@ -2,6 +2,18 @@ from pathlib import Path
 
 path = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt")
 source = path.read_text(encoding="utf-8")
+imports = [
+    "import androidx.compose.material.icons.Icons",
+    "import androidx.compose.material.icons.outlined.Edit",
+    "import androidx.compose.material3.Icon",
+    "import androidx.compose.material3.IconButton",
+]
+package_line = "package com.mcqbooks.study.ui.library\\n"
+if package_line not in source:
+    raise SystemExit("Could not locate LibraryScreen package declaration")
+for line in imports:
+    if line not in source:
+        source = source.replace(package_line, package_line + line + "\\n", 1)
 start = source.find("@Composable\nprivate fun BookCard(")
 end = source.find("\n@Composable\nprivate fun ImportCard", start)
 if start < 0 or end < 0:
@@ -72,7 +84,13 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                IconButton(onClick = onRename) {\n                    Icon(\n                        imageVector = Icons.Outlined.Edit,\n                        contentDescription = "Rename book",\n                        modifier = Modifier.size(18.dp),\n                    )\n                }
+                IconButton(onClick = onRename) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Rename book",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 StatusPill(
                     text = stringResource(R.string.ui_starred_count, book.starred),
                     icon = R.drawable.ic_ui_star,
