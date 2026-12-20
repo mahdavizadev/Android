@@ -72,7 +72,7 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = onRename) { Text("Rename") }
+                IconButton(onClick = onRename) {\n                    Icon(\n                        imageVector = Icons.Outlined.Edit,\n                        contentDescription = "Rename book",\n                        modifier = Modifier.size(18.dp),\n                    )\n                }
                 StatusPill(
                     text = stringResource(R.string.ui_starred_count, book.starred),
                     icon = R.drawable.ic_ui_star,
