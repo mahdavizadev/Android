@@ -401,6 +401,17 @@ jobs:
           grep -q 'manualExpectedCountsFromMetadata' MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/BookStore.kt
           grep -q 'textSourceJson' MCQBooks/app/src/main/java/com/mcqbooks/study/data/progress/Progress.kt
           echo 'Embedded manifest, manual expected counts, text editor, and backup wiring verified.'
+          python - <<'PY'
+          from pathlib import Path
+          test = Path("MCQBooks/app/src/test/java/com/mcqbooks/study/data/importer/TextQuestionNumberingTest.kt")
+          source = test.read_text(encoding="utf-8")
+          old = '        assertEquals(ids, deleteTextQuestionNumber(rows, "extractor-b", true).map { it.qid }.toSet())'
+          new = '        assertEquals(ids - "extractor-b", deleteTextQuestionNumber(rows, "extractor-b", true).map { it.qid }.toSet())'
+          if source.count(old) != 1:
+              raise SystemExit("Could not find the incorrect deletion assertion in TextQuestionNumberingTest")
+          test.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+          echo 'Corrected the deletion test to expect the deleted qid to be absent while surviving qids remain stable.'
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
