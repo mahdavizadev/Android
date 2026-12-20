@@ -467,7 +467,7 @@ jobs:
         if: always()
         run: |
           echo "===== FAILING TEST SOURCE ====="
-          TEST=MCQBooks/app/src/test/java/com/mcqbooks/study/TextQuestionNumberingTest.kt
+          TEST=MCQBooks/app/src/test/java/com/mcqbooks/study/data/importer/TextQuestionNumberingTest.kt
           if [ -f "$TEST" ]; then nl -ba "$TEST" | sed -n '1,180p'; else echo "Test source not found at expected path"; find MCQBooks/app/src/test -iname '*TextQuestionNumbering*' -print; fi
           echo "===== TEST XML ASSERTION DETAILS ====="
           find MCQBooks/app/build/test-results/testDebugUnitTest -name '*.xml' -print0 | xargs -0 grep -n -A8 -B4 'existingQidsNeverChangeDuringRenumbering' || true
