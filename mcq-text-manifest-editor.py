@@ -7,7 +7,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parent
 PARTS = [ROOT / "mcq-text-manifest-editor.patch.xz.b64"] + [
-    ROOT / f"mcq-text-manifest-editor.patch.{index:02}.b64" for index in range(2, 6)
+    ROOT / f"mcq-text-manifest-editor.patch.{index:02}.b64" for index in range(2, 7)
 ]
 PATCH_FILE = ROOT / "mcq-text-manifest-editor.patch"
 encoded = "".join(part.read_text(encoding="ascii").strip() for part in PARTS)
