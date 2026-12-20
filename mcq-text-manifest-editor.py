@@ -1,3 +1,4 @@
+# CI diagnostic follow-up: retain the generated test report for the stable-qid regression.
 #!/usr/bin/env python3
 """Apply the embedded-manifest and text-question-editor patch to the CI-extracted MCQBooks tree."""
 from pathlib import Path
