@@ -44,7 +44,7 @@ on:
       - "mcq-progress-ring.py"
       - "mcq-compact-library.py"
       - "mcq-text-manifest-editor.py"
-      - "mcq-text-manifest-editor.patch.xz.b64"
+      - "mcq-text-manifest-editor.patch.*.b64"
   workflow_dispatch:
 
 permissions:
