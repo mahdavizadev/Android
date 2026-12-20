@@ -186,3 +186,14 @@
 - The library remains a vertically scrollable list; the Add Book floating action remains unchanged.
 - No database, migrations, book files, question records, progress counters, or backup data are modified.
 - Exact-commit extractor tests, Android unit tests, APK build, package identity verification, and APK artifact inspection are pending.
+
+
+## Embedded text manifest, warning cleanup, and question editor
+- `questions_answers.json` reads its optional `manifest` object directly. Schema/version, integer chapter totals, duplicate chapter numbers, and the declared sum are checked; invalid manifests produce a warning and fall back to `validation_report.txt` counts. Unknown keys and optional printed-page fields are ignored.
+- Expected-count priority is manual chapter values first, embedded manifest second, and legacy validation-report counts third. Manual text-book values (including an explicitly cleared value) are stored in the existing `books.pagesJson` metadata column; no Room schema change or migration is introduced. Manifest chapters with no question records still create a chapter total and display as `0 / expected`.
+- Text-book chapter cards show `found / expected` with a green match or red mismatch. The below-expected summary opens the exact chapter list. Text books have a direct expected-count editor; PDF page management remains unchanged for image/PDF books.
+- Text-only books no longer show the crop-check badge, PDF page attachment/re-cut actions, the PDF re-cut empty-book instruction, or missing-answer warning chips. Skipped/invalid records, inferred answers, chapter-count mismatches, and extractor review flags remain visible. Missing answers alone are not review warnings.
+- The text-book menu opens a chapter/question editor with stem, four Persian options, source, and correct-answer selection. Add/delete operations renumber only display numbers, preserve existing qids and their progress/history, soft-delete questions, and update rendered images, sidecars, `questions_answers.json`, and `book.json`.
+- Local edit overrides and deletion tombstones are applied when the original extractor JSON is imported again, so matching qids retain edits and study progress. Progress backups carry text source JSON, local edit overrides, expected counts, and manual-count metadata, and restore the edited text source before reconciling progress.
+- Regression tests cover manifest parsing/fallback/invalid data, zero-question chapters, expected-count priority, manual-count persistence, add/delete renumbering, qid stability, text crop-warning suppression, and backup round-tripping of text edits.
+- CI verification is pending on this PR head. Physical-device import/edit/re-import and backup-restore behavior cannot be established by CI alone and require phone testing.
