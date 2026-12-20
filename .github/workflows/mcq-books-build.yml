@@ -43,6 +43,8 @@ on:
       - "mcq-progress-ui-inspect.py"
       - "mcq-progress-ring.py"
       - "mcq-compact-library.py"
+      - "mcq-text-manifest-editor.py"
+      - "mcq-text-manifest-editor.patch.xz.b64"
   workflow_dispatch:
 
 permissions:
@@ -390,6 +392,15 @@ jobs:
           grep -q 'text = "✎"' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           grep -q '.clickable(onClick = onRename)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           echo 'Compact card rename action verified.'
+
+      - name: Apply embedded manifest and text question editor
+        run: |
+          python mcq-text-manifest-editor.py
+          test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q 'parseManifest' MCQBooks/app/src/main/java/com/mcqbooks/study/data/importer/TextPackageParser.kt
+          grep -q 'manualExpectedCountsFromMetadata' MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/BookStore.kt
+          grep -q 'textSourceJson' MCQBooks/app/src/main/java/com/mcqbooks/study/data/progress/Progress.kt
+          echo 'Embedded manifest, manual expected counts, text editor, and backup wiring verified.'
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
