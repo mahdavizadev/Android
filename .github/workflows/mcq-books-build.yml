@@ -463,6 +463,17 @@ jobs:
       - name: Run unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
 
+      - name: Diagnose text question numbering test
+        if: always()
+        run: |
+          echo "===== FAILING TEST SOURCE ====="
+          TEST=MCQBooks/app/src/test/java/com/mcqbooks/study/TextQuestionNumberingTest.kt
+          if [ -f "$TEST" ]; then nl -ba "$TEST" | sed -n '1,180p'; else echo "Test source not found at expected path"; find MCQBooks/app/src/test -iname '*TextQuestionNumbering*' -print; fi
+          echo "===== TEST XML ASSERTION DETAILS ====="
+          find MCQBooks/app/build/test-results/testDebugUnitTest -name '*.xml' -print0 | xargs -0 grep -n -A8 -B4 'existingQidsNeverChangeDuringRenumbering' || true
+          echo "===== NUMBERING IMPLEMENTATION ====="
+          find MCQBooks/app/src/main/java -iname '*TextQuestionNumbering*' -print -exec sh -c 'nl -ba "$1" | sed -n "1,240p"' _ {} \;
+
       - name: Verify APK identity
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
