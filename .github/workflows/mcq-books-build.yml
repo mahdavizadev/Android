@@ -41,6 +41,7 @@ on:
       - "mcq-progress-safety.py"
       - "mcq-progress-ui-inspect.py"
       - "mcq-progress-ring.py"
+      - "mcq-compact-library.py"
   workflow_dispatch:
 
 permissions:
@@ -365,6 +366,22 @@ jobs:
           grep -q 'CircularProgressIndicator' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/ChapterListScreen.kt
           grep -q 'mutableBookProgress.value' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyViewModel.kt
           grep -q 'private var progressBookId: Long? = null' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyViewModel.kt
+
+      - name: Compact library book cards and remove repeated audit notices
+        run: |
+          python mcq-compact-library.py
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt").read_text(encoding="utf-8")
+          start = source.index("private fun BookCard(")
+          end = source.index("private fun ImportCard", start)
+          card = source[start:end]
+          assert "ui_chapters_verified" not in card
+          assert "ui_no_pages" not in card
+          assert "book_seen" in card and "ui_starred_count" in card
+          assert "SoftProgress(" in card
+          print("Compact library card checks passed.")
+          PY
 
       - name: Inspect RTL option layout source
         run: |
