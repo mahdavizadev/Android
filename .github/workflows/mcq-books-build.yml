@@ -5,6 +5,7 @@
 # AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
 # Final verification: corrected interactive quiz selection state and five palettes.
+# Compact edit icon for book rename.
 name: Build MCQ Books APK
 
 on:
