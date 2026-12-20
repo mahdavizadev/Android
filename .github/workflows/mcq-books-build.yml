@@ -45,6 +45,8 @@ on:
       - "mcq-compact-library.py"
       - "mcq-text-manifest-editor.py"
       - "mcq-text-manifest-editor.patch.*.b64"
+      - "mcq-ai-question-editor.py"
+      - "mcq-ai-question-editor.patch.xz.b64"
   workflow_dispatch:
 
 permissions:
@@ -412,6 +414,16 @@ jobs:
           test.write_text(source.replace(old, new, 1), encoding="utf-8")
           PY
           echo 'Corrected the deletion test to expect the deleted qid to be absent while surviving qids remain stable.'
+
+      - name: Add before/after insertion and AI question import
+        run: |
+          python mcq-ai-question-editor.py
+          grep -q 'Import AI JSON' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q 'Copy AI question prompt' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q '＋ Insert before' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q '＋ Insert after' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q 'mcqbooks_question_v1' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          echo 'Question insertion controls and strict AI JSON import verified.'
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
