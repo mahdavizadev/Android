@@ -387,9 +387,9 @@ jobs:
       - name: Verify rename action on compact book cards
         run: |
           grep -q 'private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-          grep -q 'IconButton(onClick = onRename)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt\n          grep -q 'text = "✎"' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q 'text = "✎"' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q '.clickable(onClick = onRename)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           echo 'Compact card rename action verified.'
-
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
