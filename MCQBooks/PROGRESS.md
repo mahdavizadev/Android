@@ -178,3 +178,11 @@
 - Added regression coverage for multiple single-line HTML chapter tables, all row counts, chapter titles, expected/found totals, and unchanged original question line references. Existing multi-line HTML-table and appendix regression remains in place.
 - The change is applied after the existing Markdown, question-recovery, round-history, and audit patches to the freshly extracted source. The RAR, existing books, Room schema, migrations, and saved study progress are not replaced or modified.
 - Verification pending: run the complete Python suite, Kotlin unit tests, exact-commit debug APK build, package/label check, and artifact inspection on branch `mcq-books/fix-markdown-html-tables-2026-12-18`. Physical-device import of the user's full Infectious Diseases Markdown file remains unverified.
+
+
+## Compact library book cards — 2026-12-20 (CI pending)
+- Removed the per-book chapter verification pill and the repeated "pages not attached" PDF notice from the main library cards. Chapter verification and PDF attachment/recovery functionality elsewhere in the app remain intact.
+- Reworked each card into a compact layout: smaller title and question-count typography, reduced padding and vertical spacing, chapter count under the title, a retained progress bar, and a single footer row for seen count and starred count.
+- The library remains a vertically scrollable list; the Add Book floating action remains unchanged.
+- No database, migrations, book files, question records, progress counters, or backup data are modified.
+- Exact-commit extractor tests, Android unit tests, APK build, package identity verification, and APK artifact inspection are pending.
