@@ -47,6 +47,7 @@ on:
       - "mcq-text-manifest-editor.patch.*.b64"
       - "mcq-ai-question-editor.py"
       - "mcq-ai-question-editor.patch.xz.b64"
+      - "mcq-question-integrity-inspect.py"
   workflow_dispatch:
 
 permissions:
