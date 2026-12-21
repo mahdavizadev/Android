@@ -48,6 +48,7 @@ on:
       - "mcq-ai-question-editor.py"
       - "mcq-ai-question-editor.patch.xz.b64"
       - "mcq-question-integrity-inspect.py"
+      - "mcq-question-integrity-apply.py"
   workflow_dispatch:
 
 permissions:
@@ -459,6 +460,13 @@ jobs:
 
       - name: Inspect exact question-integrity UI and validation sources
         run: python mcq-question-integrity-inspect.py
+
+      - name: Implement question integrity counts, study warnings, and gentle sound
+        run: |
+          python mcq-question-integrity-apply.py
+          grep -q 'missingAnswers = row.missingAnswers' MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/LibraryRepositoryImpl.kt
+          grep -q 'Missing answer' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'optionProblems' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
 
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
