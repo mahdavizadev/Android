@@ -49,6 +49,7 @@ on:
       - "mcq-ai-question-editor.patch.xz.b64"
       - "mcq-question-integrity-inspect.py"
       - "mcq-question-integrity-apply.py"
+      - "mcq-question-integrity-quickfix.py"
   workflow_dispatch:
 
 permissions:
