@@ -2,6 +2,7 @@
 # Include legacy all-time counter fields in progress backup regression tests.
 # Progress durability regression coverage and exact-commit verification.
 # Trigger CI for every final patch revision before review.
+# Rebuild after robust interpolation normalization.
 # AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
 # Final verification: corrected interactive quiz selection state and five palettes.
