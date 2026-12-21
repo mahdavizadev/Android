@@ -103,5 +103,15 @@ edit('ui/book/TextQuestionEditorSheet.kt','''    suspend fun reload() { rows = v
             answer = answerChoices.firstOrNull { target.answerLabel?.startsWith(it) == true }
         }
     }''','editor auto-open selected question')
-edit('ui/study/TextQuestionContent.kt','''text = "QUESTION  \\\\${value.number}",''','''text = "QUESTION  ${value.number}",''','question number interpolation')
+from pathlib import Path as _Path
+import re as _re
+_number_file = root / 'ui/study/TextQuestionContent.kt'
+_number_source = _number_file.read_text(encoding='utf-8')
+_number_lines = _number_source.splitlines(keepends=True)
+_number_hits = [i for i, line in enumerate(_number_lines) if 'QUESTION' in line and 'value.number' in line]
+if len(_number_hits) != 1:
+    raise SystemExit(f'question number interpolation: expected one source line, found {len(_number_hits)}')
+_i = _number_hits[0]
+_number_lines[_i] = _re.sub(r'\\\\?\\$\\{value\\.number\\}', r'${value.number}', _number_lines[_i])
+_number_file.write_text(''.join(_number_lines), encoding='utf-8')
 print('In-study integrity quick-fix editor and question-number display fix applied.')
