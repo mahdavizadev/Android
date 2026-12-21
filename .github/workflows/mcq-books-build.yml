@@ -2,6 +2,7 @@
 # Include legacy all-time counter fields in progress backup regression tests.
 # Progress durability regression coverage and exact-commit verification.
 # Trigger CI for every final patch revision before review.
+# Rebuild after robust interpolation normalization.
 # AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
 # Final verification: corrected interactive quiz selection state and five palettes.
@@ -47,6 +48,9 @@ on:
       - "mcq-text-manifest-editor.patch.*.b64"
       - "mcq-ai-question-editor.py"
       - "mcq-ai-question-editor.patch.xz.b64"
+      - "mcq-question-integrity-inspect.py"
+      - "mcq-question-integrity-apply.py"
+      - "mcq-question-integrity-quickfix.py"
   workflow_dispatch:
 
 permissions:
@@ -455,6 +459,23 @@ jobs:
           done
           echo "===== DATABASE / IMPORT / EXPORT / BACKUP REFERENCES ====="
           grep -R -n -E 'ProgressStore|backup|restore|export|import.*progress|answerLabel|starred|seenCount|starHits|expectedQuestionCount|expected_question_count|review_flags|needs_review' MCQBooks/app/src/main/java/com/mcqbooks/study --include='*.kt' | head -500 || true
+
+      - name: Inspect exact question-integrity UI and validation sources
+        run: python mcq-question-integrity-inspect.py
+
+      - name: Implement question integrity counts, study warnings, and gentle sound
+        run: |
+          python mcq-question-integrity-apply.py
+          grep -q 'missingAnswers = row.missingAnswers' MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/LibraryRepositoryImpl.kt
+          grep -q 'Missing answer' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'optionProblems' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+
+      - name: Add in-study integrity quick-fix editor and correct question numbering
+        run: |
+          python mcq-question-integrity-quickfix.py
+          grep -q 'initialQuestionId = questionId' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onIntegrityFix = { integrityEditorQuestionId = item.questionId }' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'QUESTION  ${value.number}' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
 
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
