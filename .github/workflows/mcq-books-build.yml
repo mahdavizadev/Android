@@ -468,6 +468,13 @@ jobs:
           grep -q 'Missing answer' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
           grep -q 'optionProblems' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
 
+      - name: Add in-study integrity quick-fix editor and correct question numbering
+        run: |
+          python mcq-question-integrity-quickfix.py
+          grep -q 'initialQuestionId = questionId' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onIntegrityFix = { integrityEditorQuestionId = item.questionId }' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'QUESTION  ${value.number}' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
 
