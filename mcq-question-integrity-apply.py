@@ -8,18 +8,27 @@ def edit(rel, old, new, label):
         raise SystemExit(f"{label}: expected one anchor, found {n}")
     p.write_text(s.replace(old, new, 1), encoding="utf-8")
 
-# Counts are derived from existing rows; no schema migration or data rewrite.
 edit("data/db/Daos.kt",
 '''    val seen: Int,
-)''',
+)
+
+/** Library row with the extra fields of database version 3. */''',
 '''    val seen: Int,
     val missingAnswers: Int,
     val optionProblems: Int,
-)''', "library row fields")
+)
+
+/** Library row with the extra fields of database version 3. */''', "library row fields")
 edit("data/db/Daos.kt",
-'''               COALESCE(SUM(q.seen), 0) AS seen
+'''        SELECT b.id AS id, b.name AS name, b.dirName AS dirName, b.sourceKind AS sourceKind, b.style AS style,
+               COUNT(q.questionId) AS total,
+               COALESCE(SUM(q.starred), 0) AS starred,
+               COALESCE(SUM(q.seen), 0) AS seen
         FROM books b LEFT JOIN questions q ON q.bookId = b.id AND q.removed = 0''',
-'''               COALESCE(SUM(q.seen), 0) AS seen,
+'''        SELECT b.id AS id, b.name AS name, b.dirName AS dirName, b.sourceKind AS sourceKind, b.style AS style,
+               COUNT(q.questionId) AS total,
+               COALESCE(SUM(q.starred), 0) AS starred,
+               COALESCE(SUM(q.seen), 0) AS seen,
                COALESCE(SUM(CASE WHEN q.answerLabel IS NULL AND q.answerImagePath IS NULL THEN 1 ELSE 0 END), 0) AS missingAnswers,
                COALESCE(SUM(CASE WHEN q.flagsJson LIKE '%options<4%' OR q.flagsJson LIKE '%option_problem%' THEN 1 ELSE 0 END), 0) AS optionProblems
         FROM books b LEFT JOIN questions q ON q.bookId = b.id AND q.removed = 0''', "library SQL")
@@ -62,14 +71,11 @@ edit("ui/library/LibraryScreen.kt",
             }
             SoftProgress(if (book.total == 0) 0f else book.seen.toFloat() / book.total)
 ''', "library warning indicators")
-
-# A compact per-question warning; play a single gentle tone per study screen, not on every swipe.
 edit("ui/study/StudyScreen.kt",
 '''    val isZoomed = scale.floatValue > 1f
 
     LaunchedEffect(isCurrent, isZoomed) {''',
 '''    val isZoomed = scale.floatValue > 1f
-    val context = LocalContext.current
     val hasMissingAnswer = question.answerLabel.isNullOrBlank() && question.answerImagePath == null
     val hasOptionProblem = question.flagsJson.contains("options<4") || question.flagsJson.contains("option_problem")
     var integrityTonePlayed by rememberSaveable(question.bookId) { mutableStateOf(false) }
@@ -109,5 +115,4 @@ edit("ui/study/StudyScreen.kt",
         }
         // Book images are never tinted or inverted: they always sit on white.
         Box(''', "study warning banner")
-
-print("Question-integrity indicators and gentle one-time study warning applied.")
+print("Question-integrity indicators and gentle study warning applied.")
