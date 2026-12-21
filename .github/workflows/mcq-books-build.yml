@@ -456,6 +456,9 @@ jobs:
           echo "===== DATABASE / IMPORT / EXPORT / BACKUP REFERENCES ====="
           grep -R -n -E 'ProgressStore|backup|restore|export|import.*progress|answerLabel|starred|seenCount|starHits|expectedQuestionCount|expected_question_count|review_flags|needs_review' MCQBooks/app/src/main/java/com/mcqbooks/study --include='*.kt' | head -500 || true
 
+      - name: Inspect exact question-integrity UI and validation sources
+        run: python mcq-question-integrity-inspect.py
+
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
 
