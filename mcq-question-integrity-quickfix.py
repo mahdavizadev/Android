@@ -112,6 +112,6 @@ _number_hits = [i for i, line in enumerate(_number_lines) if 'QUESTION' in line 
 if len(_number_hits) != 1:
     raise SystemExit(f'question number interpolation: expected one source line, found {len(_number_hits)}')
 _i = _number_hits[0]
-_number_lines[_i] = _re.sub(r'\\\\?\\$\\{value\\.number\\}', r'${value.number}', _number_lines[_i])
+_number_lines[_i] = _number_lines[_i].replace('\\\\${value.number}', '${value.number}').replace('\\${value.number}', '${value.number}')
 _number_file.write_text(''.join(_number_lines), encoding='utf-8')
 print('In-study integrity quick-fix editor and question-number display fix applied.')
