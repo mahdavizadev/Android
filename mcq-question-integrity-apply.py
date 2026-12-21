@@ -9,16 +9,28 @@ def edit(rel, old, new, label):
     p.write_text(s.replace(old, new, 1), encoding="utf-8")
 
 edit("data/db/Daos.kt",
-'''    val seen: Int,
-)
-
-/** Library row with the extra fields of database version 3. */''',
-'''    val seen: Int,
+'''data class LibraryBookRow(
+    val id: Long,
+    val name: String,
+    val dirName: String,
+    val sourceKind: String,
+    val style: String?,
+    val total: Int,
+    val starred: Int,
+    val seen: Int,
+)''',
+'''data class LibraryBookRow(
+    val id: Long,
+    val name: String,
+    val dirName: String,
+    val sourceKind: String,
+    val style: String?,
+    val total: Int,
+    val starred: Int,
+    val seen: Int,
     val missingAnswers: Int,
     val optionProblems: Int,
-)
-
-/** Library row with the extra fields of database version 3. */''', "library row fields")
+)''', "library row fields")
 edit("data/db/Daos.kt",
 '''        SELECT b.id AS id, b.name AS name, b.dirName AS dirName, b.sourceKind AS sourceKind, b.style AS style,
                COUNT(q.questionId) AS total,
