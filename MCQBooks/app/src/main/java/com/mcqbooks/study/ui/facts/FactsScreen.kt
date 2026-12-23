@@ -89,7 +89,7 @@ fun FactsScreen(onBack: () -> Unit) {
             from = last.fromPage.toString()
             to = last.toPage.toString()
             ranges.clear()
-            ranges.addAll(last.ranges.map { PageRange(it.book, it.from, it.to) })
+            ranges.addAll(last.ranges.map { PageRange(it.book, it.fromPage, it.toPage) })
             topicKeys = last.topics.map { TopicKey(it.book, it.topic) }
             topicIndex = last.topicIndex.coerceIn(0, (topicKeys.size - 1).coerceAtLeast(0))
         }
@@ -135,12 +135,12 @@ fun FactsScreen(onBack: () -> Unit) {
         val key = keys[topicIndex]; book = key.book; topic = key.topic
         val range = ranges.firstOrNull { it.book == key.book } ?: PageRange(key.book, 0, 9999)
         if (tab == "Today") {
-            repo.saveLastReview(
+            repo.saveLastReview(LastFactsReview(
                 key.book, key.topic, range.from, range.to,
-                ranges.map { LastFactsPageRange(it.book, it.from, it.to) },
+                ranges.map { LastFactsRange(it.book, it.from, it.to) },
                 keys.map { LastFactsTopic(it.book, it.topic) },
                 topicIndex,
-            )
+            ))
         }
     }
     fun openTopic(key: TopicKey, keys: List<TopicKey>, scopeIds: Set<String>? = null) =
