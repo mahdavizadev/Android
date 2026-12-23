@@ -612,7 +612,7 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
                                     val matchingCells = cells.filter { tableKey(it.rowName) == tableKey(row) && tableKey(it.colName) == tableKey(col) }
                                     matchingCells.forEach { f ->
                                         var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
-                                        var actionsOpen by remember(f.id, hide) { mutableStateOf(!hide) }
+                                        var actionsOpen by remember(f.id, hide) { mutableStateOf(false) }
                                         Text(
                                             if (reveal) f.displayText() else "Tap to reveal",
                                             Modifier.fillMaxWidth().clickable {
