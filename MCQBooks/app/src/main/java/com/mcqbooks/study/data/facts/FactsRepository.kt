@@ -58,15 +58,14 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             }
             for (id in batch.removeIds) {
                 val old = dao.findFact(id) ?: continue
-                if (!old.deleted && !shouldKeepFactOnImportRemoval(old)) {
-                    if (old.hasUserChanges()) {
-                        editedRemoved++
-                        keptChanges++
-                        keptOnRemove += id
-                    } else {
-                        dao.upsertFact(old.copy(deleted = true))
-                        removed++
-                    }
+                if (old.deleted || old.mine) continue
+                if (old.hasUserChanges()) {
+                    editedRemoved++
+                    keptChanges++
+                    keptOnRemove += id
+                } else {
+                    dao.upsertFact(old.copy(deleted = true))
+                    removed++
                 }
             }
         }
