@@ -95,7 +95,7 @@ class FactsImportParserTest {
         val base = ImportedFact("x", "Book", "Topic", 1, "source", 2, "other", "drug", "", "", "", false, false, null, null).toEntity(1, 1)
         val edited = base.copy(overridesJson = """{"text":"old edit","stars":3,"type":"drug","drugs":"old drug","final70":true}""")
         val json = kotlinx.serialization.json.Json.parseToJsonElement(
-            factOverridesAfterEdit(edited, "source", 3, "other", "new drug")
+            normalizedFactOverrides(edited, "source", 3, "other", "new drug")
         ).jsonObject
         assertFalse(json.containsKey("text"))
         assertEquals(3, json.getValue("stars").jsonPrimitive.content.toInt())
