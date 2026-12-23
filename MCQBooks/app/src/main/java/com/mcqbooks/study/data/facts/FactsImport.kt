@@ -225,8 +225,9 @@ fun decodeLastFactsReview(raw: String): LastFactsReview? = runCatching {
     val index = (obj["topicIndex"] ?: obj["index"])?.jsonPrimitive?.intOrNull ?: 0
     val book = obj["book"]?.jsonPrimitive?.contentOrNull ?: ranges.firstOrNull()?.book ?: topics.first().book
     val topic = obj["topic"]?.jsonPrimitive?.contentOrNull ?: topics[index.coerceIn(0, topics.lastIndex)].topic
-    val from = obj["fromPage"]?.jsonPrimitive?.intOrNull ?: ranges.firstOrNull()?.fromPage ?: 0
-    val to = obj["toPage"]?.jsonPrimitive?.intOrNull ?: ranges.firstOrNull()?.toPage ?: 0
+    val currentRange = ranges.firstOrNull { it.book == book } ?: ranges.firstOrNull()
+    val from = obj["fromPage"]?.jsonPrimitive?.intOrNull ?: currentRange?.fromPage ?: 0
+    val to = obj["toPage"]?.jsonPrimitive?.intOrNull ?: currentRange?.toPage ?: 0
     val safeRanges = ranges.ifEmpty { listOf(LastFactsRange(book, from, to)) }
     val safeTopics = topics.ifEmpty { listOf(LastFactsTopic(book, topic)) }
     LastFactsReview(book, topic, from, to, safeRanges, safeTopics, index.coerceIn(0, (safeTopics.size - 1).coerceAtLeast(0)))
