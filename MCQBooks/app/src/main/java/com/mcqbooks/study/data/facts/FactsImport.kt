@@ -173,18 +173,6 @@ fun mergeImportedFact(existing: FactEntity?, incoming: ImportedFact, nextOrder: 
 }
 
 
-/** Reconcile editable fields against the imported baseline; retain unrelated overrides. */
-fun factOverridesAfterEdit(existing: FactEntity, text: String, stars: Int, type: String, drugs: String): String {
-    val overrides = runCatching {
-        jsonParser.parseToJsonElement(existing.overridesJson).jsonObject.toMutableMap()
-    }.getOrDefault(mutableMapOf())
-    if (text == existing.text) overrides.remove("text") else overrides["text"] = kotlinx.serialization.json.JsonPrimitive(text)
-    if (stars == existing.stars) overrides.remove("stars") else overrides["stars"] = kotlinx.serialization.json.JsonPrimitive(stars)
-    if (type == existing.type) overrides.remove("type") else overrides["type"] = kotlinx.serialization.json.JsonPrimitive(type)
-    if (drugs == existing.drugs) overrides.remove("drugs") else overrides["drugs"] = kotlinx.serialization.json.JsonPrimitive(drugs)
-    return JsonObject(overrides).toString()
-}
-
 /** A user-created or user-edited fact must never be removed by an import directive. */
 fun shouldKeepFactOnImportRemoval(existing: FactEntity): Boolean = existing.mine || existing.hasUserChanges()
 
