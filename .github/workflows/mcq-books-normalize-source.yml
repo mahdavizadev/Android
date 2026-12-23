@@ -57,7 +57,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add MCQBooks
+          git add -A MCQBooks .github/patches
           if git diff --cached --quiet; then
             echo "MCQBooks source is already normalized."
           else
@@ -71,6 +71,10 @@ jobs:
           base64 -d .github/patches/facts-phase1.part01 | xz -dc > /tmp/facts-phase1.patch
           git apply --check /tmp/facts-phase1.patch
           git apply /tmp/facts-phase1.patch
+          base64 -d .github/patches/facts-phase1-fix.patch.xz.b64 | xz -dc > /tmp/facts-phase1-fix.patch
+          git apply --check /tmp/facts-phase1-fix.patch
+          git apply /tmp/facts-phase1-fix.patch
+          rm -rf .github/patches
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add MCQBooks
