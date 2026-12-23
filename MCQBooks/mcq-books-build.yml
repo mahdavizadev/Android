@@ -1,0 +1,81 @@
+name: Build MCQ Books APK
+
+on:
+  push:
+    branches:
+      - mcq-books/build
+    paths:
+      - ".github/workflows/mcq-books-build.yml"
+      - "mcq-books-final.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Chaquopy needs a build-machine Python with the SAME major.minor as the app's
+      # Python (3.10: the version that has an OpenCV wheel for Android).
+      - name: Set up Python 3.10 for Chaquopy
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Point Chaquopy at that Python
+        run: |
+          python --version
+          python -m pip --version
+          echo "MCQ_BUILD_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+
+      - name: Accept Android SDK licenses and install required packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Extract project archive
+        run: |
+          mkdir -p MCQBooks
+          unzip -q mcq-books-final.zip -d MCQBooks
+          test -f MCQBooks/settings.gradle.kts
+          test -f MCQBooks/app/build.gradle.kts
+          test -f MCQBooks/app/src/main/python/bridge.py
+
+      - name: Build debug APK
+        run: gradle -p MCQBooks :app:assembleDebug
+
+      - name: Run unit tests
+        run: gradle -p MCQBooks :app:testDebugUnitTest
+
+      - name: APK size
+        run: |
+          for f in MCQBooks/app/build/outputs/apk/debug/*.apk; do
+            size=$(stat -c %s "$f")
+            echo "$(basename "$f"): $((size / 1024 / 1024)) MB ($size bytes)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-debug-APK
+          path: MCQBooks/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30

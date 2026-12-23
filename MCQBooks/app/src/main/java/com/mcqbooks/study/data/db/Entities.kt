@@ -1,0 +1,154 @@
+package com.mcqbooks.study.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+const val ORIGIN_AUTO = "auto"
+const val ORIGIN_MANUAL = "manual"
+
+@Entity(tableName = "books", indices = [Index(value = ["name"], unique = true)])
+data class BookEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val style: String?,
+    /** Folder under filesDir/library that holds this book's files. */
+    val dirName: String,
+    val importedAt: Long,
+    /** 'NONE' | 'PDF' | 'IMAGES'. Added in database version 3. */
+    @ColumnInfo(defaultValue = "'NONE'") val sourceKind: String = "NONE",
+    val sourcePath: String? = null,
+    @ColumnInfo(defaultValue = "0") val pageCount: Int = 0,
+    /** JSON array of {"name","chapter"}, one per page. */
+    @ColumnInfo(defaultValue = "'[]'") val pagesJson: String = "[]",
+)
+
+@Entity(
+    tableName = "questions",
+    primaryKeys = ["bookId", "questionId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = BookEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bookId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class QuestionEntity(
+    val bookId: Long,
+    val questionId: String,
+    val chapter: Int,
+    /** Display number: rank among the non-removed questions of the chapter (0 when removed). */
+    val number: Int,
+    /** Rank by sortKey over the whole book. */
+    val position: Int,
+    /** Path relative to the book folder, for example images/ch01_q001.webp. */
+    val imagePath: String?,
+    val answerLabel: String?,
+    val answerImagePath: String?,
+    val flagsJson: String,
+    val starred: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val starHits: Int = 0,
+    val seen: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val seenCount: Int = 0,
+    val lastSeenAt: Long? = null,
+    /** page*100000 + col*10000 + y. Added in database version 3. */
+    @ColumnInfo(defaultValue = "0") val sortKey: Long = 0,
+    @ColumnInfo(defaultValue = "0") val removed: Boolean = false,
+    @ColumnInfo(defaultValue = "'auto'") val origin: String = "auto",
+    val legacyId: String? = null,
+    val page: Int? = null,
+    /** "[x0,y0,x1,y1]" page fractions of the first piece. */
+    val boxJson: String? = null,
+)
+
+/** Per chapter: the typed "in the book" total, the manual green flag and the preview. */
+@Entity(
+    tableName = "chapter_meta",
+    primaryKeys = ["bookId", "chapter"],
+    foreignKeys = [
+        ForeignKey(
+            entity = BookEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bookId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class ChapterMetaEntity(
+    val bookId: Long,
+    val chapter: Int,
+    val actualCount: Int? = null,
+    @ColumnInfo(defaultValue = "0") val forcedVerified: Boolean = false,
+    val previewPath: String? = null,
+    val firstPage: Int? = null,
+)
+
+/** A resumable session: one row per book, chapter selection and filter combination. */
+@Entity(
+    tableName = "session_state",
+    primaryKeys = ["bookId", "mode"],
+    foreignKeys = [
+        ForeignKey(
+            entity = BookEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bookId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class SessionStateEntity(
+    val bookId: Long,
+    val mode: String,
+    val shuffled: Boolean,
+    val seed: Long,
+    val index: Int,
+    /** Question shown last; more reliable than the index if the list changed. */
+    val questionId: String?,
+    /** Comma separated chapter numbers for the by-chapter mode, otherwise empty. */
+    val chapters: String,
+    val updatedAt: Long,
+    /** The session's question ids in order, as a JSON array. Added in database version 2. */
+    @ColumnInfo(defaultValue = "''") val questionIds: String,
+)
+
+
+/** A durable study round. scopeQuestionIds freezes the selected population for this round. */
+@Entity(tableName = "study_rounds", primaryKeys = ["bookId", "roundNumber"], indices = [Index(value = ["bookId"])])
+data class StudyRoundEntity(
+    val bookId: Long,
+    val roundNumber: Int,
+    @ColumnInfo(defaultValue = "[]") val scopeQuestionIds: String = "[]",
+    val startedAt: Long,
+    val completedAt: Long? = null,
+)
+
+/** A question can be visited at most once in a given round. */
+@Entity(
+    tableName = "round_visits",
+    primaryKeys = ["bookId", "roundNumber", "questionId"],
+    indices = [Index(value = ["bookId", "roundNumber"])],
+)
+data class RoundVisitEntity(
+    val bookId: Long,
+    val roundNumber: Int,
+    val questionId: String,
+    val visitedAt: Long,
+)
+
+/** Append-only star history; unstar actions are records too, not erasure. */
+@Entity(
+    tableName = "star_events",
+    indices = [Index(value = ["bookId", "questionId", "roundNumber"])],
+)
+data class StarEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: Long,
+    val questionId: String,
+    val roundNumber: Int,
+    val starred: Boolean,
+    val changedAt: Long,
+)
