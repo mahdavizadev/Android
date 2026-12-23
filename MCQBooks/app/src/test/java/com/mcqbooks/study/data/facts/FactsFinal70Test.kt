@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.content
+import kotlinx.serialization.json.contentOrNull
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -33,8 +33,8 @@ class FactsFinal70Test {
             fact("early", "early", book = "A", page = 1),
         )
         val root = Json.parseToJsonElement(buildFinal70ExportJson(source)).jsonObject
-        assertEquals("mcqbooks-facts", root.getValue("format").jsonPrimitive.content)
-        val ids = root.getValue("facts").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        assertEquals("mcqbooks-facts", root.getValue("format").jsonPrimitive.contentOrNull!!)
+        val ids = root.getValue("facts").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.contentOrNull!! }
         assertEquals(listOf("early", "late"), ids)
     }
 
@@ -45,12 +45,12 @@ class FactsFinal70Test {
         val root = Json.parseToJsonElement(buildFinal70ExportJson(listOf(edited, mine, notSelected))).jsonObject
         val rows = root.getValue("facts").jsonArray.map { it.jsonObject }
         assertEquals(2, rows.size)
-        val editedRow = rows.first { it.getValue("id").jsonPrimitive.content == "edited" }
-        assertEquals("my wording", editedRow.getValue("text").jsonPrimitive.content)
-        assertEquals(3, editedRow.getValue("stars").jsonPrimitive.content.toInt())
-        assertEquals("drug", editedRow.getValue("type").jsonPrimitive.content)
-        assertEquals("drug X", editedRow.getValue("drugs").jsonPrimitive.content)
-        assertTrue(rows.any { it.getValue("id").jsonPrimitive.content == "mine-1" })
+        val editedRow = rows.first { it.getValue("id").jsonPrimitive.contentOrNull!! == "edited" }
+        assertEquals("my wording", editedRow.getValue("text").jsonPrimitive.contentOrNull!!)
+        assertEquals(3, editedRow.getValue("stars").jsonPrimitive.contentOrNull!!.toInt())
+        assertEquals("drug", editedRow.getValue("type").jsonPrimitive.contentOrNull!!)
+        assertEquals("drug X", editedRow.getValue("drugs").jsonPrimitive.contentOrNull!!)
+        assertTrue(rows.any { it.getValue("id").jsonPrimitive.contentOrNull!! == "mine-1" })
     }
 
     @Test fun estimateUses3500CharactersPerPageAnd400PerImage() {
