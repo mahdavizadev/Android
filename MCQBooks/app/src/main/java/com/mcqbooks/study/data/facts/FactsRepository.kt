@@ -216,11 +216,3 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     )
 }
 
-data class LastFactsPageRange(val book: String, val from: Int, val to: Int)
-data class LastFactsTopic(val book: String, val topic: String)
-data class LastFactsReview(
-    val book: String, val topic: String, val fromPage: Int, val toPage: Int,
-    val ranges: List<LastFactsPageRange> = listOf(LastFactsPageRange(book, fromPage, toPage)),
-    val topics: List<LastFactsTopic> = listOf(LastFactsTopic(book, topic)),
-    val topicIndex: Int = 0,
-)
