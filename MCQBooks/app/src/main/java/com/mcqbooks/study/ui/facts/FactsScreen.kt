@@ -125,6 +125,12 @@ fun FactsScreen(onBack: () -> Unit) {
     }
     fun openTopic(key: TopicKey, keys: List<TopicKey>, scopeIds: Set<String>? = null) =
         openTopics(keys, keys.indexOf(key).coerceAtLeast(0), scopeIds)
+    fun scopeForTopic(key: TopicKey): Set<String>? = when (tab) {
+        "Easy to forget" -> active.filter { it.book == key.book && it.topic == key.topic && it.displayType() == easyType }.map { it.id }.toSet()
+        "Pathology" -> active.filter { it.book == key.book && it.topic == key.topic && it.displayType() == "pathology" }.map { it.id }.toSet()
+        "Forgot" -> active.filter { it.book == key.book && it.topic == key.topic && it.id in forgot }.map { it.id }.toSet()
+        else -> null
+    }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -190,7 +196,7 @@ fun FactsScreen(onBack: () -> Unit) {
                     }
                     "Forgot" -> {
                         val keys = active.filter { it.id in forgot }.map { TopicKey(it.book, it.topic) }.distinct().sortedBy { it.book + it.topic }
-                        TopicList(keys, active, round, repo, forgot, onlyForgot = forgot) { openTopic(it, keys) }
+                        TopicList(keys, active, round, repo, forgot, onlyForgot = forgot) { key -> openTopic(key, keys, scopeForTopic(key)) }
                     }
                     "Deleted" -> allFacts.filter { it.deleted }.forEach { f -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text(f.displayText()); Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall) }
@@ -341,9 +347,9 @@ fun FactsScreen(onBack: () -> Unit) {
                     on70 = { f, yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onZoom = { zoomImage = it },
                     onAdd = { addDefaults = Triple(book.orEmpty(), topic.orEmpty(), ""); showAdd = true },
                     onAddRow = { addDefaults = Triple(book.orEmpty(), topic.orEmpty(), ""); showAddRow = true },
-                    onPrevious = { if (topicIndex > 0) openTopics(topicKeys, topicIndex - 1) },
-                    onNext = { if (topicIndex < topicKeys.lastIndex) openTopics(topicKeys, topicIndex + 1) },
-                    onDone = { scope.launch { repo.setTopicDone(round, book.orEmpty(), topic.orEmpty(), true); if (topicIndex < topicKeys.lastIndex) openTopics(topicKeys, topicIndex + 1) } },
+                    onPrevious = { if (topicIndex > 0) { val key = topicKeys[topicIndex - 1]; openTopics(topicKeys, topicIndex - 1, scopeForTopic(key)) } },
+                    onNext = { if (topicIndex < topicKeys.lastIndex) { val key = topicKeys[topicIndex + 1]; openTopics(topicKeys, topicIndex + 1, scopeForTopic(key)) } },
+                    onDone = { scope.launch { repo.setTopicDone(round, book.orEmpty(), topic.orEmpty(), true); if (topicIndex < topicKeys.lastIndex) { val key = topicKeys[topicIndex + 1]; openTopics(topicKeys, topicIndex + 1, scopeForTopic(key)) } } },
                     canPrevious = topicIndex > 0, canNext = topicIndex < topicKeys.lastIndex)
             }
             status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
