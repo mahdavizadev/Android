@@ -1,0 +1,98 @@
+name: Normalize MCQ Books source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  normalize-and-verify:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Check out the approved working branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Verify and download the last successful complete-source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ARTIFACT_ID=17414908965
+          EXPECTED_SOURCE_SHA=c643a17b08f9811c2b03556f50916cf76531f9fe
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > artifact.json
+          test "$(jq -r '.expired' artifact.json)" = "false"
+          test "$(jq -r '.workflow_run.head_sha' artifact.json)" = "$EXPECTED_SOURCE_SHA"
+          curl -fL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            -o source-artifact.zip
+          mkdir outer MCQBooks
+          unzip -q source-artifact.zip -d outer
+          test -f outer/MCQ-Books-Android-source.zip
+          unzip -q outer/MCQ-Books-Android-source.zip -d MCQBooks
+          test -f MCQBooks/settings.gradle.kts
+          test -f MCQBooks/app/build.gradle.kts
+          test -f MCQBooks/app/src/main/java/com/mcqbooks/study/data/db/AppDatabase.kt
+          test -f MCQBooks/debug.keystore.base64
+          echo "Normalized `MCQBooks/` from the exact successful source artifact for $EXPECTED_SOURCE_SHA."
+
+      - name: Commit the fully patched project as ordinary source files
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MCQBooks
+          if git diff --cached --quiet; then
+            echo "MCQBooks source is already normalized."
+          else
+            git commit -m "Normalize fully patched MCQ Books Android source"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+
+      - name: Set up Java and Gradle
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python 3.10 for Chaquopy
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Configure Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Build unchanged baseline
+        env:
+          MCQ_BUILD_PYTHON: ${{ env.pythonLocation }}/bin/python
+        run: |
+          gradle -p MCQBooks :app:assembleDebug --stacktrace
+          gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
+          APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.mcqbooks.study'|application-label:'MCQ Books'"
+          keytool -list -v -keystore MCQBooks/.gradle/mcq-debug.keystore -storepass android -alias androiddebugkey | grep 'D6:76:06:72:9D:29:2D:B4:A6:F3:D3:68:7E:7F:34:EB:5E:B0:0E:00:98:27:84:BE:C5:95:54:AD:38:4C:10:C6'
+
+      - name: Upload unchanged baseline APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-normalized-baseline-APK
+          path: MCQBooks/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
