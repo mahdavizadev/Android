@@ -152,3 +152,55 @@ data class StarEventEntity(
     val starred: Boolean,
     val changedAt: Long,
 )
+
+/** Imported study fact. User edits are stored separately in overridesJson, field by field. */
+@Entity(tableName = "facts")
+data class FactEntity(
+    @androidx.room.PrimaryKey val id: String,
+    val book: String,
+    val topic: String,
+    val page: Int,
+    val text: String,
+    val stars: Int,
+    val type: String,
+    val drugs: String,
+    val tableName: String,
+    val rowName: String,
+    val colName: String,
+    val final70: Boolean,
+    val mine: Boolean,
+    val q: Int?,
+    /** Optional small JPEG encoded as base64. */
+    val image: String?,
+    val overridesJson: String,
+    val deleted: Boolean,
+    val sortOrder: Long,
+    val importedAt: Long,
+)
+
+@Entity(tableName = "facts_rounds")
+data class FactsRoundEntity(
+    @androidx.room.PrimaryKey val roundNumber: Int,
+    val startedAt: Long,
+)
+
+@Entity(tableName = "facts_topic_state", primaryKeys = ["roundNumber", "book", "topic"])
+data class FactsTopicStateEntity(
+    val roundNumber: Int,
+    val book: String,
+    val topic: String,
+    val done: Boolean,
+    val updatedAt: Long,
+)
+
+@Entity(tableName = "facts_forgot")
+data class FactForgotEntity(
+    @androidx.room.PrimaryKey val factId: String,
+    val markedAt: Long,
+)
+
+@Entity(tableName = "facts_meta")
+data class FactsMetaEntity(
+    @androidx.room.PrimaryKey val key: String,
+    val value: String,
+)

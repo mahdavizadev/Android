@@ -1,0 +1,343 @@
+package com.mcqbooks.study.ui.facts
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mcqbooks.study.McqApp
+import com.mcqbooks.study.data.db.FactEntity
+import com.mcqbooks.study.data.facts.*
+import kotlinx.coroutines.launch
+import java.util.Base64
+
+private data class PageRange(val book: String, val from: Int, val to: Int)
+private data class TopicKey(val book: String, val topic: String)
+
+@Composable
+fun FactsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val repo = remember { (context.applicationContext as McqApp).facts }
+    val allFacts by repo.facts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val scope = rememberCoroutineScope()
+    val active = allFacts.filterNot { it.deleted }
+    val books = active.map { it.book }.distinct().sortedBy { it.lowercase() }
+    var round by remember { mutableIntStateOf(1) }
+    var forgot by remember { mutableStateOf(emptySet<String>()) }
+    var hide by remember { mutableStateOf(repo.hideMode()) }
+    var tab by rememberSaveable { mutableStateOf("Today") }
+    var book by rememberSaveable { mutableStateOf<String?>(null) }
+    var topic by rememberSaveable { mutableStateOf<String?>(null) }
+    var topicKeys by remember { mutableStateOf(emptyList<TopicKey>()) }
+    var topicIndex by rememberSaveable { mutableIntStateOf(0) }
+    val ranges = remember { mutableStateListOf<PageRange>() }
+    var rangeBook by rememberSaveable { mutableStateOf("") }
+    var from by rememberSaveable { mutableStateOf("0") }
+    var to by rememberSaveable { mutableStateOf("9999") }
+    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<FactEntity?>(null) }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    var zoomImage by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var importSummary by remember { mutableStateOf<FactsImportSummary?>(null) }
+    var restored by remember { mutableStateOf<Int?>(null) }
+    var addDefaults by remember { mutableStateOf(Triple("", "", "")) }
+
+    LaunchedEffect(Unit) {
+        round = repo.currentRound(); forgot = repo.forgotIds()
+        repo.lastReview()?.let { last ->
+            rangeBook = last.book; from = last.fromPage.toString(); to = last.toPage.toString()
+            ranges.add(PageRange(last.book, last.fromPage, last.toPage))
+        }
+    }
+    LaunchedEffect(books) { if (rangeBook.isBlank() && books.isNotEmpty()) rangeBook = books.first() }
+
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            runCatching {
+                val texts = uris.map { uri -> context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read selected file.") }
+                repo.importFiles(texts)
+            }.onSuccess { importSummary = it; status = null }.onFailure { status = it.message ?: "Import failed." }
+        }
+    }
+    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val json = repo.backupJson()
+                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray(Charsets.UTF_8)) } ?: error("Could not write backup.")
+            }.onSuccess { status = "Facts backup saved." }.onFailure { status = it.message ?: "Backup failed." }
+        }
+    }
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
+
+    val todayTopics = ranges.flatMap { range -> active.filter { it.book == range.book && it.page in range.from..range.to }.map { TopicKey(it.book, it.topic) } }
+        .distinct().sortedWith(compareBy({ key -> active.filter { it.book == key.book && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.book.lowercase() }, { it.topic.lowercase() }))
+    val currentFacts = if (book != null && topic != null) active.filter { it.book == book && it.topic == topic } else emptyList()
+
+    fun openTopics(keys: List<TopicKey>, index: Int) {
+        if (keys.isEmpty()) return
+        topicKeys = keys; topicIndex = index.coerceIn(0, keys.lastIndex)
+        val key = keys[topicIndex]; book = key.book; topic = key.topic
+        val range = ranges.firstOrNull { it.book == key.book } ?: PageRange(key.book, 0, 9999)
+        repo.saveLastReview(key.book, key.topic, range.from, range.to)
+    }
+    fun openTopic(key: TopicKey, keys: List<TopicKey>) = openTopics(keys, keys.indexOf(key).coerceAtLeast(0))
+
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(topic ?: "Facts", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { if (topic != null) { topic = null; book = null } else onBack() }) { Text(if (topic != null) "Back" else "Close") }
+            }
+            if (topic == null) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("Today", "Books", "Forgot", "Deleted").forEach { label ->
+                        if (tab == label) Button(onClick = { tab = label }) { Text(label) } else OutlinedButton(onClick = { tab = label }) { Text(label) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    OutlinedButton(onClick = { importPicker.launch(arrayOf("application/json", "text/*")) }) { Text("Import") }
+                    OutlinedButton(onClick = { backupPicker.launch("MCQ-Books-Facts-backup.json") }) { Text("Backup all") }
+                    OutlinedButton(onClick = { restorePicker.launch(arrayOf("application/json", "text/*")) }) { Text("Restore") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Round $round", style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { scope.launch { round = repo.newRound(); status = "Round $round started. History and Forgot marks were kept." } }) { Text("New round") }
+                }
+                when (tab) {
+                    "Today" -> {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Choose one or more page ranges", fontWeight = FontWeight.SemiBold)
+                                var expanded by remember { mutableStateOf(false) }
+                                Box {
+                                    OutlinedButton(onClick = { expanded = true }) { Text(rangeBook.ifBlank { "Choose book" }) }
+                                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                                        books.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { rangeBook = name; expanded = false }) }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedTextField(from, { from = it.filter(Char::isDigit) }, label = { Text("From") }, modifier = Modifier.weight(1f), singleLine = true)
+                                    OutlinedTextField(to, { to = it.filter(Char::isDigit) }, label = { Text("To") }, modifier = Modifier.weight(1f), singleLine = true)
+                                }
+                                Button(onClick = {
+                                    val a = from.toIntOrNull(); val b = to.toIntOrNull()
+                                    if (rangeBook.isBlank() || a == null || b == null || a > b) status = "Choose a book and valid page range."
+                                    else { ranges.add(PageRange(rangeBook, a, b)); status = null }
+                                }) { Text("Add range") }
+                                ranges.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${r.book} · ${r.from}–${r.to}", style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { ranges.removeAt(i) }) { Text("Remove") }
+                                } }
+                                Button(onClick = { openTopics(todayTopics, 0) }, enabled = todayTopics.isNotEmpty()) { Text("Start review · ${todayTopics.size} topics") }
+                                repo.lastReview()?.let { last -> TextButton(onClick = { openTopics(listOf(TopicKey(last.book, last.topic)), 0) }) { Text("Continue · ${last.book} / ${last.topic}") } }
+                            }
+                        }
+                        TopicList(todayTopics, active, round, repo, forgot) { openTopic(it, todayTopics) }
+                    }
+                    "Books" -> if (book == null) {
+                        books.forEach { name -> Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { book = name }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                            Row(Modifier.fillMaxWidth().padding(13.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name, fontWeight = FontWeight.SemiBold); Text("${active.count { it.book == name }} facts") }
+                        } }
+                    } else {
+                        TextButton(onClick = { book = null }) { Text("← All books") }
+                        val keys = active.filter { it.book == book }.map { TopicKey(it.book, it.topic) }.distinct().sortedBy { k -> active.filter { it.book == k.book && it.topic == k.topic }.minOfOrNull { it.page } ?: 0 }
+                        TopicList(keys, active, round, repo, forgot) { openTopic(it, keys) }
+                    }
+                    "Forgot" -> {
+                        val keys = active.filter { it.id in forgot }.map { TopicKey(it.book, it.topic) }.distinct().sortedBy { it.book + it.topic }
+                        TopicList(keys, active, round, repo, forgot, onlyForgot = forgot) { openTopic(it, keys) }
+                    }
+                    "Deleted" -> allFacts.filter { it.deleted }.forEach { f -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text(f.displayText()); Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall) }
+                        TextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
+                    } }
+                }
+            } else {
+                TopicReview(currentFacts, active, round, hide, { hide = it; repo.setHideMode(it) }, forgot,
+                    onForgot = { id -> scope.launch { repo.toggleForgot(id); forgot = repo.forgotIds() } },
+                    onEdit = { editing = it }, onDelete = { scope.launch { repo.delete(it.id) } },
+                    on70 = { f, yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onZoom = { zoomImage = it },
+                    onAdd = { addDefaults = Triple(book.orEmpty(), topic.orEmpty(), ""); showAdd = true },
+                    onPrevious = { if (topicIndex > 0) openTopics(topicKeys, topicIndex - 1) },
+                    onNext = { if (topicIndex < topicKeys.lastIndex) openTopics(topicKeys, topicIndex + 1) },
+                    onDone = { scope.launch { repo.setTopicDone(round, book.orEmpty(), topic.orEmpty(), true); if (topicIndex < topicKeys.lastIndex) openTopics(topicKeys, topicIndex + 1) } },
+                    canPrevious = topicIndex > 0, canNext = topicIndex < topicKeys.lastIndex)
+            }
+            status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+
+    importSummary?.let { s -> AlertDialog(onDismissRequest = { importSummary = null }, title = { Text("Import complete") },
+        text = { Text("New: ${s.new}\nUpdated: ${s.updated}\nUnchanged: ${s.unchanged}\nKept with your edits: ${s.keptWithChanges}\nMoved to Deleted: ${s.removed}\nEdited facts removed: ${s.editedRemoved}") },
+        confirmButton = { TextButton(onClick = { importSummary = null }) { Text("OK") } }) }
+    restoreUri?.let { uri -> AlertDialog(onDismissRequest = { restoreUri = null }, title = { Text("Replace Facts data?") },
+        text = { Text("This replaces Facts records, edits, deletions, done ticks, rounds, Forgot marks and pictures. MCQ books and progress are not affected.") },
+        confirmButton = { TextButton(onClick = { restoreUri = null; scope.launch {
+            runCatching { val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read backup."); repo.restoreBackup(raw) }
+                .onSuccess { restored = it }.onFailure { status = it.message ?: "Restore failed." }
+        } }) { Text("Replace Facts") } }, dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
+    restored?.let { n -> AlertDialog(onDismissRequest = { restored = null }, title = { Text("Restore complete") }, text = { Text("Restored $n facts and all Facts history.") }, confirmButton = { TextButton(onClick = { restored = null }) { Text("OK") } }) }
+    editing?.let { f -> EditFactDialog(f, { editing = null }) { text, stars, type, drugs -> scope.launch { repo.edit(f.id, text, stars, type, drugs); editing = null } } }
+    if (showAdd) AddFactDialog(addDefaults, { showAdd = false }) { b, t, p, txt, stars, type, drugs, table, row, col ->
+        scope.launch { runCatching { repo.addMine(b, t, p, txt, stars, type, drugs, table, row, col) }.onSuccess { showAdd = false }.onFailure { status = it.message } }
+    }
+    zoomImage?.let { ImageZoomDialog(it) { zoomImage = null } }
+}
+
+@Composable
+private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int, repo: FactsRepository, forgot: Set<String>, onOpen: (TopicKey) -> Unit, onlyForgot: Set<String>? = null) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        keys.forEach { key ->
+            val rows = facts.filter { it.book == key.book && it.topic == key.topic && (onlyForgot == null || it.id in onlyForgot) }
+            var done by remember(round, key) { mutableStateOf(false) }
+            LaunchedEffect(round, key) { done = repo.topicDone(round, key.book, key.topic) }
+            val q = rows.mapNotNull { it.q }.maxOrNull() ?: 0
+            Card(Modifier.fillMaxWidth().clickable { onOpen(key) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(done, { done = it; scope.launch { repo.setTopicDone(round, key.book, key.topic, it) } })
+                    Column(Modifier.weight(1f)) { Text(key.topic, fontWeight = FontWeight.SemiBold); Text("${key.book} · p.${rows.minOfOrNull { it.page } ?: 0} · ${rows.size} facts · $q questions", style = MaterialTheme.typography.labelSmall) }
+                    Text("›", style = MaterialTheme.typography.titleLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopicReview(
+    facts: List<FactEntity>, all: List<FactEntity>, round: Int, hide: Boolean, onHide: (Boolean) -> Unit, forgot: Set<String>,
+    onForgot: (String) -> Unit, onEdit: (FactEntity) -> Unit, onDelete: (FactEntity) -> Unit, on70: (FactEntity, Boolean) -> Unit,
+    onZoom: (String) -> Unit, onAdd: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onDone: () -> Unit,
+    canPrevious: Boolean, canNext: Boolean,
+) {
+    var open3 by remember { mutableStateOf(false) }; var open2 by remember { mutableStateOf(false) }; var open1 by remember { mutableStateOf(false) }; var openTables by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Round $round · ${facts.size} facts · ${facts.mapNotNull { it.q }.maxOrNull() ?: 0} questions", style = MaterialTheme.typography.labelMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Hide", style = MaterialTheme.typography.labelSmall); Switch(hide, onHide) }
+        }
+        Section("★★★", facts.count { it.displayStars() == 3 }, open3) { open3 = !open3 }
+        if (open3) facts.filter { it.tableName.isBlank() && it.displayStars() == 3 }.forEach { FactRow(it, hide, it.id in forgot, onForgot, onEdit, onDelete, on70, onZoom) }
+        Section("★★", facts.count { it.displayStars() == 2 }, open2) { open2 = !open2 }
+        if (open2) facts.filter { it.tableName.isBlank() && it.displayStars() == 2 }.forEach { FactRow(it, hide, it.id in forgot, onForgot, onEdit, onDelete, on70, onZoom) }
+        Section("★", facts.count { it.displayStars() == 1 }, open1) { open1 = !open1 }
+        if (open1) facts.filter { it.tableName.isBlank() && it.displayStars() == 1 }.forEach { FactRow(it, hide, it.id in forgot, onForgot, onEdit, onDelete, on70, onZoom) }
+        val tables = facts.map { it.tableName }.filter { it.isNotBlank() }.distinct()
+        Section("Tables", tables.size, openTables) { openTables = !openTables }
+        if (openTables) tables.forEach { name -> FactsTable(name, all.filter { it.tableName.equals(name, true) }.sortedBy { it.sortOrder }, hide, forgot, onForgot, onEdit, onDelete, on70, onZoom) }
+        OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("+ Add my fact / table cell") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            OutlinedButton(onClick = onPrevious, enabled = canPrevious) { Text("Previous") }
+            Button(onClick = onDone) { Text("Done") }
+            OutlinedButton(onClick = onNext, enabled = canNext) { Text("Next") }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, count: Int, open: Boolean, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(title, fontWeight = FontWeight.SemiBold); Text("$count  ${if (open) "⌃" else "⌄"}") }
+    }
+}
+
+@Composable
+private fun FactRow(f: FactEntity, hide: Boolean, isForgot: Boolean, onForgot: (String) -> Unit, onEdit: (FactEntity) -> Unit, onDelete: (FactEntity) -> Unit, on70: (FactEntity, Boolean) -> Unit, onZoom: (String) -> Unit) {
+    var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (reveal) f.displayText() else "Tap to reveal", Modifier.fillMaxWidth().clickable { reveal = !reveal }, style = MaterialTheme.typography.bodyLarge)
+            if (reveal && !f.image.isNullOrBlank()) {
+                val bitmap = remember(f.image) { runCatching { val bytes = Base64.getMimeDecoder().decode(f.image); BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
+                bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth().height(130.dp).clickable { onZoom(f.image!!) }) }
+            }
+            Text("${f.book} · p.${f.page}${f.displayDrugs().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { on70(f, !f.displayFinal70()) }) { Text(if (f.displayFinal70()) "✓ 70" else "+ 70") }
+                TextButton(onClick = { onForgot(f.id) }) { Text(if (isForgot) "Forgot ✓" else "Forgot") }
+                Spacer(Modifier.weight(1f)); TextButton(onClick = { onEdit(f) }) { Text("Edit") }; TextButton(onClick = { onDelete(f) }) { Text("Delete") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, forgot: Set<String>, onForgot: (String) -> Unit, onEdit: (FactEntity) -> Unit, onDelete: (FactEntity) -> Unit, on70: (FactEntity, Boolean) -> Unit, onZoom: (String) -> Unit) {
+    var query by remember(title) { mutableStateOf("") }
+    val rows = cells.map { it.rowName }.distinct().filter { it.contains(query, true) }.sortedBy { r -> cells.filter { it.rowName == r }.minOfOrNull { it.sortOrder } ?: 0 }
+    val cols = cells.map { it.colName }.distinct().sortedBy { c -> cells.filter { it.colName == c }.minOfOrNull { it.sortOrder } ?: 0 }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(7.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { val value = !cells.all { it.displayFinal70() }; cells.forEach { on70(it, value) } }) { Text("70 all") }
+            }
+            if (rows.size > 15) OutlinedTextField(query, { query = it }, label = { Text("Find row") }, singleLine = true)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                Column(Modifier.width(94.dp)) { Text("Row", fontWeight = FontWeight.Bold); rows.take(15).forEach { Text(it, Modifier.padding(vertical = 5.dp), fontWeight = FontWeight.SemiBold) } }
+                cols.forEach { col -> Column(Modifier.width(160.dp)) {
+                    Text(col, fontWeight = FontWeight.Bold)
+                    rows.take(15).forEach { row -> Column(Modifier.padding(vertical = 3.dp)) {
+                        cells.filter { it.rowName == row && it.colName == col }.forEach { f ->
+                            var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
+                            Text(if (reveal) f.displayText() else "Tap to reveal", Modifier.clickable { reveal = !reveal }, style = MaterialTheme.typography.bodySmall)
+                            Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row { TextButton(onClick = { on70(f, !f.displayFinal70()) }) { Text(if (f.displayFinal70()) "✓70" else "70") }; TextButton(onClick = { onEdit(f) }) { Text("Edit") }; TextButton(onClick = { onDelete(f) }) { Text("×") } }
+                        }
+                    } }
+                } }
+            }
+            if (rows.size > 15) Text("Showing 15 matching rows.", style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String, Int, String, String) -> Unit) {
+    var text by remember(f.id) { mutableStateOf(f.displayText()) }; var stars by remember(f.id) { mutableIntStateOf(f.displayStars()) }
+    var type by remember(f.id) { mutableStateOf(f.displayType()) }; var drugs by remember(f.id) { mutableStateOf(f.displayDrugs()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Edit fact") }, text = { Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall)
+        OutlinedTextField(text, { text = it }, label = { Text("Text") })
+        Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
+        OutlinedTextField(type, { type = it }, label = { Text("Type") }, singleLine = true)
+        OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
+    } }, confirmButton = { TextButton(onClick = { onSave(text, stars, type, drugs) }, enabled = text.isNotBlank()) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: () -> Unit, onSave: (String, String, Int, String, Int, String, String, String, String, String) -> Unit) {
+    var book by remember { mutableStateOf(defaults.first) }; var topic by remember { mutableStateOf(defaults.second) }; var page by remember { mutableStateOf("0") }
+    var text by remember { mutableStateOf("") }; var stars by remember { mutableIntStateOf(2) }; var type by remember { mutableStateOf("other") }; var drugs by remember { mutableStateOf("") }
+    var table by remember { mutableStateOf("") }; var row by remember { mutableStateOf("") }; var col by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Add my fact / table cell") }, text = { Column(Modifier.height(450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        OutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true); OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
+        OutlinedTextField(page, { page = it.filter(Char::isDigit) }, label = { Text("Page") }, singleLine = true); OutlinedTextField(text, { text = it }, label = { Text("Fact / cell text") })
+        Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
+        OutlinedTextField(type, { type = it }, label = { Text("Type") }, singleLine = true); OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
+        Text("Optional table cell", fontWeight = FontWeight.SemiBold); OutlinedTextField(table, { table = it }, label = { Text("Table") }, singleLine = true)
+        OutlinedTextField(row, { row = it }, label = { Text("Row") }, singleLine = true); OutlinedTextField(col, { col = it }, label = { Text("Column") }, singleLine = true)
+    } }, confirmButton = { TextButton(onClick = { onSave(book, topic, page.toIntOrNull() ?: 0, text, stars, type, drugs, table, row, col) }, enabled = book.isNotBlank() && topic.isNotBlank() && text.isNotBlank()) { Text("Add") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun ImageZoomDialog(encoded: String, onDismiss: () -> Unit) {
+    val bitmap = remember(encoded) { runCatching { val bytes = Base64.getMimeDecoder().decode(encoded); BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
+    AlertDialog(onDismissRequest = onDismiss, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }, text = { bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth()) } ?: Text("Could not display image.") })
+}
