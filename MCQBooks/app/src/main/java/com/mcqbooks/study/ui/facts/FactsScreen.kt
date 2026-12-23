@@ -149,6 +149,7 @@ fun FactsScreen(onBack: () -> Unit) {
         "Easy to forget" -> active.filter { it.book == key.book && it.topic == key.topic && it.displayType() == easyType }.map { it.id }.toSet()
         "Pathology" -> active.filter { it.book == key.book && it.topic == key.topic && it.displayType() == "pathology" }.map { it.id }.toSet()
         "Forgot" -> active.filter { it.book == key.book && it.topic == key.topic && it.id in forgot }.map { it.id }.toSet()
+        "Final 70" -> active.filter { it.book == key.book && it.topic == key.topic && it.displayFinal70() }.map { it.id }.toSet()
         else -> null
     }
 
