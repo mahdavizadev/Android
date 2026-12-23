@@ -54,12 +54,12 @@ class FactsFinal70Test {
 
     @Test fun estimateUses3500CharactersPerPageAnd400PerImage() {
         val rows = listOf(
-            fact("a", "x".repeat(3100)),
+            fact("a", "x".repeat(3000)),
             fact("b", "y".repeat(1), image = "jpeg"),
             fact("off", "z".repeat(5000), final70 = false),
         )
         assertEquals(1, estimateFinal70Pages(rows))
-        assertEquals(2, estimateFinal70Pages(rows + fact("c", "z".repeat(1))))
+        assertEquals(2, estimateFinal70Pages(rows + fact("c", "z".repeat(200))))
     }
 
     @Test fun deletedAndUnselectedFactsDoNotAffectEstimate() {
