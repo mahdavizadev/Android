@@ -1,0 +1,44 @@
+name: MCQ Books signing check
+
+on:
+  push:
+    branches:
+      - mcq-books/signing-check-**
+    paths:
+      - ".github/workflows/mcq-books-signing-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.MCQBOOKS_KEYSTORE_BASE64 }}
+      KS_PASS: ${{ secrets.MCQBOOKS_KEYSTORE_PASSWORD }}
+      KEY_PASS: ${{ secrets.MCQBOOKS_KEY_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.MCQBOOKS_KEY_ALIAS }}
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check the four secrets exist
+        run: |
+          for n in KS_B64 KS_PASS KEY_PASS KEY_ALIAS; do
+            if [ -z "${!n}" ]; then echo "MISSING: $n"; MISSING=1; else echo "present: $n"; fi
+          done
+          test -z "$MISSING"
+
+      - name: Decode keystore and read its certificate
+        run: |
+          echo "$KS_B64" | base64 --decode > "$RUNNER_TEMP/mcqbooks.jks"
+          ls -l "$RUNNER_TEMP/mcqbooks.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/mcqbooks.jks" -storepass "$KS_PASS" -alias "$KEY_ALIAS" | grep -E "Alias name|Entry type|Valid from|SHA256:|Signature algorithm"
+
+      - name: Check the key password opens the key
+        run: |
+          keytool -importkeystore -srckeystore "$RUNNER_TEMP/mcqbooks.jks" -srcstorepass "$KS_PASS" -srcalias "$KEY_ALIAS" -srckeypass "$KEY_PASS" -destkeystore "$RUNNER_TEMP/check.p12" -deststoretype PKCS12 -deststorepass "$KS_PASS" -destkeypass "$KS_PASS" -noprompt
+          echo "Key password OK"
