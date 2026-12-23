@@ -212,15 +212,22 @@ fun encodeLastFactsReview(review: LastFactsReview): String = kotlinx.serializati
 
 fun decodeLastFactsReview(raw: String): LastFactsReview? = runCatching {
     val obj = jsonParser.parseToJsonElement(raw).jsonObject
-    val book = obj.getValue("book").jsonPrimitive.content
-    val topic = obj.getValue("topic").jsonPrimitive.content
-    val from = obj.getValue("fromPage").jsonPrimitive.int
-    val to = obj.getValue("toPage").jsonPrimitive.int
     val ranges = (obj["ranges"] as? JsonArray)?.map { it.jsonObject.let {
-        LastFactsRange(it.getValue("book").jsonPrimitive.content, it.getValue("fromPage").jsonPrimitive.int, it.getValue("toPage").jsonPrimitive.int)
-    } } ?: listOf(LastFactsRange(book, from, to))
+        LastFactsRange(
+            it.getValue("book").jsonPrimitive.content,
+            (it["fromPage"] ?: it["from"])!!.jsonPrimitive.int,
+            (it["toPage"] ?: it["to"])!!.jsonPrimitive.int,
+        )
+    } }.orEmpty()
     val topics = (obj["topics"] as? JsonArray)?.map { it.jsonObject.let {
         LastFactsTopic(it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content)
-    } } ?: listOf(LastFactsTopic(book, topic))
-    LastFactsReview(book, topic, from, to, ranges, topics, (obj["topicIndex"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, (topics.size - 1).coerceAtLeast(0)))
+    } }.orEmpty()
+    val index = (obj["topicIndex"] ?: obj["index"])?.jsonPrimitive?.intOrNull ?: 0
+    val book = obj["book"]?.jsonPrimitive?.contentOrNull ?: ranges.firstOrNull()?.book ?: topics.first().book
+    val topic = obj["topic"]?.jsonPrimitive?.contentOrNull ?: topics[index.coerceIn(0, topics.lastIndex)].topic
+    val from = obj["fromPage"]?.jsonPrimitive?.intOrNull ?: ranges.firstOrNull()?.fromPage ?: 0
+    val to = obj["toPage"]?.jsonPrimitive?.intOrNull ?: ranges.firstOrNull()?.toPage ?: 0
+    val safeRanges = ranges.ifEmpty { listOf(LastFactsRange(book, from, to)) }
+    val safeTopics = topics.ifEmpty { listOf(LastFactsTopic(book, topic)) }
+    LastFactsReview(book, topic, from, to, safeRanges, safeTopics, index.coerceIn(0, (safeTopics.size - 1).coerceAtLeast(0)))
 }.getOrNull()
