@@ -330,9 +330,9 @@ fun FactsScreen(onBack: () -> Unit) {
                                 Button(onClick = { final70Picker.launch("MCQ-Books-Final-70.json") }, enabled = chosen.isNotEmpty()) { Text("Export Final 70") }
                             }
                         }
-                        chosen.groupBy { it.book }.toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (bookName, bookFacts) ->
+                        chosen.groupBy { it.book }.toSortedMap(compareBy<String> { it.lowercase() }).forEach { (bookName, bookFacts) ->
                             Text(bookName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            bookFacts.groupBy { it.topic }.toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (topicName, topicFacts) ->
+                            bookFacts.groupBy { it.topic }.toSortedMap(compareBy<String> { it.lowercase() }).forEach { (topicName, topicFacts) ->
                                 Text("$topicName · ${topicFacts.size} facts · p.${topicFacts.minOf { it.page }}–${topicFacts.maxOf { it.page }}",
                                     modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.bodySmall)
                             }
