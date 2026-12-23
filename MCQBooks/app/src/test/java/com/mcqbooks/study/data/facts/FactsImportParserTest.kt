@@ -127,4 +127,6 @@ class FactsImportParserTest {
         assertEquals(1, restored.topicIndex)
         assertEquals("B", restored.book)
         assertEquals("Two", restored.topic)
+        assertEquals(8, restored.fromPage)
+        assertEquals(12, restored.toPage)
     }
