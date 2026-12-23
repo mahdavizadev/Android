@@ -103,3 +103,16 @@ class FactsImportParserTest {
         assertEquals("new drug", json.getValue("drugs").jsonPrimitive.content)
         assertEquals("true", json.getValue("final70").jsonPrimitive.content)
     }
+
+
+    @Test fun lastTodayReviewRoundTripsAllRangesTopicOrderAndCurrentPosition() {
+        val saved = LastFactsReview(
+            "Book B", "Topic 2", 10, 20,
+            ranges = listOf(LastFactsRange("Book A", 1, 5), LastFactsRange("Book B", 10, 20)),
+            topics = listOf(LastFactsTopic("Book A", "Topic 1"), LastFactsTopic("Book B", "Topic 2"), LastFactsTopic("Book B", "Topic 3")),
+            topicIndex = 1,
+        )
+        val restored = decodeLastFactsReview(encodeLastFactsReview(saved))!!
+        assertEquals(saved, restored)
+        assertEquals(saved.topics[restored.topicIndex], LastFactsTopic(restored.book, restored.topic))
+    }
