@@ -433,15 +433,17 @@ fun FactsScreen(onBack: () -> Unit) {
                 .onSuccess { restored = it }.onFailure { status = it.message ?: "Restore failed." }
         } }) { Text("Replace Facts") } }, dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
     restored?.let { n -> AlertDialog(onDismissRequest = { restored = null }, title = { Text("Restore complete") }, text = { Text("Restored $n facts and all Facts history.") }, confirmButton = { TextButton(onClick = { restored = null }) { Text("OK") } }) }
-    editing?.let { f -> EditFactDialog(f, { editing = null }) { text, stars, type, drugs ->
+    editing?.let { f -> EditFactDialog(f, { editing = null }) { text, stars, type, drugs, onResult ->
         scope.launch { runCatching { repo.edit(f.id, text, stars, type, drugs) }
-            .onSuccess { editing = null; status = null }
-            .onFailure { status = it.message ?: "Could not save fact." } }
+            .onSuccess { editing = null; status = null; onResult(null) }
+            .onFailure { onResult(it.message ?: "Could not save fact.") } }
     } }
-    if (showAdd) AddFactDialog(addDefaults, { showAdd = false }) { b, t, p, txt, stars, type, drugs, table, row, col ->
-        scope.launch { runCatching { repo.addMine(b, t, p, txt, stars, type, drugs, table, row, col) }.onSuccess { showAdd = false }.onFailure { status = it.message } }
+    if (showAdd) AddFactDialog(addDefaults, { showAdd = false }) { b, t, p, txt, stars, type, drugs, table, row, col, onResult ->
+        scope.launch { runCatching { repo.addMine(b, t, p, txt, stars, type, drugs, table, row, col) }
+            .onSuccess { showAdd = false; onResult(null) }
+            .onFailure { onResult(it.message ?: "Could not add fact.") } }
     }
-    if (showAddRow) AddTableRowDialog(addDefaults, { showAddRow = false }) { b, t, p, stars, type, drugs, table, row, cells ->
+    if (showAddRow) AddTableRowDialog(addDefaults, { showAddRow = false }) { b, t, p, stars, type, drugs, table, row, cells, onResult ->
         scope.launch {
             runCatching {
                 val parsed = cells.split(";").mapNotNull { part ->
@@ -450,7 +452,8 @@ fun FactsScreen(onBack: () -> Unit) {
                 }
                 require(parsed.isNotEmpty()) { "Enter at least one Column = value pair, separated by semicolons." }
                 parsed.forEach { (col, value) -> repo.addMine(b, t, p, value, stars, type, drugs, table, row, col) }
-            }.onSuccess { showAddRow = false }.onFailure { status = it.message }
+            }.onSuccess { showAddRow = false; onResult(null) }
+                .onFailure { onResult(it.message ?: "Could not add table row.") }
         }
     }
     zoomImage?.let { ImageZoomDialog(it) { zoomImage = null } }
@@ -716,7 +719,7 @@ private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: (
 @Composable
 private fun AddTableRowDialog(
     defaults: Triple<String, String, String>, onDismiss: () -> Unit,
-    onSave: (String, String, Int, Int, String, String, String, String, String) -> Unit,
+    onSave: (String, String, Int, Int, String, String, String, String, String, (String?) -> Unit) -> Unit,
 ) {
     var book by remember { mutableStateOf(defaults.first) }; var topic by remember { mutableStateOf(defaults.second) }; var page by remember { mutableStateOf("0") }
     var stars by remember { mutableIntStateOf(2) }; var type by remember { mutableStateOf("other") }; var drugs by remember { mutableStateOf("") }
@@ -744,7 +747,7 @@ private fun AddTableRowDialog(
             !hasCell -> "Enter at least one Column = value pair, separated by semicolons."
             else -> null
         }
-        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, stars, type, drugs, table, row, cells)
+        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, stars, type, drugs, table, row, cells) { error = it }
     }) { Text("Add row") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
