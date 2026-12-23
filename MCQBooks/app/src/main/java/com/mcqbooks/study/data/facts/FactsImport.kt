@@ -186,3 +186,52 @@ fun factOverridesAfterEdit(existing: FactEntity, text: String, stars: Int, type:
 
 /** A user-created or user-edited fact must never be removed by an import directive. */
 fun shouldKeepFactOnImportRemoval(existing: FactEntity): Boolean = existing.mine || existing.hasUserChanges()
+
+
+data class LastFactsRange(val book: String, val fromPage: Int, val toPage: Int)
+data class LastFactsTopic(val book: String, val topic: String)
+data class LastFactsReview(
+    val book: String,
+    val topic: String,
+    val fromPage: Int,
+    val toPage: Int,
+    val ranges: List<LastFactsRange> = listOf(LastFactsRange(book, fromPage, toPage)),
+    val topics: List<LastFactsTopic> = listOf(LastFactsTopic(book, topic)),
+    val topicIndex: Int = 0,
+)
+
+fun encodeLastFactsReview(review: LastFactsReview): String = kotlinx.serialization.json.buildJsonObject {
+    put("book", kotlinx.serialization.json.JsonPrimitive(review.book))
+    put("topic", kotlinx.serialization.json.JsonPrimitive(review.topic))
+    put("fromPage", kotlinx.serialization.json.JsonPrimitive(review.fromPage))
+    put("toPage", kotlinx.serialization.json.JsonPrimitive(review.toPage))
+    put("topicIndex", kotlinx.serialization.json.JsonPrimitive(review.topicIndex))
+    put("ranges", kotlinx.serialization.json.buildJsonArray {
+        review.ranges.forEach { add(kotlinx.serialization.json.buildJsonObject {
+            put("book", kotlinx.serialization.json.JsonPrimitive(it.book))
+            put("fromPage", kotlinx.serialization.json.JsonPrimitive(it.fromPage))
+            put("toPage", kotlinx.serialization.json.JsonPrimitive(it.toPage))
+        }) }
+    })
+    put("topics", kotlinx.serialization.json.buildJsonArray {
+        review.topics.forEach { add(kotlinx.serialization.json.buildJsonObject {
+            put("book", kotlinx.serialization.json.JsonPrimitive(it.book))
+            put("topic", kotlinx.serialization.json.JsonPrimitive(it.topic))
+        }) }
+    })
+}.toString()
+
+fun decodeLastFactsReview(raw: String): LastFactsReview? = runCatching {
+    val obj = jsonParser.parseToJsonElement(raw).jsonObject
+    val book = obj.getValue("book").jsonPrimitive.content
+    val topic = obj.getValue("topic").jsonPrimitive.content
+    val from = obj.getValue("fromPage").jsonPrimitive.int
+    val to = obj.getValue("toPage").jsonPrimitive.int
+    val ranges = (obj["ranges"] as? JsonArray)?.map { it.jsonObject.let {
+        LastFactsRange(it.getValue("book").jsonPrimitive.content, it.getValue("fromPage").jsonPrimitive.int, it.getValue("toPage").jsonPrimitive.int)
+    } } ?: listOf(LastFactsRange(book, from, to))
+    val topics = (obj["topics"] as? JsonArray)?.map { it.jsonObject.let {
+        LastFactsTopic(it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content)
+    } } ?: listOf(LastFactsTopic(book, topic))
+    LastFactsReview(book, topic, from, to, ranges, topics, (obj["topicIndex"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, (topics.size - 1).coerceAtLeast(0)))
+}.getOrNull()
