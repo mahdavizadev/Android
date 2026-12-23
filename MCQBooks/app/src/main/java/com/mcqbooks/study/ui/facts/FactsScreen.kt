@@ -550,56 +550,75 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
     val rows = cells.groupBy { tableKey(it.rowName) }.values.map { group -> group.minBy { it.sortOrder }.rowName }
         .filter { it.contains(query, true) }.sortedBy { r -> cells.filter { tableKey(it.rowName) == tableKey(r) }.minOfOrNull { it.sortOrder } ?: 0 }
     val cols = cells.groupBy { tableKey(it.colName) }.values.map { group -> group.minBy { it.sortOrder }.colName }
-        .sortedBy { c -> cells.filter { tableKey(it.colName) == tableKey(c) }.minOfOrNull { it.sortOrder } ?: 0 }
+        .sortedBy { col -> cells.filter { tableKey(it.colName) == tableKey(col) }.minOfOrNull { it.sortOrder } ?: 0 }
     val pageCount = ((rows.size + 14) / 15).coerceAtLeast(1)
     val visibleRows = rows.drop(rowPage.coerceAtMost(pageCount - 1) * 15).take(15)
+    val horizontalState = rememberScrollState()
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(7.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.clickable { val value = !cells.all { it.displayFinal70() }; cells.forEach { on70(it, value) } }, fontWeight = FontWeight.SemiBold)
+                Text(title, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { val value = !cells.all { it.displayFinal70() }; cells.forEach { on70(it, value) } }) { Text("70 all") }
             }
             if (rows.size > 15) OutlinedTextField(query, { query = it; rowPage = 0 }, label = { Text("Find row") }, singleLine = true)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val firstColumnWidth = 88.dp
-                val valueColumnWidth = ((maxWidth - firstColumnWidth) / cols.size.coerceAtLeast(1)).coerceIn(78.dp, 160.dp)
-                Row(Modifier.fillMaxWidth()) {
-                    Column(Modifier.width(firstColumnWidth)) {
-                        Text("Row", fontWeight = FontWeight.Bold)
-                        visibleRows.forEach { row ->
-                            Column(Modifier.padding(vertical = 3.dp)) {
-                                Text(row, Modifier.clickable {
-                                    val rowFacts = cells.filter { tableKey(it.rowName) == tableKey(row) }
-                                    val selected = !rowFacts.all { it.displayFinal70() }
-                                    rowFacts.forEach { on70(it, selected) }
-                                }, fontWeight = FontWeight.SemiBold)
-                                Text("70 row", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            val firstColumnWidth = 88.dp
+            val valueColumnWidth = 132.dp
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.width(firstColumnWidth).padding(4.dp)) { Text("Row", fontWeight = FontWeight.Bold) }
+                    Row(Modifier.weight(1f).horizontalScroll(horizontalState)) {
+                        cols.forEach { col -> Box(Modifier.width(valueColumnWidth).padding(4.dp)) { Text(col, fontWeight = FontWeight.Bold) } }
+                    }
+                }
+                visibleRows.forEach { row ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.width(firstColumnWidth).padding(end = 3.dp, top = 5.dp)) {
+                            Text(row, Modifier.clickable {
+                                val rowFacts = cells.filter { tableKey(it.rowName) == tableKey(row) }
+                                val selected = !rowFacts.all { it.displayFinal70() }
+                                rowFacts.forEach { on70(it, selected) }
+                            }, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                val rowFacts = cells.filter { tableKey(it.rowName) == tableKey(row) }
+                                val selected = !rowFacts.all { it.displayFinal70() }
+                                rowFacts.forEach { on70(it, selected) }
+                            }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)) { Text("70 row", style = MaterialTheme.typography.labelSmall) }
+                        }
+                        Row(Modifier.weight(1f).horizontalScroll(horizontalState), verticalAlignment = Alignment.Top) {
+                            cols.forEach { col ->
+                                Column(Modifier.width(valueColumnWidth).padding(horizontal = 4.dp, vertical = 5.dp)) {
+                                    val matchingCells = cells.filter { tableKey(it.rowName) == tableKey(row) && tableKey(it.colName) == tableKey(col) }
+                                    matchingCells.forEach { f ->
+                                        var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
+                                        var actionsOpen by remember(f.id, hide) { mutableStateOf(!hide) }
+                                        Text(
+                                            if (reveal) f.displayText() else "Tap to reveal",
+                                            Modifier.fillMaxWidth().clickable {
+                                                if (hide && !reveal) reveal = true else actionsOpen = !actionsOpen
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                        if (!f.image.isNullOrBlank() && reveal) {
+                                            val bytes = remember(f.image) { runCatching { Base64.getMimeDecoder().decode(f.image) }.getOrNull() }
+                                            val bitmap = remember(bytes) { bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
+                                            bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth().height(90.dp).clickable { onZoom(f.image!!) }) }
+                                        }
+                                        Text("undefined · p.undefined", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            TextButton(onClick = { on70(f, !f.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text(if (f.displayFinal70()) "✓70" else "70", style = MaterialTheme.typography.labelSmall) }
+                                            TextButton(onClick = { onForgot(f.id) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text(if (f.id in forgot) "Forgot ✓" else "Forgot", style = MaterialTheme.typography.labelSmall) }
+                                        }
+                                        if (actionsOpen) Row {
+                                            TextButton(onClick = { onEdit(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Edit") }
+                                            TextButton(onClick = { onDelete(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Delete") }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                    }
+                                }
                             }
                         }
                     }
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                        cols.forEach { col -> Column(Modifier.width(valueColumnWidth)) {
-                            Text(col, fontWeight = FontWeight.Bold)
-                            visibleRows.forEach { row -> Column(Modifier.padding(vertical = 3.dp)) {
-                                cells.filter { tableKey(it.rowName) == tableKey(row) && tableKey(it.colName) == tableKey(col) }.forEach { f ->
-                                    var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
-                                    Text(if (reveal) f.displayText() else "Tap to reveal", Modifier.clickable { reveal = !reveal }, style = MaterialTheme.typography.bodySmall)
-                                    if (!f.image.isNullOrBlank() && reveal) {
-                                        val bytes = remember(f.image) { runCatching { Base64.getMimeDecoder().decode(f.image) }.getOrNull() }
-                                        val bitmap = remember(bytes) { bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
-                                        bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth().height(90.dp).clickable { onZoom(f.image!!) }) }
-                                    }
-                                    Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Row {
-                                        TextButton(onClick = { on70(f, !f.displayFinal70()) }) { Text(if (f.displayFinal70()) "✓70" else "70") }
-                                        TextButton(onClick = { onForgot(f.id) }) { Text(if (f.id in forgot) "Forgot ✓" else "Forgot") }
-                                        TextButton(onClick = { onEdit(f) }) { Text("Edit") }
-                                        TextButton(onClick = { onDelete(f) }) { Text("×") }
-                                    }
-                                }
-                            } }
-                        } }
-                    }
+                    HorizontalDivider()
                 }
             }
             if (rows.size > 15) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
