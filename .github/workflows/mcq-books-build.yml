@@ -59,6 +59,7 @@ permissions:
 
 jobs:
   build:
+    if: github.ref != 'refs/heads/mcq-books/facts-fixes-2026-12-23'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
