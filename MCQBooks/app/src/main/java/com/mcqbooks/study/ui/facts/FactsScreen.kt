@@ -70,7 +70,11 @@ fun FactsScreen(onBack: () -> Unit) {
     var searchText by rememberSaveable { mutableStateOf("") }
     var searchPage by rememberSaveable { mutableIntStateOf(0) }
     var drugPage by rememberSaveable { mutableIntStateOf(0) }
+    var drugListPage by rememberSaveable { mutableIntStateOf(0) }
     var deletedPage by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(searchText, filterStars, filterType, filterFinal70, filterMine) { searchPage = 0 }
+    LaunchedEffect(drugSearch) { drugListPage = 0 }
+    LaunchedEffect(selectedDrug) { drugPage = 0 }
     var filterStars by rememberSaveable { mutableIntStateOf(0) }
     var filterType by rememberSaveable { mutableStateOf("All") }
     var filterFinal70 by rememberSaveable { mutableStateOf(false) }
@@ -260,11 +264,13 @@ fun FactsScreen(onBack: () -> Unit) {
                             .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
                         OutlinedTextField(drugSearch, { drugSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Find a drug") }, singleLine = true)
                         if (selectedDrug == null) {
-                            drugNames.filter { it.contains(drugSearch, true) }.forEach { name ->
+                            val matchingDrugs = drugNames.filter { it.contains(drugSearch, true) }
+                            matchingDrugs.drop(drugListPage * 20).take(20).forEach { name ->
                                 Card(Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { selectedDrug = name }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                                     Text(name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold)
                                 }
                             }
+                            FactsPagination(matchingDrugs.size, drugListPage) { drugListPage = it }
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(selectedDrug!!, fontWeight = FontWeight.Bold)
