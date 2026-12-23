@@ -1,4 +1,4 @@
-name: Normalize MCQ Books source
+name: Build MCQ Books - Facts Phase 1
 
 on:
   push:
@@ -65,6 +65,20 @@ jobs:
             git push origin "HEAD:$GITHUB_REF_NAME"
           fi
 
+      - name: Apply Facts Phase 1 source patch
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/facts-phase1.part01 | xz -dc > /tmp/facts-phase1.patch
+          git apply --check /tmp/facts-phase1.patch
+          git apply /tmp/facts-phase1.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MCQBooks
+          if ! git diff --cached --quiet; then
+            git commit -m "Add MCQ Books Facts Phase 1"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+
       - name: Set up Java and Gradle
         uses: actions/setup-java@v5
         with:
@@ -89,19 +103,19 @@ jobs:
       - name: Configure Chaquopy Python
         run: echo "MCQ_BUILD_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
 
-      - name: Build unchanged baseline
+      - name: Build Facts Phase 1 and run unit tests
         run: |
-          gradle -p MCQBooks :app:assembleDebug --stacktrace
           gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
+          gradle -p MCQBooks :app:assembleDebug --stacktrace
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.mcqbooks.study'|application-label:'MCQ Books'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.mcqbooks.study' versionCode='6'|application-label:'MCQ Books'"
           keytool -list -v -keystore MCQBooks/.gradle/mcq-debug.keystore -storepass android -alias androiddebugkey | grep 'D6:76:06:72:9D:29:2D:B4:A6:F3:D3:68:7E:7F:34:EB:5E:B0:0E:00:98:27:84:BE:C5:95:54:AD:38:4C:10:C6'
 
-      - name: Upload unchanged baseline APK
+      - name: Upload Facts Phase 1 APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-normalized-baseline-APK
+          name: MCQ-Books-Facts-Step-1-APK
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
