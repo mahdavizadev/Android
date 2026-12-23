@@ -16,8 +16,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StudyRoundEntity::class,
         RoundVisitEntity::class,
         StarEventEntity::class,
+        FactEntity::class,
+        FactsRoundEntity::class,
+        FactsTopicStateEntity::class,
+        FactForgotEntity::class,
+        FactsMetaEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,11 +31,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionStateDao(): SessionStateDao
     abstract fun chapterMetaDao(): ChapterMetaDao
     abstract fun studyRoundDao(): StudyRoundDao
+    abstract fun factsDao(): FactsDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "mcq.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
 
         /** M1 to M2. Keeps all books, stars and progress. */
@@ -96,5 +102,17 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("INSERT INTO `star_events` (`bookId`, `questionId`, `roundNumber`, `starred`, `changedAt`) SELECT bookId, questionId, 1, 1, COALESCE(lastSeenAt, 0) FROM questions WHERE starred = 1")
             }
         }
+        /** M5 to M6. Adds an isolated Facts store; existing question/progress tables are untouched. */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `facts` (`id` TEXT NOT NULL, `book` TEXT NOT NULL, `topic` TEXT NOT NULL, `page` INTEGER NOT NULL, `text` TEXT NOT NULL, `stars` INTEGER NOT NULL, `type` TEXT NOT NULL, `drugs` TEXT NOT NULL, `tableName` TEXT NOT NULL, `rowName` TEXT NOT NULL, `colName` TEXT NOT NULL, `final70` INTEGER NOT NULL, `mine` INTEGER NOT NULL, `q` INTEGER, `image` TEXT, `overridesJson` TEXT NOT NULL, `deleted` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, `importedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `facts_rounds` (`roundNumber` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, PRIMARY KEY(`roundNumber`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `facts_topic_state` (`roundNumber` INTEGER NOT NULL, `book` TEXT NOT NULL, `topic` TEXT NOT NULL, `done` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`roundNumber`, `book`, `topic`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `facts_forgot` (`factId` TEXT NOT NULL, `markedAt` INTEGER NOT NULL, PRIMARY KEY(`factId`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `facts_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
+                db.execSQL("INSERT INTO `facts_rounds` (`roundNumber`, `startedAt`) VALUES (1, ${System.currentTimeMillis()})")
+            }
+        }
+
     }
 }
