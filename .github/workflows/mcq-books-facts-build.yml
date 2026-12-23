@@ -30,6 +30,9 @@ jobs:
       - name: Configure Chaquopy build Python
         run: echo "MCQ_BUILD_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
 
+      - name: Configure Chaquopy build Python
+        run: echo "MCQ_BUILD_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.6.0"
