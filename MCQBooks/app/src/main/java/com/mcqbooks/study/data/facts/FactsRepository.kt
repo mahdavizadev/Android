@@ -132,13 +132,33 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
     fun hideMode(): Boolean = prefs.getBoolean("hide_mode", false)
     fun setHideMode(value: Boolean) { prefs.edit().putBoolean("hide_mode", value).apply() }
-    fun saveLastReview(book: String, topic: String, from: Int, to: Int) {
-        prefs.edit().putString("last_book", book).putString("last_topic", topic).putInt("last_from", from).putInt("last_to", to).apply()
+    fun saveLastReview(
+        book: String, topic: String, from: Int, to: Int,
+        ranges: List<LastFactsPageRange> = listOf(LastFactsPageRange(book, from, to)),
+        topics: List<LastFactsTopic> = listOf(LastFactsTopic(book, topic)),
+        topicIndex: Int = 0,
+    ) {
+        val state = org.json.JSONObject()
+            .put("ranges", org.json.JSONArray().apply { ranges.forEach { put(org.json.JSONObject().put("book", it.book).put("from", it.from).put("to", it.to)) } })
+            .put("topics", org.json.JSONArray().apply { topics.forEach { put(org.json.JSONObject().put("book", it.book).put("topic", it.topic)) } })
+            .put("index", topicIndex.coerceAtLeast(0))
+        prefs.edit().putString("last_book", book).putString("last_topic", topic)
+            .putInt("last_from", from).putInt("last_to", to)
+            .putString("last_review_state", state.toString()).apply()
     }
     fun lastReview(): LastFactsReview? {
         val book = prefs.getString("last_book", null) ?: return null
         val topic = prefs.getString("last_topic", null) ?: return null
-        return LastFactsReview(book, topic, prefs.getInt("last_from", 0), prefs.getInt("last_to", 0))
+        val from = prefs.getInt("last_from", 0)
+        val to = prefs.getInt("last_to", 0)
+        val state = runCatching { org.json.JSONObject(prefs.getString("last_review_state", null).orEmpty()) }.getOrNull()
+        val ranges = state?.optJSONArray("ranges")?.let { array -> (0 until array.length()).mapNotNull { i ->
+            runCatching { array.getJSONObject(i).let { LastFactsPageRange(it.getString("book"), it.getInt("from"), it.getInt("to")) } }.getOrNull()
+        } }?.takeIf { it.isNotEmpty() } ?: listOf(LastFactsPageRange(book, from, to))
+        val topics = state?.optJSONArray("topics")?.let { array -> (0 until array.length()).mapNotNull { i ->
+            runCatching { array.getJSONObject(i).let { LastFactsTopic(it.getString("book"), it.getString("topic")) } }.getOrNull()
+        } }?.takeIf { it.isNotEmpty() } ?: listOf(LastFactsTopic(book, topic))
+        return LastFactsReview(book, topic, from, to, ranges, topics, state?.optInt("index", 0) ?: 0)
     }
 
     suspend fun backupJson(): String = withContext(Dispatchers.IO) {
@@ -196,4 +216,11 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     )
 }
 
-data class LastFactsReview(val book: String, val topic: String, val fromPage: Int, val toPage: Int)
+data class LastFactsPageRange(val book: String, val from: Int, val to: Int)
+data class LastFactsTopic(val book: String, val topic: String)
+data class LastFactsReview(
+    val book: String, val topic: String, val fromPage: Int, val toPage: Int,
+    val ranges: List<LastFactsPageRange> = listOf(LastFactsPageRange(book, fromPage, toPage)),
+    val topics: List<LastFactsTopic> = listOf(LastFactsTopic(book, topic)),
+    val topicIndex: Int = 0,
+)
