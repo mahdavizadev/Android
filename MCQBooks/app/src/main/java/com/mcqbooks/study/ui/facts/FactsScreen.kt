@@ -60,6 +60,19 @@ fun FactsScreen(onBack: () -> Unit) {
     var importSummary by remember { mutableStateOf<FactsImportSummary?>(null) }
     var restored by remember { mutableStateOf<Int?>(null) }
     var addDefaults by remember { mutableStateOf(Triple("", "", "")) }
+    var reviewScopeIds by remember { mutableStateOf<Set<String>?>(null) }
+    var easyType by rememberSaveable { mutableStateOf("number") }
+    var easyBook by rememberSaveable { mutableStateOf("") }
+    var selectedDrug by rememberSaveable { mutableStateOf<String?>(null) }
+    var drugSearch by rememberSaveable { mutableStateOf("") }
+    var tableSearch by rememberSaveable { mutableStateOf("") }
+    var searchText by rememberSaveable { mutableStateOf("") }
+    var filterStars by rememberSaveable { mutableIntStateOf(0) }
+    var filterType by rememberSaveable { mutableStateOf("All") }
+    var filterFinal70 by rememberSaveable { mutableStateOf(false) }
+    var filterMine by rememberSaveable { mutableStateOf(false) }
+    var starMenu by remember { mutableStateOf(false) }
+    var typeMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         round = repo.currentRound(); forgot = repo.forgotIds()
@@ -87,20 +100,31 @@ fun FactsScreen(onBack: () -> Unit) {
         }
     }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
+    val final70Picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")?.use {
+                it.write(buildFinal70ExportJson(allFacts).toByteArray(Charsets.UTF_8))
+            } ?: error("Could not write Final 70 export.")
+        }.onSuccess { status = "Final 70 JSON exported." }.onFailure { status = it.message ?: "Export failed." }
+    }
 
     val todayTopics = ranges.flatMap { range -> active.filter { it.book == range.book && it.page in range.from..range.to }.map { TopicKey(it.book, it.topic) } }
         .distinct().sortedWith(compareBy({ key -> active.filter { it.book == key.book && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.book.lowercase() }, { it.topic.lowercase() }))
-    val currentFacts = if (book != null && topic != null) active.filter { it.book == book && it.topic == topic } else emptyList()
+    val currentFacts = if (book != null && topic != null) active.filter {
+        it.book == book && it.topic == topic && (reviewScopeIds == null || it.id in reviewScopeIds!!)
+    } else emptyList()
     BackHandler(enabled = topic != null || (tab == "Books" && book != null)) { if (topic != null) { topic = null; book = null } else book = null }
 
-    fun openTopics(keys: List<TopicKey>, index: Int) {
+    fun openTopics(keys: List<TopicKey>, index: Int, scopeIds: Set<String>? = null) {
         if (keys.isEmpty()) return
         topicKeys = keys; topicIndex = index.coerceIn(0, keys.lastIndex)
+        reviewScopeIds = scopeIds
         val key = keys[topicIndex]; book = key.book; topic = key.topic
         val range = ranges.firstOrNull { it.book == key.book } ?: PageRange(key.book, 0, 9999)
         repo.saveLastReview(key.book, key.topic, range.from, range.to)
     }
-    fun openTopic(key: TopicKey, keys: List<TopicKey>) = openTopics(keys, keys.indexOf(key).coerceAtLeast(0))
+    fun openTopic(key: TopicKey, keys: List<TopicKey>, scopeIds: Set<String>? = null) =
+        openTopics(keys, keys.indexOf(key).coerceAtLeast(0), scopeIds)
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -111,7 +135,7 @@ fun FactsScreen(onBack: () -> Unit) {
             if (topic == null) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf("Today", "Books", "Forgot", "Deleted").forEach { label ->
+                    listOf("Today", "Books", "Forgot", "Deleted", "Easy to forget", "By drug", "Pathology", "All tables", "Search", "Final 70").forEach { label ->
                         if (tab == label) Button(onClick = { tab = label }) { Text(label) } else OutlinedButton(onClick = { tab = label }) { Text(label) }
                     }
                 }
@@ -172,6 +196,142 @@ fun FactsScreen(onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) { Text(f.displayText()); Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall) }
                         TextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
                     } }
+                    "Easy to forget" -> {
+                        val forgetTypes = listOf("number", "drug", "sign", "most-common", "exception", "criteria")
+                        val typeFacts = active.filter { it.displayType() == easyType }
+                        val typeBooks = typeFacts.map { it.book }.distinct().sortedBy { it.lowercase() }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            forgetTypes.forEach { typeName ->
+                                if (easyType == typeName) Button(onClick = { easyType = typeName; easyBook = "" }) { Text(typeName) }
+                                else OutlinedButton(onClick = { easyType = typeName; easyBook = "" }) { Text(typeName) }
+                            }
+                        }
+                        var easyBookMenu by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { easyBookMenu = true }) { Text(easyBook.ifBlank { "Choose book" }) }
+                            DropdownMenu(easyBookMenu, onDismissRequest = { easyBookMenu = false }) {
+                                typeBooks.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { easyBook = name; easyBookMenu = false }) }
+                            }
+                        }
+                        if (easyBook.isNotBlank()) {
+                            val scoped = typeFacts.filter { it.book == easyBook }
+                            val keys = scoped.map { TopicKey(it.book, it.topic) }.distinct()
+                                .sortedBy { key -> scoped.filter { it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }
+                            TopicList(keys, scoped, round, repo, forgot) { key ->
+                                val ids = scoped.filter { it.topic == key.topic }.map { it.id }.toSet()
+                                openTopic(key, keys, ids)
+                            }
+                        } else Text("Choose a type and book to browse these facts.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    "By drug" -> {
+                        val drugNames = active.flatMap { it.displayDrugs().split(";") }
+                            .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+                        OutlinedTextField(drugSearch, { drugSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Find a drug") }, singleLine = true)
+                        if (selectedDrug == null) {
+                            drugNames.filter { it.contains(drugSearch, true) }.forEach { name ->
+                                Card(Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { selectedDrug = name }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                    Text(name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(selectedDrug!!, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { selectedDrug = null }) { Text("All drugs") }
+                            }
+                            val matching = active.filter { f -> f.displayDrugs().split(";").any { it.trim().equals(selectedDrug, true) } }
+                            Text("${matching.size} matching facts and table cells", style = MaterialTheme.typography.labelSmall)
+                            matching.forEach { fact -> FactRow(fact, hide, fact.id in forgot,
+                                onForgot = { id -> scope.launch { repo.toggleForgot(id); forgot = repo.forgotIds() } },
+                                onEdit = { editing = it }, onDelete = { scope.launch { repo.delete(it.id) } },
+                                on70 = { f, yes -> scope.launch { repo.setFinal70(f.id, yes) } },
+                                onZoom = { zoomImage = it })
+                            }
+                        }
+                    }
+                    "Pathology" -> {
+                        val pathology = active.filter { it.displayType() == "pathology" }
+                        val keys = pathology.map { TopicKey(it.book, it.topic) }.distinct()
+                            .sortedWith(compareBy({ key -> pathology.filter { it.book == key.book && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.book.lowercase() }))
+                        Text("${pathology.size} pathology facts and table cells", style = MaterialTheme.typography.labelSmall)
+                        TopicList(keys, pathology, round, repo, forgot) { key ->
+                            val ids = pathology.filter { it.book == key.book && it.topic == key.topic }.map { it.id }.toSet()
+                            openTopic(key, keys, ids)
+                        }
+                    }
+                    "All tables" -> {
+                        OutlinedTextField(tableSearch, { tableSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search table names") }, singleLine = true)
+                        val names = active.map { it.tableName }.filter { it.isNotBlank() }.distinctBy { tableKey(it) }
+                            .filter { it.contains(tableSearch, true) }.sortedBy { it.lowercase() }
+                        Text("${names.size} tables", style = MaterialTheme.typography.labelSmall)
+                        names.forEach { name ->
+                            FactsTable(name, active.filter { tableKey(it.tableName) == tableKey(name) }.sortedBy { it.sortOrder },
+                                hide, forgot,
+                                onForgot = { id -> scope.launch { repo.toggleForgot(id); forgot = repo.forgotIds() } },
+                                onEdit = { editing = it }, onDelete = { scope.launch { repo.delete(it.id) } },
+                                on70 = { f, yes -> scope.launch { repo.setFinal70(f.id, yes) } },
+                                onZoom = { zoomImage = it })
+                        }
+                    }
+                    "Search" -> {
+                        OutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Search facts, drugs, books, topics and tables") }, singleLine = true)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box {
+                                OutlinedButton(onClick = { starMenu = true }) { Text(if (filterStars == 0) "All stars" else "${filterStars}★") }
+                                DropdownMenu(starMenu, onDismissRequest = { starMenu = false }) {
+                                    (0..3).forEach { n -> DropdownMenuItem(text = { Text(if (n == 0) "All stars" else "${n} stars") }, onClick = { filterStars = n; starMenu = false }) }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { typeMenu = true }) { Text(filterType) }
+                                DropdownMenu(typeMenu, onDismissRequest = { typeMenu = false }) {
+                                    (listOf("All", "number", "drug", "sign", "most-common", "exception", "criteria", "pathology", "other")).forEach { value ->
+                                        DropdownMenuItem(text = { Text(value) }, onClick = { filterType = value; typeMenu = false })
+                                    }
+                                }
+                            }
+                            FilterChip(selected = filterFinal70, onClick = { filterFinal70 = !filterFinal70 }, label = { Text("In 70") })
+                            FilterChip(selected = filterMine, onClick = { filterMine = !filterMine }, label = { Text("Mine") })
+                        }
+                        val matching = active.filter { fact ->
+                            val haystack = listOf(fact.displayText(), fact.displayDrugs(), fact.book, fact.topic,
+                                fact.tableName, fact.rowName, fact.colName).joinToString(" ")
+                            (searchText.isBlank() || haystack.contains(searchText, true)) &&
+                                (filterStars == 0 || fact.displayStars() == filterStars) &&
+                                (filterType == "All" || fact.displayType() == filterType) &&
+                                (!filterFinal70 || fact.displayFinal70()) && (!filterMine || fact.mine)
+                        }
+                        val filtering = searchText.isNotBlank() || filterStars != 0 || filterType != "All" || filterFinal70 || filterMine
+                        if (filtering) {
+                            Text("${matching.size} matching facts and cells", style = MaterialTheme.typography.labelSmall)
+                            matching.forEach { fact -> FactRow(fact, hide, fact.id in forgot,
+                                onForgot = { id -> scope.launch { repo.toggleForgot(id); forgot = repo.forgotIds() } },
+                                onEdit = { editing = it }, onDelete = { scope.launch { repo.delete(it.id) } },
+                                on70 = { f, yes -> scope.launch { repo.setFinal70(f.id, yes) } },
+                                onZoom = { zoomImage = it })
+                            }
+                        } else Text("Search text or choose one or more filters to see matching facts.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    "Final 70" -> {
+                        val chosen = final70Facts(active)
+                        val estimated = estimateFinal70Pages(active)
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Final 70", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("${chosen.size} selected facts and table cells")
+                                Text("Estimated pages: $estimated of 70", style = MaterialTheme.typography.titleMedium)
+                                Text("Estimate: text characters + 400 per picture, divided by 3500 and rounded up.", style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { final70Picker.launch("MCQ-Books-Final-70.json") }, enabled = chosen.isNotEmpty()) { Text("Export Final 70") }
+                            }
+                        }
+                        chosen.groupBy { it.book }.toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (bookName, bookFacts) ->
+                            Text(bookName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            bookFacts.groupBy { it.topic }.toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (topicName, topicFacts) ->
+                                Text("$topicName · ${topicFacts.size} facts · p.${topicFacts.minOf { it.page }}–${topicFacts.maxOf { it.page }}",
+                                    modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                 }
                 }
             } else {
