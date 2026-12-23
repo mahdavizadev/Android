@@ -525,7 +525,7 @@ private fun Section(title: String, count: Int, open: Boolean, onClick: () -> Uni
 @Composable
 private fun FactRow(f: FactEntity, hide: Boolean, isForgot: Boolean, onForgot: (String) -> Unit, onEdit: (FactEntity) -> Unit, onDelete: (FactEntity) -> Unit, on70: (FactEntity, Boolean) -> Unit, onZoom: (String) -> Unit) {
     var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
-    var actionsOpen by remember(f.id, hide) { mutableStateOf(!hide) }
+    var actionsOpen by remember(f.id, hide) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (reveal) f.displayText() else "Tap to reveal", Modifier.fillMaxWidth().clickable {
@@ -610,14 +610,16 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
                                             val bitmap = remember(bytes) { bytes?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
                                             bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth().height(90.dp).clickable { onZoom(f.image!!) }) }
                                         }
-                                        Text("undefined · p.undefined", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            TextButton(onClick = { on70(f, !f.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text(if (f.displayFinal70()) "✓70" else "70", style = MaterialTheme.typography.labelSmall) }
-                                            TextButton(onClick = { onForgot(f.id) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text(if (f.id in forgot) "Forgot ✓" else "Forgot", style = MaterialTheme.typography.labelSmall) }
+                                        Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Text(if (f.displayFinal70()) "70 ✓" else "70", style = MaterialTheme.typography.labelSmall)
+                                            Text(if (f.id in forgot) "Forgot ✓" else "Forgot", style = MaterialTheme.typography.labelSmall)
                                         }
                                         if (actionsOpen) Row {
                                             TextButton(onClick = { onEdit(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Edit") }
                                             TextButton(onClick = { onDelete(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Delete") }
+                                            TextButton(onClick = { on70(f, !f.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("70") }
+                                            TextButton(onClick = { onForgot(f.id) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Forgot") }
                                         }
                                         Spacer(Modifier.height(6.dp))
                                     }
@@ -656,13 +658,18 @@ private fun FactTypePicker(value: String, onChange: (String) -> Unit) {
 private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String, Int, String, String) -> Unit) {
     var text by remember(f.id) { mutableStateOf(f.displayText()) }; var stars by remember(f.id) { mutableIntStateOf(f.displayStars()) }
     var type by remember(f.id) { mutableStateOf(f.displayType()) }; var drugs by remember(f.id) { mutableStateOf(f.displayDrugs()) }
+    var error by remember(f.id) { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Edit fact") }, text = { Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall)
         OutlinedTextField(text, { text = it }, label = { Text("Text") })
         Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
         FactTypePicker(type, { type = it })
         OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
-    } }, confirmButton = { TextButton(onClick = { onSave(text, stars, type, drugs) }, enabled = text.isNotBlank()) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    } }, confirmButton = { TextButton(onClick = {
+        error = when { text.isBlank() -> "Fact text is required."; type !in FACT_TYPE_OPTIONS -> "Choose a valid type."; else -> null }
+        if (error == null) onSave(text, stars, type, drugs)
+    }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -670,6 +677,7 @@ private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: (
     var book by remember { mutableStateOf(defaults.first) }; var topic by remember { mutableStateOf(defaults.second) }; var page by remember { mutableStateOf("0") }
     var text by remember { mutableStateOf("") }; var stars by remember { mutableIntStateOf(2) }; var type by remember { mutableStateOf("other") }; var drugs by remember { mutableStateOf("") }
     var table by remember { mutableStateOf("") }; var row by remember { mutableStateOf("") }; var col by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add my fact / table cell") }, text = { Column(Modifier.height(450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         OutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true); OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
         OutlinedTextField(page, { page = it.filter(Char::isDigit) }, label = { Text("Page") }, singleLine = true); OutlinedTextField(text, { text = it }, label = { Text("Fact / cell text") })
@@ -677,7 +685,16 @@ private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: (
         FactTypePicker(type, { type = it }); OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
         Text("Optional table cell", fontWeight = FontWeight.SemiBold); OutlinedTextField(table, { table = it }, label = { Text("Table") }, singleLine = true)
         OutlinedTextField(row, { row = it }, label = { Text("Row") }, singleLine = true); OutlinedTextField(col, { col = it }, label = { Text("Column") }, singleLine = true)
-    } }, confirmButton = { TextButton(onClick = { onSave(book, topic, page.toIntOrNull() ?: 0, text, stars, type, drugs, table, row, col) }, enabled = book.isNotBlank() && topic.isNotBlank() && text.isNotBlank()) { Text("Add") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    } }, confirmButton = { TextButton(onClick = {
+        error = when {
+            book.isBlank() || topic.isBlank() || text.isBlank() -> "Book, topic and fact text are required."
+            type !in FACT_TYPE_OPTIONS -> "Choose a valid type."
+            listOf(table, row, col).count { it.isNotBlank() } !in listOf(0, 3) -> "Table, row and column must all be filled or all be empty."
+            else -> null
+        }
+        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, text, stars, type, drugs, table, row, col)
+    }) { Text("Add") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
