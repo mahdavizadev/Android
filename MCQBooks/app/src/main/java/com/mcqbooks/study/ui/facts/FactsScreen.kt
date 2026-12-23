@@ -408,7 +408,16 @@ fun FactsScreen(onBack: () -> Unit) {
     }
 
     importSummary?.let { s -> AlertDialog(onDismissRequest = { importSummary = null }, title = { Text("Import complete") },
-        text = { Text("New: ${s.new}\nUpdated: ${s.updated}\nUnchanged: ${s.unchanged}\nKept with your edits: ${s.keptWithChanges}\nMoved to Deleted: ${s.removed}\nEdited facts removed: ${s.editedRemoved}") },
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("New: ${s.new}\nUpdated: ${s.updated}\nUnchanged: ${s.unchanged}\nKept with your edits: ${s.keptWithChanges}\nMoved to Deleted: ${s.removed}\nEdited facts kept active: ${s.editedRemoved}")
+            if (s.keptOnRemoveIds.isNotEmpty()) {
+                Text("Kept active (these were listed in remove):", fontWeight = FontWeight.SemiBold)
+                s.keptOnRemoveIds.forEach { id ->
+                    val kept = allFacts.firstOrNull { it.id == id }
+                    Text("• ${kept?.let { "${it.book} / ${it.topic}: ${it.displayText().take(100)}" } ?: id}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } },
         confirmButton = { TextButton(onClick = { importSummary = null }) { Text("OK") } }) }
     restoreUri?.let { uri -> AlertDialog(onDismissRequest = { restoreUri = null }, title = { Text("Replace Facts data?") },
         text = { Text("This replaces Facts records, edits, deletions, done ticks, rounds, Forgot marks and pictures. MCQ books and progress are not affected.") },
