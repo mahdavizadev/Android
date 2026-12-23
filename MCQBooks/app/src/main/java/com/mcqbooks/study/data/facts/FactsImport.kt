@@ -25,7 +25,7 @@ data class ImportedFact(
 }
 
 data class FactsImportBatch(val facts: List<ImportedFact>, val removeIds: Set<String>)
-data class FactsImportSummary(val new: Int, val updated: Int, val unchanged: Int, val keptWithChanges: Int, val removed: Int, val editedRemoved: Int)
+data class FactsImportSummary(val new: Int, val updated: Int, val unchanged: Int, val keptWithChanges: Int, val removed: Int, val editedRemoved: Int, val keptOnRemoveIds: List<String> = emptyList())
 
 object FactsImportParser {
     fun parse(files: List<String>): FactsImportBatch {
@@ -139,6 +139,26 @@ private fun FactEntity.overrideBoolean(key: String, fallback: Boolean): Boolean 
 
 enum class FactMergeKind { NEW, UPDATED, UNCHANGED }
 data class FactMergeResult(val fact: FactEntity, val kind: FactMergeKind, val keptUserChanges: Boolean)
+
+fun normalizedFactOverrides(existing: FactEntity, text: String, stars: Int, type: String, drugs: String): String {
+    val values = mapOf("text" to kotlinx.serialization.json.JsonPrimitive(text),
+        "stars" to kotlinx.serialization.json.JsonPrimitive(stars),
+        "type" to kotlinx.serialization.json.JsonPrimitive(type),
+        "drugs" to kotlinx.serialization.json.JsonPrimitive(drugs))
+    val imported = mapOf("text" to existing.text, "stars" to existing.stars,
+        "type" to existing.type, "drugs" to existing.drugs)
+    val overrides = runCatching { jsonParser.parseToJsonElement(existing.overridesJson).jsonObject.toMutableMap() }
+        .getOrDefault(mutableMapOf())
+    values.forEach { (key, value) ->
+        if (when (key) {
+            "text" -> text == imported.getValue(key)
+            "stars" -> stars == imported.getValue(key)
+            "type" -> type == imported.getValue(key)
+            else -> drugs == imported.getValue(key)
+        }) overrides.remove(key) else overrides[key] = value
+    }
+    return JsonObject(overrides).toString()
+}
 
 fun mergeImportedFact(existing: FactEntity?, incoming: ImportedFact, nextOrder: Long, now: Long): FactMergeResult {
     if (existing == null) return FactMergeResult(incoming.toEntity(nextOrder, now), FactMergeKind.NEW, false)
