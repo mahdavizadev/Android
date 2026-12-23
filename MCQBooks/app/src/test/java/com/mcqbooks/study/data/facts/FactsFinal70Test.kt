@@ -1,0 +1,71 @@
+package com.mcqbooks.study.data.facts
+
+import com.mcqbooks.study.data.db.FactEntity
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.*
+import org.junit.Test
+
+class FactsFinal70Test {
+    private fun fact(
+        id: String,
+        text: String,
+        final70: Boolean = true,
+        deleted: Boolean = false,
+        mine: Boolean = false,
+        image: String? = null,
+        book: String = "Book",
+        page: Int = 1,
+        overrides: String = "{}",
+    ) = FactEntity(
+        id, book, "Topic", page, text, 2, "other", "", "", "", "",
+        final70, mine, null, image, overrides, deleted, page.toLong(), 1L,
+    )
+
+    @Test fun exportContainsOnlySelectedNonDeletedFactsInBookAndPageOrder() {
+        val source = listOf(
+            fact("late", "late", book = "B", page = 2),
+            fact("off", "not selected", final70 = false),
+            fact("deleted", "deleted", deleted = true),
+            fact("early", "early", book = "A", page = 1),
+        )
+        val root = Json.parseToJsonElement(buildFinal70ExportJson(source)).jsonObject
+        assertEquals("mcqbooks-facts", root.getValue("format").jsonPrimitive.content)
+        val ids = root.getValue("facts").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        assertEquals(listOf("early", "late"), ids)
+    }
+
+    @Test fun exportAppliesPersonalOverridesAndKeepsUserWrittenFacts() {
+        val edited = fact("edited", "source", overrides = """{"text":"my wording","stars":3,"type":"drug","drugs":"drug X","final70":true}""")
+        val mine = fact("mine-1", "my fact", mine = true)
+        val notSelected = fact("not-selected", "not in final", final70 = false)
+        val root = Json.parseToJsonElement(buildFinal70ExportJson(listOf(edited, mine, notSelected))).jsonObject
+        val rows = root.getValue("facts").jsonArray.map { it.jsonObject }
+        assertEquals(2, rows.size)
+        val editedRow = rows.first { it.getValue("id").jsonPrimitive.content == "edited" }
+        assertEquals("my wording", editedRow.getValue("text").jsonPrimitive.content)
+        assertEquals(3, editedRow.getValue("stars").jsonPrimitive.int)
+        assertEquals("drug", editedRow.getValue("type").jsonPrimitive.content)
+        assertEquals("drug X", editedRow.getValue("drugs").jsonPrimitive.content)
+        assertTrue(rows.any { it.getValue("id").jsonPrimitive.content == "mine-1" })
+    }
+
+    @Test fun estimateUses3500CharactersPerPageAnd400PerImage() {
+        val rows = listOf(
+            fact("a", "x".repeat(3100)),
+            fact("b", "y".repeat(1), image = "jpeg"),
+            fact("off", "z".repeat(5000), final70 = false),
+        )
+        assertEquals(1, estimateFinal70Pages(rows))
+        assertEquals(2, estimateFinal70Pages(rows + fact("c", "z".repeat(1))))
+    }
+
+    @Test fun deletedAndUnselectedFactsDoNotAffectEstimate() {
+        assertEquals(0, estimateFinal70Pages(listOf(
+            fact("deleted", "x".repeat(9000), deleted = true),
+            fact("unselected", "x".repeat(9000), final70 = false),
+        )))
+    }
+}
