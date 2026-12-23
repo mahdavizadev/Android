@@ -81,7 +81,6 @@ class FactsImportParserTest {
         assertEquals(FactMergeKind.UNCHANGED, merged.kind)
         assertEquals("mine", merged.fact.text)
     }
-}
 
     @Test fun importRemoveKeepsFactsWithAnyPersonalOverrideIncludingFinal70() {
         val base = ImportedFact("x", "Book", "Topic", 1, "source", 2, "other", "", "", "", "", false, false, null, null).toEntity(1, 1)
@@ -116,3 +115,4 @@ class FactsImportParserTest {
         assertEquals(saved, restored)
         assertEquals(saved.topics[restored.topicIndex], LastFactsTopic(restored.book, restored.topic))
     }
+}
