@@ -525,9 +525,12 @@ private fun Section(title: String, count: Int, open: Boolean, onClick: () -> Uni
 @Composable
 private fun FactRow(f: FactEntity, hide: Boolean, isForgot: Boolean, onForgot: (String) -> Unit, onEdit: (FactEntity) -> Unit, onDelete: (FactEntity) -> Unit, on70: (FactEntity, Boolean) -> Unit, onZoom: (String) -> Unit) {
     var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
+    var actionsOpen by remember(f.id, hide) { mutableStateOf(!hide) }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if (reveal) f.displayText() else "Tap to reveal", Modifier.fillMaxWidth().clickable { reveal = !reveal }, style = MaterialTheme.typography.bodyLarge)
+            Text(if (reveal) f.displayText() else "Tap to reveal", Modifier.fillMaxWidth().clickable {
+                if (hide && !reveal) reveal = true else actionsOpen = !actionsOpen
+            }, style = MaterialTheme.typography.bodyLarge)
             if (reveal && !f.image.isNullOrBlank()) {
                 val bitmap = remember(f.image) { runCatching { val bytes = Base64.getMimeDecoder().decode(f.image); BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
                 bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth().height(130.dp).clickable { onZoom(f.image!!) }) }
@@ -537,7 +540,11 @@ private fun FactRow(f: FactEntity, hide: Boolean, isForgot: Boolean, onForgot: (
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { on70(f, !f.displayFinal70()) }) { Text(if (f.displayFinal70()) "✓ 70" else "+ 70") }
                 TextButton(onClick = { onForgot(f.id) }) { Text(if (isForgot) "Forgot ✓" else "Forgot") }
-                Spacer(Modifier.weight(1f)); TextButton(onClick = { onEdit(f) }) { Text("Edit") }; TextButton(onClick = { onDelete(f) }) { Text("Delete") }
+                Spacer(Modifier.weight(1f))
+                if (actionsOpen) {
+                    TextButton(onClick = { onEdit(f) }) { Text("Edit") }
+                    TextButton(onClick = { onDelete(f) }) { Text("Delete") }
+                }
             }
         }
     }
@@ -682,6 +689,7 @@ private fun AddTableRowDialog(
     var stars by remember { mutableIntStateOf(2) }; var type by remember { mutableStateOf("other") }; var drugs by remember { mutableStateOf("") }
     var table by remember { mutableStateOf("") }; var row by remember { mutableStateOf("") }
     var cells by remember { mutableStateOf("Volume = Normal; Urine sodium = High; Treatment = Fluid restriction") }
+    var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add my table row") }, text = {
         Column(Modifier.height(450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             OutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true)
@@ -693,8 +701,18 @@ private fun AddTableRowDialog(
             Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
             FactTypePicker(type, { type = it })
             OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
-    }, confirmButton = { TextButton(onClick = { onSave(book, topic, page.toIntOrNull() ?: 0, stars, type, drugs, table, row, cells) }, enabled = book.isNotBlank() && topic.isNotBlank() && table.isNotBlank() && row.isNotBlank() && cells.isNotBlank()) { Text("Add row") } },
+    }, confirmButton = { TextButton(onClick = {
+        val hasCell = cells.split(";").any { part -> part.split("=", limit = 2).let { it.size == 2 && it[0].isNotBlank() && it[1].isNotBlank() } }
+        error = when {
+            book.isBlank() || topic.isBlank() || table.isBlank() || row.isBlank() -> "Book, topic, table and row are required."
+            type !in FACT_TYPE_OPTIONS -> "Choose a valid type."
+            !hasCell -> "Enter at least one Column = value pair, separated by semicolons."
+            else -> null
+        }
+        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, stars, type, drugs, table, row, cells)
+    }) { Text("Add row") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
