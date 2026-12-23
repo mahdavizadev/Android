@@ -66,7 +66,11 @@ fun FactsScreen(onBack: () -> Unit) {
     var selectedDrug by rememberSaveable { mutableStateOf<String?>(null) }
     var drugSearch by rememberSaveable { mutableStateOf("") }
     var tableSearch by rememberSaveable { mutableStateOf("") }
+    var selectedTable by rememberSaveable { mutableStateOf<String?>(null) }
     var searchText by rememberSaveable { mutableStateOf("") }
+    var searchPage by rememberSaveable { mutableIntStateOf(0) }
+    var drugPage by rememberSaveable { mutableIntStateOf(0) }
+    var deletedPage by rememberSaveable { mutableIntStateOf(0) }
     var filterStars by rememberSaveable { mutableIntStateOf(0) }
     var filterType by rememberSaveable { mutableStateOf("All") }
     var filterFinal70 by rememberSaveable { mutableStateOf(false) }
@@ -215,10 +219,15 @@ fun FactsScreen(onBack: () -> Unit) {
                         val keys = active.filter { it.id in forgot }.map { TopicKey(it.book, it.topic) }.distinct().sortedBy { it.book + it.topic }
                         TopicList(keys, active, round, repo, forgot, onlyForgot = forgot) { key -> openTopic(key, keys, scopeForTopic(key)) }
                     }
-                    "Deleted" -> allFacts.filter { it.deleted }.forEach { f -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(f.displayText()); Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall) }
-                        TextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
-                    } }
+                    "Deleted" -> {
+                        val deletedFacts = allFacts.filter { it.deleted }
+                        Text("${deletedFacts.size} deleted facts", style = MaterialTheme.typography.labelSmall)
+                        deletedFacts.drop(deletedPage * 20).take(20).forEach { f -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text(f.displayText()); Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall) }
+                            TextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
+                        } }
+                        FactsPagination(deletedFacts.size, deletedPage) { deletedPage = it }
+                    }
                     "Easy to forget" -> {
                         val forgetTypes = listOf("number", "drug", "sign", "most-common", "exception", "criteria")
                         val typeFacts = active.filter { it.displayType() == easyType }
@@ -263,12 +272,13 @@ fun FactsScreen(onBack: () -> Unit) {
                             }
                             val matching = active.filter { f -> f.displayDrugs().split(";").any { it.trim().equals(selectedDrug, true) } }
                             Text("${matching.size} matching facts and table cells", style = MaterialTheme.typography.labelSmall)
-                            matching.forEach { fact -> FactRow(fact, hide, fact.id in forgot,
+                            matching.drop(drugPage * 20).take(20).forEach { fact -> FactRow(fact, hide, fact.id in forgot,
                                 onForgot = { id -> scope.launch { repo.toggleForgot(id); forgot = repo.forgotIds() } },
                                 onEdit = { editing = it }, onDelete = { scope.launch { repo.delete(it.id) } },
                                 on70 = { f, yes -> scope.launch { repo.setFinal70(f.id, yes) } },
                                 onZoom = { zoomImage = it })
                             }
+                            FactsPagination(matching.size, drugPage) { drugPage = it }
                         }
                     }
                     "Pathology" -> {
@@ -292,8 +302,16 @@ fun FactsScreen(onBack: () -> Unit) {
                                 }).contains(tableSearch, true)
                             }.sortedBy { it.lowercase() }
                         Text("${names.size} tables", style = MaterialTheme.typography.labelSmall)
-                        names.forEach { name ->
-                            FactsTable(name, active.filter { tableKey(it.tableName) == tableKey(name) }.sortedBy { it.sortOrder },
+                        if (selectedTable == null) {
+                            names.forEach { name ->
+                                Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { selectedTable = name },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                    Text(name, Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        } else {
+                            TextButton(onClick = { selectedTable = null }) { Text("← All tables") }
+                            FactsTable(selectedTable!!, active.filter { tableKey(it.tableName) == tableKey(selectedTable!!) }.sortedBy { it.sortOrder },
                                 hide, forgot,
                                 onForgot = { id -> scope.launch { repo.toggleForgot(id); forgot = repo.forgotIds() } },
                                 onEdit = { editing = it }, onDelete = { scope.launch { repo.delete(it.id) } },
@@ -333,12 +351,13 @@ fun FactsScreen(onBack: () -> Unit) {
                         val filtering = searchText.isNotBlank() || filterStars != 0 || filterType != "All" || filterFinal70 || filterMine
                         if (filtering) {
                             Text("${matching.size} matching facts and cells", style = MaterialTheme.typography.labelSmall)
-                            matching.forEach { fact -> FactRow(fact, hide, fact.id in forgot,
+                            matching.drop(searchPage * 20).take(20).forEach { fact -> FactRow(fact, hide, fact.id in forgot,
                                 onForgot = { id -> scope.launch { repo.toggleForgot(id); forgot = repo.forgotIds() } },
                                 onEdit = { editing = it }, onDelete = { scope.launch { repo.delete(it.id) } },
                                 on70 = { f, yes -> scope.launch { repo.setFinal70(f.id, yes) } },
                                 onZoom = { zoomImage = it })
                             }
+                            FactsPagination(matching.size, searchPage) { searchPage = it }
                         } else Text("Search text or choose one or more filters to see matching facts.", style = MaterialTheme.typography.bodySmall)
                     }
                     "Final 70" -> {
@@ -353,11 +372,20 @@ fun FactsScreen(onBack: () -> Unit) {
                                 Button(onClick = { final70Picker.launch("MCQ-Books-Final-70.json") }, enabled = chosen.isNotEmpty()) { Text("Export Final 70") }
                             }
                         }
-                        chosen.groupBy { it.book }.toSortedMap(compareBy<String> { it.lowercase() }).forEach { (bookName, bookFacts) ->
+                        val finalTopics = chosen.groupBy { TopicKey(it.book, it.topic) }.keys.sortedWith(
+                            compareBy<TopicKey>({ it.book.lowercase() }, { chosen.filter { f -> f.book == it.book && f.topic == it.topic }.minOfOrNull { f -> f.page } ?: 0 }, { it.topic.lowercase() })
+                        )
+                        finalTopics.groupBy { it.book }.forEach { (bookName, keys) ->
                             Text(bookName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            bookFacts.groupBy { it.topic }.toSortedMap(compareBy<String> { it.lowercase() }).forEach { (topicName, topicFacts) ->
-                                Text("$topicName · ${topicFacts.size} facts · p.${topicFacts.minOf { it.page }}–${topicFacts.maxOf { it.page }}",
-                                    modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.bodySmall)
+                            keys.forEach { key ->
+                                val topicFacts = chosen.filter { it.book == key.book && it.topic == key.topic }
+                                Card(Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable {
+                                    val ids = topicFacts.map { it.id }.toSet()
+                                    openTopics(finalTopics, finalTopics.indexOf(key), ids)
+                                }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                    Text("${key.topic} · ${topicFacts.size} selected · p.${topicFacts.minOf { it.page }}–${topicFacts.maxOf { it.page }}",
+                                        Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
@@ -410,6 +438,17 @@ fun FactsScreen(onBack: () -> Unit) {
         }
     }
     zoomImage?.let { ImageZoomDialog(it) { zoomImage = null } }
+}
+
+
+@Composable
+private fun FactsPagination(total: Int, page: Int, onPage: (Int) -> Unit) {
+    val pages = ((total + 19) / 20).coerceAtLeast(1)
+    if (pages > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { onPage((page - 1).coerceAtLeast(0)) }, enabled = page > 0) { Text("Previous") }
+        Text("${page.coerceAtMost(pages - 1) + 1} / $pages", style = MaterialTheme.typography.labelSmall)
+        TextButton(onClick = { onPage((page + 1).coerceAtMost(pages - 1)) }, enabled = page < pages - 1) { Text("Next") }
+    }
 }
 
 @Composable
@@ -465,7 +504,7 @@ private fun TopicReview(
             .groupBy { tableKey(it.tableName) }
             .values.map { group -> group.minBy { it.sortOrder }.tableName }
         Section("Tables", tables.size, openTables) { openTables = !openTables }
-        if (openTables) tables.forEach { name -> FactsTable(name, all.filter { tableKey(it.tableName) == tableKey(name) }.sortedBy { it.sortOrder }, hide, forgot, onForgot, onEdit, onDelete, on70, onZoom) }
+        if (openTables) tables.forEach { name -> FactsTable(name, facts.filter { tableKey(it.tableName) == tableKey(name) }.sortedBy { it.sortOrder }, hide, forgot, onForgot, onEdit, onDelete, on70, onZoom) }
         OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("+ Add my fact / table cell") }
         OutlinedButton(onClick = onAddRow, modifier = Modifier.fillMaxWidth()) { Text("+ Add my table row") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
