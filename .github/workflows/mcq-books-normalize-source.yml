@@ -39,7 +39,9 @@ jobs:
           curl -fL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
             -o source-artifact.zip
-          mkdir -p outer MCQBooks
+          mkdir -p outer
+          rm -rf MCQBooks
+          mkdir MCQBooks
           unzip -q source-artifact.zip -d outer
           test -f outer/MCQ-Books-Android-source.zip
           unzip -q outer/MCQ-Books-Android-source.zip -d MCQBooks
