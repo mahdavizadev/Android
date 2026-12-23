@@ -454,6 +454,7 @@ private fun FactRow(f: FactEntity, hide: Boolean, isForgot: Boolean, onForgot: (
                 bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth().height(130.dp).clickable { onZoom(f.image!!) }) }
             }
             Text("${f.book} · p.${f.page}${f.displayDrugs().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (f.tableName.isNotBlank()) Text("${f.tableName} · ${f.rowName} · ${f.colName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { on70(f, !f.displayFinal70()) }) { Text(if (f.displayFinal70()) "✓ 70" else "+ 70") }
                 TextButton(onClick = { onForgot(f.id) }) { Text(if (isForgot) "Forgot ✓" else "Forgot") }
