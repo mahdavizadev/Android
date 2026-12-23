@@ -6,7 +6,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.content
-import kotlinx.serialization.json.int
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -48,7 +47,7 @@ class FactsFinal70Test {
         assertEquals(2, rows.size)
         val editedRow = rows.first { it.getValue("id").jsonPrimitive.content == "edited" }
         assertEquals("my wording", editedRow.getValue("text").jsonPrimitive.content)
-        assertEquals(3, editedRow.getValue("stars").jsonPrimitive.int)
+        assertEquals(3, editedRow.getValue("stars").jsonPrimitive.content.toInt())
         assertEquals("drug", editedRow.getValue("type").jsonPrimitive.content)
         assertEquals("drug X", editedRow.getValue("drugs").jsonPrimitive.content)
         assertTrue(rows.any { it.getValue("id").jsonPrimitive.content == "mine-1" })
