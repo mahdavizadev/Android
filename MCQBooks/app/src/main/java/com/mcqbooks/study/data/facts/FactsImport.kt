@@ -183,3 +183,6 @@ fun factOverridesAfterEdit(existing: FactEntity, text: String, stars: Int, type:
     if (drugs == existing.drugs) overrides.remove("drugs") else overrides["drugs"] = kotlinx.serialization.json.JsonPrimitive(drugs)
     return JsonObject(overrides).toString()
 }
+
+/** A user-created or user-edited fact must never be removed by an import directive. */
+fun shouldKeepFactOnImportRemoval(existing: FactEntity): Boolean = existing.mine || existing.hasUserChanges()
