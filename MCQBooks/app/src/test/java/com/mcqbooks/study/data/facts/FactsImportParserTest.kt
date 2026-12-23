@@ -117,7 +117,6 @@ class FactsImportParserTest {
         assertEquals(saved, restored)
         assertEquals(saved.topics[restored.topicIndex], LastFactsTopic(restored.book, restored.topic))
     }
-}
 
     @Test fun oldTodayReviewPreferencesKeepAllRangesAndTopicOrder() {
         val legacy = """{"ranges":[{"book":"A","from":1,"to":4},{"book":"B","from":8,"to":12}],"topics":[{"book":"A","topic":"One"},{"book":"B","topic":"Two"}],"index":1}"""
@@ -130,3 +129,4 @@ class FactsImportParserTest {
         assertEquals(8, restored.fromPage)
         assertEquals(12, restored.toPage)
     }
+}
