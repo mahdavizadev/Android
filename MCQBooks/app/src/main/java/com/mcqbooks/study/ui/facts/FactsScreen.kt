@@ -266,8 +266,14 @@ fun FactsScreen(onBack: () -> Unit) {
                     }
                     "All tables" -> {
                         OutlinedTextField(tableSearch, { tableSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search table names") }, singleLine = true)
-                        val names = active.map { it.tableName }.filter { it.isNotBlank() }.distinctBy { tableKey(it) }
-                            .filter { it.contains(tableSearch, true) }.sortedBy { it.lowercase() }
+                        val tableGroups = active.filter { it.tableName.isNotBlank() }.groupBy { tableKey(it.tableName) }
+                        val names = tableGroups.values.map { cells -> cells.minBy { it.sortOrder }.tableName }
+                            .filter { name ->
+                                val cells = tableGroups[tableKey(name)].orEmpty()
+                                tableSearch.isBlank() || (name + " " + cells.joinToString(" ") {
+                                    listOf(it.displayText(), it.rowName, it.colName, it.book, it.topic).joinToString(" ")
+                                }).contains(tableSearch, true)
+                            }.sortedBy { it.lowercase() }
                         Text("${names.size} tables", style = MaterialTheme.typography.labelSmall)
                         names.forEach { name ->
                             FactsTable(name, active.filter { tableKey(it.tableName) == tableKey(name) }.sortedBy { it.sortOrder },
