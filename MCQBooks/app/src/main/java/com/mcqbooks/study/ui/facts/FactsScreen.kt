@@ -672,8 +672,8 @@ private fun FactTypePicker(value: String, onChange: (String) -> Unit) {
 
 @Composable
 private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String, Int, String, String) -> Unit) {
-    var text by remember(f.id) { mutableStateOf(f.displayText()) }; var stars by remember(f.id) { mutableIntStateOf(f.displayStars()) }
-    var type by remember(f.id) { mutableStateOf(f.displayType()) }; var drugs by remember(f.id) { mutableStateOf(f.displayDrugs()) }
+    var text by remember(f.id) { mutableStateOf(f.displayText()) }; var stars by remember(f.id) { mutableIntStateOf(f.displayStars().coerceIn(1, 3)) }
+    var type by remember(f.id) { mutableStateOf(f.displayType().takeIf { it in FACT_TYPE_OPTIONS } ?: "other") }; var drugs by remember(f.id) { mutableStateOf(f.displayDrugs()) }
     var error by remember(f.id) { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Edit fact") }, text = { Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall)
