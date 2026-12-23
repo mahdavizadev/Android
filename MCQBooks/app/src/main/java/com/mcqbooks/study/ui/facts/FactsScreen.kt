@@ -426,7 +426,12 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
             val q = rows.mapNotNull { it.q }.maxOrNull() ?: 0
             Card(Modifier.fillMaxWidth().clickable { onOpen(key) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(done, { done = it; scope.launch { repo.setTopicDone(round, key.book, key.topic, it) } })
+                    Checkbox(done, {
+                val changed = it != done
+                done = it
+                if (changed) doneCount = (doneCount + if (it) 1 else -1).coerceIn(0, keys.size)
+                scope.launch { repo.setTopicDone(round, key.book, key.topic, it) }
+            })
                     Column(Modifier.weight(1f)) { Text(key.topic, fontWeight = FontWeight.SemiBold); Text("${key.book} · p.${rows.minOfOrNull { it.page } ?: 0} · ${rows.size} facts · $q questions", style = MaterialTheme.typography.labelSmall) }
                     Text("›", style = MaterialTheme.typography.titleLarge)
                 }
@@ -456,7 +461,9 @@ private fun TopicReview(
         if (open2) facts.filter { it.tableName.isBlank() && it.displayStars() == 2 }.forEach { FactRow(it, hide, it.id in forgot, onForgot, onEdit, onDelete, on70, onZoom) }
         Section("★", facts.count { it.tableName.isBlank() && it.displayStars() == 1 }, open1) { open1 = !open1 }
         if (open1) facts.filter { it.tableName.isBlank() && it.displayStars() == 1 }.forEach { FactRow(it, hide, it.id in forgot, onForgot, onEdit, onDelete, on70, onZoom) }
-        val tables = facts.map { it.tableName }.filter { it.isNotBlank() }.distinct()
+        val tables = facts.filter { it.tableName.isNotBlank() }
+            .groupBy { tableKey(it.tableName) }
+            .values.map { group -> group.minBy { it.sortOrder }.tableName }
         Section("Tables", tables.size, openTables) { openTables = !openTables }
         if (openTables) tables.forEach { name -> FactsTable(name, all.filter { tableKey(it.tableName) == tableKey(name) }.sortedBy { it.sortOrder }, hide, forgot, onForgot, onEdit, onDelete, on70, onZoom) }
         OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("+ Add my fact / table cell") }
