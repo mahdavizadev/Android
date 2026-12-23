@@ -1,6 +1,11 @@
 name: Normalize MCQ Books source
 
 on:
+  push:
+    branches:
+      - mcq-books/facts-phase1-2026-12-23
+    paths:
+      - .github/workflows/mcq-books-normalize-source.yml
   workflow_dispatch:
 
 permissions:
@@ -78,9 +83,10 @@ jobs:
         with:
           gradle-version: "9.6.0"
 
+      - name: Configure Chaquopy Python
+        run: echo "MCQ_BUILD_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+
       - name: Build unchanged baseline
-        env:
-          MCQ_BUILD_PYTHON: ${{ env.pythonLocation }}/bin/python
         run: |
           gradle -p MCQBooks :app:assembleDebug --stacktrace
           gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
