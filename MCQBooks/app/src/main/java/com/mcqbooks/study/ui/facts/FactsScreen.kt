@@ -674,7 +674,7 @@ private fun FactTypePicker(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String, Int, String, String) -> Unit) {
+private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String, Int, String, String, (String?) -> Unit) -> Unit) {
     var text by remember(f.id) { mutableStateOf(f.displayText()) }; var stars by remember(f.id) { mutableIntStateOf(f.displayStars().coerceIn(1, 3)) }
     var type by remember(f.id) { mutableStateOf(f.displayType().takeIf { it in FACT_TYPE_OPTIONS } ?: "other") }; var drugs by remember(f.id) { mutableStateOf(f.displayDrugs()) }
     var error by remember(f.id) { mutableStateOf<String?>(null) }
@@ -686,13 +686,13 @@ private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String
         OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     } }, confirmButton = { TextButton(onClick = {
-        error = when { text.isBlank() -> "Fact text is required."; type !in FACT_TYPE_OPTIONS -> "Choose a valid type."; else -> null }
-        if (error == null) onSave(text, stars, type, drugs)
+        error = when { text.isBlank() -> "Fact text is required."; type !in FACT_TYPE_OPTIONS -> "Choose a valid type."; stars !in 1..3 -> "Choose a valid star rating."; else -> null }
+        if (error == null) onSave(text, stars, type, drugs) { error = it }
     }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
-private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: () -> Unit, onSave: (String, String, Int, String, Int, String, String, String, String, String) -> Unit) {
+private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: () -> Unit, onSave: (String, String, Int, String, Int, String, String, String, String, String, (String?) -> Unit) -> Unit) {
     var book by remember { mutableStateOf(defaults.first) }; var topic by remember { mutableStateOf(defaults.second) }; var page by remember { mutableStateOf("0") }
     var text by remember { mutableStateOf("") }; var stars by remember { mutableIntStateOf(2) }; var type by remember { mutableStateOf("other") }; var drugs by remember { mutableStateOf("") }
     var table by remember { mutableStateOf("") }; var row by remember { mutableStateOf("") }; var col by remember { mutableStateOf("") }
@@ -712,7 +712,7 @@ private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: (
             listOf(table, row, col).count { it.isNotBlank() } !in listOf(0, 3) -> "Table, row and column must all be filled or all be empty."
             else -> null
         }
-        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, text, stars, type, drugs, table, row, col)
+        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, text, stars, type, drugs, table, row, col) { error = it }
     }) { Text("Add") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
