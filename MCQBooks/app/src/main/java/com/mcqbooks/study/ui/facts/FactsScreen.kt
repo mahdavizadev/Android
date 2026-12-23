@@ -29,7 +29,7 @@ import java.util.Base64
 
 private data class PageRange(val book: String, val from: Int, val to: Int)
 private data class TopicKey(val book: String, val topic: String)
-private fun tableKey(value: String): String = value.trim().replace(Regex("\\s+"), " ").lowercase()
+private fun tableKey(value: String): String = value.filterNot { it.isWhitespace() }.lowercase()
 
 @Composable
 fun FactsScreen(onBack: () -> Unit) {
