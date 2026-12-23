@@ -42,6 +42,7 @@ jobs:
           mkdir -p outer
           rm -rf MCQBooks
           mkdir MCQBooks
+          echo "Starting clean source normalization."
           unzip -q source-artifact.zip -d outer
           test -f outer/MCQ-Books-Android-source.zip
           unzip -q outer/MCQ-Books-Android-source.zip -d MCQBooks
