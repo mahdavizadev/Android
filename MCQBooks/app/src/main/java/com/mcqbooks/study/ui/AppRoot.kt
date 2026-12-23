@@ -12,7 +12,6 @@ import com.mcqbooks.study.ui.book.ChapterListScreen
 import com.mcqbooks.study.ui.browse.BrowseScreen
 import com.mcqbooks.study.ui.fix.ChapterManagerScreen
 import com.mcqbooks.study.ui.fix.PageViewerScreen
-import com.mcqbooks.study.ui.facts.FactsScreen
 import com.mcqbooks.study.ui.library.LibraryScreen
 import com.mcqbooks.study.ui.library.LibraryViewModel
 import com.mcqbooks.study.ui.settings.SettingsScreen
@@ -32,7 +31,6 @@ fun AppRoot(
     settingsViewModel: SettingsViewModel,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    var showFacts by rememberSaveable { mutableStateOf(false) }
     var bookId by rememberSaveable { mutableStateOf<Long?>(null) }
     var browseChapter by rememberSaveable { mutableStateOf<Int?>(null) }
     var manageChapter by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -47,11 +45,6 @@ fun AppRoot(
     val manage = manageChapter
     val viewer = viewerPage
     when {
-        showFacts -> {
-            BackHandler { showFacts = false }
-            stateHolder.SaveableStateProvider("facts") { FactsScreen(onBack = { showFacts = false }) }
-        }
-
         showSettings -> {
             BackHandler { showSettings = false }
             stateHolder.SaveableStateProvider("settings") {
@@ -64,7 +57,6 @@ fun AppRoot(
                 viewModel = libraryViewModel,
                 onOpenBook = { bookId = it },
                 onOpenSettings = { showSettings = true },
-                onOpenFacts = { showFacts = true },
             )
         }
 

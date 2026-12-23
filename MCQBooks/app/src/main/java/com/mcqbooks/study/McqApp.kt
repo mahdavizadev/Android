@@ -3,7 +3,6 @@ package com.mcqbooks.study
 import android.app.Application
 import com.mcqbooks.study.data.db.AppDatabase
 import com.mcqbooks.study.data.importer.ImportManager
-import com.mcqbooks.study.data.facts.FactsRepository
 import com.mcqbooks.study.data.progress.ProgressStore
 import com.mcqbooks.study.data.repo.LibraryRepository
 import com.mcqbooks.study.data.repo.LibraryRepositoryImpl
@@ -15,7 +14,6 @@ class McqApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.create(this) }
     val importManager: ImportManager by lazy { ImportManager(this, database) }
     val progressStore: ProgressStore by lazy { ProgressStore(this, database) }
-    val facts: FactsRepository by lazy { FactsRepository(this, database) }
     val settings: Settings by lazy { Settings(this) }
     val library: LibraryRepository by lazy { LibraryRepositoryImpl(this, database) }
     val engine: ExtractionEngine by lazy { ExtractionEngine(this, database, library) }

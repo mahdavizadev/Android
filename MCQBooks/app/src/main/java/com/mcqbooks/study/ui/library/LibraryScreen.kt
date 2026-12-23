@@ -73,7 +73,6 @@ fun LibraryScreen(
     viewModel: LibraryViewModel,
     onOpenBook: (Long) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenFacts: () -> Unit,
 ) {
     val books by viewModel.libraryBooks.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
@@ -176,8 +175,7 @@ fun LibraryScreen(
                                 else "name_asc"
                         },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onOpenFacts) { Text("Facts") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                         IconButton(onClick = { showQuestionSearch = true }) {
                             Icon(
                                 painterResource(R.drawable.ic_ui_search),
