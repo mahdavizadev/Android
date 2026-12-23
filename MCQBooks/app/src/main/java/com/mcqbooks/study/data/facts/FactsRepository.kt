@@ -39,6 +39,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         var keptChanges = 0
         var removed = 0
         var editedRemoved = 0
+        val keptOnRemove = linkedSetOf<String>()
         db.withTransaction {
             val oldRows = dao.allFacts().associateBy { it.id }
             var nextOrder = (oldRows.values.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
@@ -58,13 +59,18 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             for (id in batch.removeIds) {
                 val old = dao.findFact(id) ?: continue
                 if (!old.deleted && !old.mine) {
-                    if (old.hasUserChanges()) editedRemoved++
-                    dao.upsertFact(old.copy(deleted = true))
-                    removed++
+                    if (old.hasUserChanges()) {
+                        editedRemoved++
+                        keptChanges++
+                        keptOnRemove += id
+                    } else {
+                        dao.upsertFact(old.copy(deleted = true))
+                        removed++
+                    }
                 }
             }
         }
-        FactsImportSummary(newCount, updated, unchanged, keptChanges, removed, editedRemoved)
+        FactsImportSummary(newCount, updated, unchanged, keptChanges, removed, editedRemoved, keptOnRemove.toList())
     }
 
     suspend fun addMine(
@@ -85,18 +91,14 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     suspend fun edit(id: String, text: String, stars: Int, type: String, drugs: String) {
         require(text.isNotBlank() && stars in 1..3 && type in setOf("number", "drug", "sign", "most-common", "exception", "criteria", "pathology", "other"))
         val old = dao.findFact(id) ?: return
-        val overrides = runCatching { Json.parseToJsonElement(old.overridesJson).jsonObject.toMutableMap() }.getOrDefault(mutableMapOf())
-        overrides["text"] = JsonPrimitive(text)
-        overrides["stars"] = JsonPrimitive(stars)
-        overrides["type"] = JsonPrimitive(type)
-        overrides["drugs"] = JsonPrimitive(drugs)
-        dao.upsertFact(old.copy(overridesJson = JsonObject(overrides).toString()))
+        val normalized = normalizedFactOverrides(old, text, stars, type, drugs)
+        dao.upsertFact(old.copy(overridesJson = normalized))
     }
 
     suspend fun setFinal70(id: String, selected: Boolean) {
         val old = dao.findFact(id) ?: return
         val overrides = runCatching { Json.parseToJsonElement(old.overridesJson).jsonObject.toMutableMap() }.getOrDefault(mutableMapOf())
-        overrides["final70"] = JsonPrimitive(selected)
+        if (selected == old.final70) overrides.remove("final70") else overrides["final70"] = JsonPrimitive(selected)
         dao.upsertFact(old.copy(overridesJson = JsonObject(overrides).toString()))
     }
 
