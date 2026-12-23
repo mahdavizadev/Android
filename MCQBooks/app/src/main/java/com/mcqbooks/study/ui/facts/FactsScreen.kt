@@ -124,7 +124,9 @@ fun FactsScreen(onBack: () -> Unit) {
     val todayTopics = ranges.flatMap { range -> active.filter { it.book == range.book && it.page in range.from..range.to }.map { TopicKey(it.book, it.topic) } }
         .distinct().sortedWith(compareBy({ key -> active.filter { it.book == key.book && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.book.lowercase() }, { it.topic.lowercase() }))
     val currentFacts = if (book != null && topic != null) active.filter {
-        it.book == book && it.topic == topic && (reviewScopeIds == null || it.id in reviewScopeIds!!)
+        it.book == book && it.topic == topic &&
+            (reviewScopeIds == null || it.id in reviewScopeIds!!) &&
+            (tab != "Final 70" || it.displayFinal70())
     } else emptyList()
     BackHandler(enabled = topic != null || (tab == "Books" && book != null)) { if (topic != null) { topic = null; book = null } else book = null }
 
