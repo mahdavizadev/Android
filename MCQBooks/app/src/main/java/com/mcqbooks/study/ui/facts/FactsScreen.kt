@@ -72,13 +72,13 @@ fun FactsScreen(onBack: () -> Unit) {
     var drugPage by rememberSaveable { mutableIntStateOf(0) }
     var drugListPage by rememberSaveable { mutableIntStateOf(0) }
     var deletedPage by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(searchText, filterStars, filterType, filterFinal70, filterMine) { searchPage = 0 }
-    LaunchedEffect(drugSearch) { drugListPage = 0 }
-    LaunchedEffect(selectedDrug) { drugPage = 0 }
     var filterStars by rememberSaveable { mutableIntStateOf(0) }
     var filterType by rememberSaveable { mutableStateOf("All") }
     var filterFinal70 by rememberSaveable { mutableStateOf(false) }
     var filterMine by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(searchText, filterStars, filterType, filterFinal70, filterMine) { searchPage = 0 }
+    LaunchedEffect(drugSearch) { drugListPage = 0 }
+    LaunchedEffect(selectedDrug) { drugPage = 0 }
     var starMenu by remember { mutableStateOf(false) }
     var typeMenu by remember { mutableStateOf(false) }
 
