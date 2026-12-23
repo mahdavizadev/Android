@@ -82,3 +82,24 @@ class FactsImportParserTest {
         assertEquals("mine", merged.fact.text)
     }
 }
+
+    @Test fun importRemoveKeepsFactsWithAnyPersonalOverrideIncludingFinal70() {
+        val base = ImportedFact("x", "Book", "Topic", 1, "source", 2, "other", "", "", "", "", false, false, null, null).toEntity(1, 1)
+        assertFalse(shouldKeepFactOnImportRemoval(base))
+        assertTrue(shouldKeepFactOnImportRemoval(base.copy(overridesJson = """{"final70":true}""")))
+        assertTrue(shouldKeepFactOnImportRemoval(base.copy(overridesJson = """{"text":"edited"}""")))
+        assertTrue(shouldKeepFactOnImportRemoval(base.copy(mine = true)))
+    }
+
+    @Test fun editingOneFieldRemovesEqualToImportedOverridesAndPreservesOtherOverrides() {
+        val base = ImportedFact("x", "Book", "Topic", 1, "source", 2, "other", "drug", "", "", "", false, false, null, null).toEntity(1, 1)
+        val edited = base.copy(overridesJson = """{"text":"old edit","stars":3,"type":"drug","drugs":"old drug","final70":true}""")
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(
+            factOverridesAfterEdit(edited, "source", 3, "other", "new drug")
+        ).jsonObject
+        assertFalse(json.containsKey("text"))
+        assertEquals(3, json.getValue("stars").jsonPrimitive.content.toInt())
+        assertFalse(json.containsKey("type"))
+        assertEquals("new drug", json.getValue("drugs").jsonPrimitive.content)
+        assertEquals("true", json.getValue("final70").jsonPrimitive.content)
+    }
