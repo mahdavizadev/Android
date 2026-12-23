@@ -77,8 +77,13 @@ fun FactsScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         round = repo.currentRound(); forgot = repo.forgotIds()
         repo.lastReview()?.let { last ->
-            rangeBook = last.book; from = last.fromPage.toString(); to = last.toPage.toString()
-            ranges.add(PageRange(last.book, last.fromPage, last.toPage))
+            rangeBook = last.book
+            from = last.fromPage.toString()
+            to = last.toPage.toString()
+            ranges.clear()
+            ranges.addAll(last.ranges.map { PageRange(it.book, it.from, it.to) })
+            topicKeys = last.topics.map { TopicKey(it.book, it.topic) }
+            topicIndex = last.topicIndex.coerceIn(0, (topicKeys.size - 1).coerceAtLeast(0))
         }
     }
     LaunchedEffect(books) { if (rangeBook.isBlank() && books.isNotEmpty()) rangeBook = books.first() }
@@ -121,7 +126,14 @@ fun FactsScreen(onBack: () -> Unit) {
         reviewScopeIds = scopeIds
         val key = keys[topicIndex]; book = key.book; topic = key.topic
         val range = ranges.firstOrNull { it.book == key.book } ?: PageRange(key.book, 0, 9999)
-        repo.saveLastReview(key.book, key.topic, range.from, range.to)
+        if (tab == "Today") {
+            repo.saveLastReview(
+                key.book, key.topic, range.from, range.to,
+                ranges.map { LastFactsPageRange(it.book, it.from, it.to) },
+                keys.map { LastFactsTopic(it.book, it.topic) },
+                topicIndex,
+            )
+        }
     }
     fun openTopic(key: TopicKey, keys: List<TopicKey>, scopeIds: Set<String>? = null) =
         openTopics(keys, keys.indexOf(key).coerceAtLeast(0), scopeIds)
@@ -180,7 +192,12 @@ fun FactsScreen(onBack: () -> Unit) {
                                     TextButton(onClick = { ranges.removeAt(i) }) { Text("Remove") }
                                 } }
                                 Button(onClick = { openTopics(todayTopics, 0) }, enabled = todayTopics.isNotEmpty()) { Text("Start review · ${todayTopics.size} topics") }
-                                repo.lastReview()?.let { last -> TextButton(onClick = { openTopics(listOf(TopicKey(last.book, last.topic)), 0) }) { Text("Continue · ${last.book} / ${last.topic}") } }
+                                repo.lastReview()?.let { last ->
+                                    TextButton(onClick = {
+                                        val savedTopics = last.topics.map { TopicKey(it.book, it.topic) }
+                                        openTopics(savedTopics, last.topicIndex.coerceIn(0, (savedTopics.size - 1).coerceAtLeast(0)))
+                                    }) { Text("Continue · ${last.book} / ${last.topic}") }
+                                }
                             }
                         }
                         TopicList(todayTopics, active, round, repo, forgot) { openTopic(it, todayTopics) }
