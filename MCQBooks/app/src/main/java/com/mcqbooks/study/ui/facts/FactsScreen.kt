@@ -29,6 +29,27 @@ import kotlinx.coroutines.launch
 import java.util.Base64
 
 @Composable
+private fun FactOutlinedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+) {
+    val rtl = containsPersianArabic(value)
+    CompositionLocalProvider(LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        androidx.compose.material3.OutlinedTextField(
+            value = value, onValueChange = onValueChange, modifier = modifier, label = label,
+            singleLine = singleLine, minLines = minLines,
+            textStyle = LocalTextStyle.current.copy(
+                textAlign = if (rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
+            ),
+        )
+    }
+}
+
+@Composable
 private fun Text(
     text: String,
     modifier: Modifier = Modifier,
@@ -223,7 +244,7 @@ fun FactsScreen(onBack: () -> Unit) {
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedTextField(from, { from = it.filter(Char::isDigit) }, label = { Text("From") }, modifier = Modifier.weight(1f), singleLine = true)
+                                    FactOutlinedTextField(from, { from = it.filter(Char::isDigit) }, label = { Text("From") }, modifier = Modifier.weight(1f), singleLine = true)
                                     OutlinedTextField(to, { to = it.filter(Char::isDigit) }, label = { Text("To") }, modifier = Modifier.weight(1f), singleLine = true)
                                 }
                                 Button(onClick = {
