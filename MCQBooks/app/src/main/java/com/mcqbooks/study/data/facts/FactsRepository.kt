@@ -46,11 +46,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             val now = System.currentTimeMillis()
             val previousTopicStates = dao.allTopicStates()
             previousTopicStates.filter { it.done }.forEach { state ->
-                val chapters = batch.facts.filter { incoming ->
-                    val old = oldRows[incoming.id]
-                    old != null && old.book == state.book && old.topic == state.topic &&
-                        incoming.book == state.book && incoming.topic == state.topic
-                }.map { it.chapter }.distinct()
+                val chapters = importedChaptersForTopic(oldRows, batch.facts, state.book, state.topic)
                 chapters.forEach { chapter ->
                     if (chapter != state.chapter) dao.upsertTopicState(state.copy(chapter = chapter))
                 }
