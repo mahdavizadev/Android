@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FactForgotEntity::class,
         FactsMetaEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -36,7 +36,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "mcq.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
 
         /** M1 to M2. Keeps all books, stars and progress. */
@@ -111,6 +111,18 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `facts_forgot` (`factId` TEXT NOT NULL, `markedAt` INTEGER NOT NULL, PRIMARY KEY(`factId`))")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `facts_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
                 db.execSQL("INSERT INTO `facts_rounds` (`roundNumber`, `startedAt`) VALUES (1, ${System.currentTimeMillis()})")
+            }
+        }
+
+        /** M6 to M7. Adds chapter metadata and expands topic completion keys without dropping state. */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE facts ADD COLUMN chapter INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE facts ADD COLUMN chapterTitle TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE TABLE IF NOT EXISTS facts_topic_state_new (roundNumber INTEGER NOT NULL, book TEXT NOT NULL, topic TEXT NOT NULL, done INTEGER NOT NULL, updatedAt INTEGER NOT NULL, chapter INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(roundNumber, book, chapter, topic))")
+                db.execSQL("INSERT OR REPLACE INTO facts_topic_state_new (roundNumber, book, topic, done, updatedAt, chapter) SELECT s.roundNumber, s.book, s.topic, s.done, s.updatedAt, COALESCE(f.chapter, 0) FROM facts_topic_state s LEFT JOIN (SELECT DISTINCT book, topic, chapter FROM facts) f ON f.book = s.book AND f.topic = s.topic")
+                db.execSQL("DROP TABLE facts_topic_state")
+                db.execSQL("ALTER TABLE facts_topic_state_new RENAME TO facts_topic_state")
             }
         }
 
