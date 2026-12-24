@@ -269,3 +269,14 @@
 - Added Android instrumentation tests that invoke the actual reader text function and run under Android's runtime regex engine. The exact `FactsReaderRegex.kt` implementation lives in the shared Android library module `:facts-regex-shared`, which both the app and lightweight test module depend on. `:facts-regex-test:connectedDebugAndroidTest` runs it on a standard x86_64 Android emulator without changing the app's arm64-only ABI or Chaquopy setup.
 - Version bumped to `1.2.2` / versionCode `12`; application ID remains `com.mcqbooks.study`. The existing fixed debug keystore configuration and certificate check remain unchanged. No database schema, saved fact content, stars, or progress records are changed.
 - Verification pending: exact-branch Android emulator instrumentation test, Android unit tests, APK build, and package/signature verification. Real-phone chapter/table visual testing is not possible in CI and remains pending.
+
+
+## Facts reader layout and Persian/English bidi refinement — 1.2.3 (2026-12-24)
+- Mixed Persian/English display strings now isolate Latin words, abbreviations, and number runs with Unicode directional isolates at render time. This is presentation-only; imported text, overrides, exports, and database values are unchanged.
+- Removed the square end marker from standalone facts and table cells. Fact numbers remain; table rows now receive one shared sequential number, and the next standalone fact continues the count after the table.
+- Rebuilt all Facts tables as right-to-left grids. Each table gets one header row using its own stored column names, plus a generic row-label heading (Mechanism for mechanism/hypoxemia tables; Item otherwise). Column order follows the stored cell order.
+- Grid rows use a wider row-name column, compact equal-height cells, thin borders, and horizontal scrolling. The table header and row borders form the full outer frame and internal grid lines.
+- Standalone fact numbers now sit beside a compact Final 70 tag. Table row numbers have one shared 70 tag; it toggles the row's cells together. Individual cell Final 70 controls remain available from the cell menu, and the table-wide 70 all action remains available.
+- Persian topic/table headings are right-aligned. Hidden-answer tap/reveal and hard-mark behavior remain wired to the same repository actions.
+- No database migration or changes to saved fact records, stars, Final 70 selections, Forgot marks, or study progress were introduced by the display changes.
+- App version is 1.2.3 / versionCode 13; application ID and fixed signing certificate are unchanged. CI build, Android unit tests, APK signature verification, and emulator regex test are pending.
