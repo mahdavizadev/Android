@@ -150,7 +150,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             runCatching {
                 val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
                 output.use { FactsFinal70PdfRenderer(pdfTextSize).write(active, currentHard, it) }
-            }.onSuccess { withContext(Dispatchers.Main) { message = "Final 70 PDF saved. ${printSummary.totalPages} pages." } }
+            }.onSuccess { saved -> withContext(Dispatchers.Main) { message = "Final 70 PDF saved. ${saved.totalPages} pages." } }
                 .onFailure { error -> withContext(Dispatchers.Main) { message = error.message ?: "PDF creation failed." } }
         }
     }
@@ -355,7 +355,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 printOptions = false
-                printPicker.launch("MCQ-Books-Final-70.pdf")
+                if (printSummary.totalPages == 0) message = "No facts are selected for the Final 70 yet."
+                else printPicker.launch("MCQ-Books-Final-70.pdf")
             }) { Text("Save PDF") }
         },
         dismissButton = { TextButton(onClick = { printOptions = false }) { Text("Cancel") } },
