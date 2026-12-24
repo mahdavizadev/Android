@@ -17,6 +17,8 @@ import com.mcqbooks.study.data.facts.containsPersianArabic
 import com.mcqbooks.study.data.facts.displayFinal70
 import com.mcqbooks.study.data.facts.displayStars
 import com.mcqbooks.study.data.facts.displayText
+import com.mcqbooks.study.data.facts.final70PdfFacts
+import com.mcqbooks.study.data.facts.final70PdfText
 import java.io.OutputStream
 import kotlin.math.max
 import kotlin.math.min
@@ -52,10 +54,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
     private fun build(facts: List<FactEntity>, hardIds: Set<String>): Pair<PdfDocument, FactsFinal70PdfSummary> {
         val document = PdfDocument()
         val cursor = PdfCursor(document, textSizePt)
-        val chosen = facts.asSequence()
-            .filter { !it.deleted && it.displayFinal70() }
-            .sortedWith(compareBy<FactEntity>({ it.book.lowercase() }, { it.page }, { it.sortOrder }, { it.id }))
-            .toList()
+        val chosen = final70PdfFacts(facts)
 
         chosen.groupBy { it.book }.forEach { (book, bookFacts) ->
             cursor.text(book, book, 16f, bold = true, gap = 7f)
@@ -232,7 +231,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
             val cells = source.filter { !it.deleted && it.displayFinal70() }
             if (cells.isEmpty()) return
             text(title, book, size + 1f, bold = true, gap = 3f)
-            val columns = cells.map { it.colName }.distinct().sorted()
+            val columns = cells.sortedBy { it.sortOrder }.map { it.colName }.distinct()
             val rows = cells.map { it.rowName }.distinct()
             val rowWidth = min(105f, CONTENT_WIDTH * 0.25f)
             val dataWidth = (CONTENT_WIDTH - rowWidth) / max(1, columns.size)
