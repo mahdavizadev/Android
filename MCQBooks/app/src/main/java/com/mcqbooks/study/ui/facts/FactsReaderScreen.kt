@@ -13,6 +13,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -23,6 +27,7 @@ import com.mcqbooks.study.McqApp
 import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.facts.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
 private data class ReaderLine(val key: String, val page: Int, val topic: String, val fact: FactEntity?, val table: List<FactEntity> = emptyList())
