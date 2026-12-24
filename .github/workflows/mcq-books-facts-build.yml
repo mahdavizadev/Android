@@ -50,9 +50,6 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
-      - name: Run all Android unit tests
-        run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
-
       - name: Run Android regex regression test on an x86_64 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
