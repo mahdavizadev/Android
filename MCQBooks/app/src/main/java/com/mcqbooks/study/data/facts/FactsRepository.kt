@@ -134,6 +134,12 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         next
     }
 
+    suspend fun ensureRound(round: Int) {
+        if (dao.allFactsRounds().none { it.roundNumber == round }) {
+            dao.upsertFactsRound(FactsRoundEntity(round, System.currentTimeMillis()))
+        }
+    }
+
     suspend fun topicDone(round: Int, book: String, topic: String, chapter: Int = 0): Boolean = dao.topicState(round, book, chapter, topic)?.done == true
     suspend fun setTopicDone(round: Int, book: String, topic: String, done: Boolean, chapter: Int = 0) {
         dao.upsertTopicState(FactsTopicStateEntity(round, book, topic, done, System.currentTimeMillis(), chapter))
