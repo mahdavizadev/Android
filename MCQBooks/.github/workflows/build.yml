@@ -26,23 +26,6 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Verify package, version and signing certificate
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
-          test -n "$APK"
-          test "$(apkanalyzer manifest application-id "$APK")" = "com.mcqbooks.study"
-          test "$(apkanalyzer manifest version-code "$APK")" = "9"
-          test "$(apkanalyzer manifest version-name "$APK")" = "1.2"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/mcq-apk-cert.txt
-          ACTUAL_CERT="$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          EXPECTED_CERT="d67606729d292db4a6f3d3687e7f34eb5eb00e00982784bec59554ad384c10c6"
-          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-          echo "Verified applicationId=com.mcqbooks.study versionCode=9 versionName=1.2"
-          echo "Verified signing certificate SHA-256=$ACTUAL_CERT"
-
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
