@@ -61,7 +61,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
     var editing by remember { mutableStateOf<FactEntity?>(null) }
     var deleting by remember { mutableStateOf<FactEntity?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }\n    var addingTableRow by remember { mutableStateOf(false) }
     var importSummary by remember { mutableStateOf<String?>(null) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -293,7 +293,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }
                         "Deleted" -> deletedView = true
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
-                        "Add fact", "Add table row" -> adding = true
+                        "Add fact" -> adding = true\n                        "Add table row" -> addingTableRow = true
                     }
                 }) { Text(action) }
             }
@@ -306,6 +306,29 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add fact") }, text = {
             Column { OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }); OutlinedTextField(text, { text = it }, label = { Text("Fact") }) }
         }, confirmButton = { TextButton(onClick = { scope.launch { runCatching { repo.addMine(book ?: "Personal", topic.ifBlank { "General" }, 0, text, 1, "other", "", "", "", "") }.onSuccess { adding = false }.onFailure { message = it.message } } }) { Text("Save") } }, dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+    }
+
+    if (addingTableRow) {
+        var topic by remember { mutableStateOf("") }
+        var table by remember { mutableStateOf("") }
+        var row by remember { mutableStateOf("") }
+        var cells by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { addingTableRow = false }, title = { Text("Add table row") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
+                OutlinedTextField(table, { table = it }, label = { Text("Table name") }, singleLine = true)
+                OutlinedTextField(row, { row = it }, label = { Text("Row name") }, singleLine = true)
+                OutlinedTextField(cells, { cells = it }, label = { Text("Column = value; Column = value") }, minLines = 2)
+            }
+        }, confirmButton = { TextButton(onClick = {
+            val parsed = cells.split(";").mapNotNull { part -> part.split("=", limit = 2).takeIf { it.size == 2 && it[0].isNotBlank() && it[1].isNotBlank() }?.let { it[0].trim() to it[1].trim() } }
+            scope.launch {
+                runCatching {
+                    require(book != null && table.isNotBlank() && row.isNotBlank() && parsed.isNotEmpty()) { "Choose a book and enter table, row and column values." }
+                    parsed.forEach { (col, value) -> repo.addMine(book!!, topic.ifBlank { chapterRows.firstOrNull()?.topic ?: "General" }, chapterRows.minOfOrNull { it.page } ?: 0, value, 1, "other", "", table, row, col, chapter.coerceAtLeast(0), currentChapter?.title.orEmpty()) }
+                }.onSuccess { addingTableRow = false }.onFailure { message = it.message ?: "Could not add table row." }
+            }
+        }) { Text("Save row") } }, dismissButton = { TextButton(onClick = { addingTableRow = false }) { Text("Cancel") } })
     }
     editing?.let { f ->
         var text by remember(f.id) { mutableStateOf(f.displayText()) }
