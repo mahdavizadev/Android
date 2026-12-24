@@ -130,4 +130,40 @@ class FactsImportParserTest {
         assertEquals(8, restored.fromPage)
         assertEquals(12, restored.toPage)
     }
+    @Test fun chapterFieldsImportAndOldFilesDefaultToChapterZero() {
+        val chapterRecord = record("chaptered").replace("\"final70\":false", "\"final70\":false,\"chapter\":8,\"chapterTitle\":\"Respiratory\"")
+        val chapter = FactsImportParser.parse(listOf(file(chapterRecord))).facts.single()
+        assertEquals(8, chapter.chapter)
+        assertEquals("Respiratory", chapter.chapterTitle)
+
+        val legacy = FactsImportParser.parse(listOf(file(record("legacy")))).facts.single()
+        assertEquals(0, legacy.chapter)
+        assertEquals("", legacy.chapterTitle)
+    }
+
+    @Test fun reimportOfSameIdsUpdatesChapterWithoutCreatingNewFactsAndKeepsUserState() {
+        val original = ImportedFact("stable-id", "Book", "Topic", 1, "source", 2, "other", "", "", "", "", false, false, null, null)
+            .toEntity(4, 10).copy(overridesJson = """{"text":"my edit","final70":true}""", deleted = true)
+        val incoming = ImportedFact("stable-id", "Book", "Topic", 1, "updated source", 2, "other", "", "", "", "", false, false, null, null, 8, "Respiratory")
+        val merged = mergeImportedFact(original, incoming, 99, 20)
+        assertEquals(FactMergeKind.UPDATED, merged.kind)
+        assertEquals("stable-id", merged.fact.id)
+        assertEquals(4L, merged.fact.sortOrder)
+        assertEquals(8, merged.fact.chapter)
+        assertEquals("Respiratory", merged.fact.chapterTitle)
+        assertEquals("""{"text":"my edit","final70":true}""", merged.fact.overridesJson)
+        assertTrue(merged.fact.deleted)
+    }
+
+    @Test fun reimportTopicSplitCopiesCompletionToEveryChapterContainingOldIds() {
+        val oldOne = ImportedFact("one", "Book", "Topic", 1, "one", 2, "other", "", "", "", "", false, false, null, null).toEntity(1, 1)
+        val oldTwo = ImportedFact("two", "Book", "Topic", 2, "two", 2, "other", "", "", "", "", false, false, null, null).toEntity(2, 1)
+        val oldFacts = listOf(oldOne, oldTwo).associateBy { it.id }
+        val incoming = listOf(
+            ImportedFact("one", "Book", "Topic", 1, "one", 2, "other", "", "", "", "", false, false, null, null, 8, "Respiratory"),
+            ImportedFact("two", "Book", "Topic", 2, "two", 2, "other", "", "", "", "", false, false, null, null, 9, "Cardiology"),
+        )
+        assertEquals(setOf(8, 9), importedChaptersForTopic(oldFacts, incoming, "Book", "Topic"))
+    }
+
 }
