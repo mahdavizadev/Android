@@ -247,7 +247,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 
     if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Import", "Backup all", "Restore", "Add fact", "Add table row", "Round", "Text size").forEach { action ->
+            listOf("Import", "Backup all", "Restore", "Deleted", "Add fact", "Add table row", "Round", "Text size").forEach { action ->
                 TextButton(onClick = {
                     menu = false
                     when (action) {
