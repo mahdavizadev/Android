@@ -32,6 +32,8 @@ import com.mcqbooks.study.McqApp
 import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.facts.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 
 private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
@@ -60,6 +62,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var deletedView by rememberSaveable { mutableStateOf(false) }
     var hide by remember { mutableStateOf(repo.hideMode()) }
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
+    var pdfTextSize by rememberSaveable { mutableIntStateOf(11) }
+    var printOptions by remember { mutableStateOf(false) }
+    var printSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
     var editing by remember { mutableStateOf<FactEntity?>(null) }
     var deleting by remember { mutableStateOf<FactEntity?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -135,6 +140,20 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val currentHard = active.filter { isFactHardNow(it, hardMarks, chapterDone, round) }.map { it.id }.toSet()
     val wasHard = active.filter { wasFactHard(it, hardMarks, chapterDone, round) }.map { it.id }.toSet()
     val allMarked = hardMarks.groupBy { it.factId }.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() }
+    LaunchedEffect(active, currentHard, pdfTextSize) {
+        printSummary = withContext(Dispatchers.Default) {
+            FactsFinal70PdfRenderer(pdfTextSize).measure(active, currentHard)
+        }
+    }
+    val printPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) scope.launch(Dispatchers.IO) {
+            runCatching {
+                val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
+                output.use { FactsFinal70PdfRenderer(pdfTextSize).write(active, currentHard, it) }
+            }.onSuccess { withContext(Dispatchers.Main) { message = "Final 70 PDF saved. ${printSummary.totalPages} pages." } }
+                .onFailure { error -> withContext(Dispatchers.Main) { message = error.message ?: "PDF creation failed." } }
+        }
+    }
     val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
 
     fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates() } }
@@ -173,7 +192,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
                     TextButton(onClick = { search = true }) { Text("Search") }
                 } else TextButton(onClick = { search = true }) { Text("Search") }
-                if (chapter >= 0) Text("70: ${"%.1f".format(java.util.Locale.US, estimateFinal70Pages(active.filter { it.displayFinal70() }).toDouble())} / 70 p", style = MaterialTheme.typography.labelSmall)
+                if (chapter >= 0) Text("70: ${printSummary.totalPages}/70 p · ${if (printSummary.pagesRemaining >= 0) "${printSummary.pagesRemaining} left" else "${-printSummary.pagesRemaining} over"}", style = MaterialTheme.typography.labelSmall)
                 TextButton(onClick = { menu = true }) { Text("Menu") }
             }
             when {
@@ -212,7 +231,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             TextButton(onClick = { book = name }) {
                                 Column(Modifier.fillMaxWidth()) {
                                     Text(name, fontWeight = FontWeight.SemiBold)
-                                    Text("$count facts  ·  $hard Hard  ·  ${estimateFinal70Pages(rows)} pages in 70  ·  $completed/${bookChapters.size} done", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("$count facts  ·  $hard Hard  ·  ${printSummary.pagesByBook[name] ?: 0} pages in 70  ·  $completed/${bookChapters.size} done", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             HorizontalDivider()
@@ -224,7 +243,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(chapters, key = { it.number }) { ch ->
                             val hard = ch.facts.count { it.id in currentHard }
-                            val pages = estimateFinal70Pages(ch.facts)
+                            val pages = printSummary.pagesByChapter[factsPdfChapterKey(book!!, ch.number)] ?: 0
                             val isDone = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { openChapter(book!!, ch.number) }, modifier = Modifier.weight(1f)) {
@@ -296,13 +315,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 
     if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Import", "Backup all", "Restore", "Deleted", "Add fact", "Add table row", "Round", "Text size").forEach { action ->
+            listOf("Import", "Backup all", "Restore", "Print / Save PDF", "Deleted", "Add fact", "Add table row", "Round", "Text size").forEach { action ->
                 TextButton(onClick = {
                     menu = false
                     when (action) {
                         "Import" -> importPicker.launch(arrayOf("application/json", "text/*"))
                         "Backup all" -> backupPicker.launch("MCQ-Books-Facts-backup.json")
                         "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
+                        "Print / Save PDF" -> printOptions = true
                         "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }
                         "Deleted" -> deletedView = true
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
@@ -313,6 +333,33 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             }
         }
     }, confirmButton = { TextButton(onClick = { menu = false }) { Text("Close") } })
+
+    if (printOptions) AlertDialog(
+        onDismissRequest = { printOptions = false },
+        title = { Text("Print / Save PDF") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("One A4 document with every selected Final 70 fact, across all books.")
+                Text("PDF text size")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(10, 11, 12).forEach { size ->
+                        FilterChip(selected = pdfTextSize == size, onClick = { pdfTextSize = size }, label = { Text("$size pt") })
+                    }
+                }
+                Text("Estimated from the actual PDF layout: ${printSummary.totalPages} pages · ${if (printSummary.pagesRemaining >= 0) "${printSummary.pagesRemaining} pages left" else "${-printSummary.pagesRemaining} pages over 70"}.")
+                printSummary.pagesByBook.toSortedMap().forEach { (name, pages) ->
+                    Text("$name: $pages pages", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                printOptions = false
+                printPicker.launch("MCQ-Books-Final-70.pdf")
+            }) { Text("Save PDF") }
+        },
+        dismissButton = { TextButton(onClick = { printOptions = false }) { Text("Cancel") } },
+    )
 
     if (adding) {
         var text by remember { mutableStateOf("") }
