@@ -252,7 +252,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         items(searchResults, key = { "search-${it.id}" }) { f ->
-                            ReaderFactLine(f, "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                         }
                     }
                 }
@@ -329,9 +329,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     }
                                 }
                                 else -> item(line.key) {
-                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Top) {
-                                        val rowRtl = containsPersianArabic(line.rowName.orEmpty() + line.table.joinToString(" ") { it.displayText() })
-                                        CompositionLocalProvider(LocalLayoutDirection provides if (rowRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                                    val rowRtl = containsPersianArabic(line.rowName.orEmpty() + line.table.joinToString(" ") { it.displayText() })
+                                    CompositionLocalProvider(LocalLayoutDirection provides if (rowRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Top) {
                                             Text(line.rowName.orEmpty(), Modifier.width(120.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant).padding(4.dp), fontSize = (textSize - 1).sp, fontWeight = FontWeight.Medium, textAlign = if (rowRtl) TextAlign.Right else TextAlign.Left)
                                             line.table.forEach { cell ->
                                                 ReaderTableCell(
@@ -493,7 +493,7 @@ private fun ReaderFactLine(
     val rtl = containsPersianArabic(shown)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-            Text(marker, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.padding(end = 5.dp, top = 3.dp))
+            Text(marker, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 5.dp, top = 3.dp))
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
             Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
             Column(Modifier.weight(1f)) {
