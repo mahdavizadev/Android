@@ -44,6 +44,7 @@ private fun FactOutlinedTextField(
             singleLine = singleLine, minLines = minLines,
             textStyle = LocalTextStyle.current.copy(
                 textAlign = if (rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
+                textDirection = if (rtl) androidx.compose.ui.text.style.TextDirection.Rtl else androidx.compose.ui.text.style.TextDirection.Ltr,
             ),
         )
     }
@@ -74,7 +75,7 @@ private fun Text(
             fontWeight = fontWeight, letterSpacing = letterSpacing, textDecoration = textDecoration,
             textAlign = if (rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
             lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
-            minLines = minLines, style = style,
+            minLines = minLines, style = style.copy(textDirection = if (rtl) androidx.compose.ui.text.style.TextDirection.Rtl else androidx.compose.ui.text.style.TextDirection.Ltr),
         )
     }
 }
