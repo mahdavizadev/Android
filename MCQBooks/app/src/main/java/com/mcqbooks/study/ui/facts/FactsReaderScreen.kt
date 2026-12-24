@@ -139,15 +139,21 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val currentChapter = chapters.firstOrNull { it.number == chapter }
     val chapterRows = currentChapter?.facts.orEmpty()
     val lines = remember(chapterRows) { buildFactsReaderLines(chapterRows) }
+    // One number belongs to each standalone fact or table row. All cells in
+    // a table row share that number; table headers do not consume a number.
     val factNumbers = remember(lines) {
-        lines.flatMap { line ->
-            when {
-                line.fact != null -> listOf(line.fact)
-                line.rowName != null -> line.table
-                else -> emptyList()
+        buildMap<String, Int> {
+            var next = 1
+            lines.forEach { line ->
+                when {
+                    line.fact != null -> put(line.fact.id, next++)
+                    line.rowName != null -> {
+                        line.table.forEach { put(it.id, next) }
+                        next++
+                    }
+                }
             }
-        }.distinctBy { it.id }
-            .mapIndexed { index, fact -> fact.id to (index + 1) }.toMap()
+        }
     }
     LaunchedEffect(book, chapter, lines.size) {
         if (chapter >= 0) {
@@ -307,7 +313,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         var lastTopic = ""
                         lines.forEach { line ->
                             if (line.topic != lastTopic) {
-                                item("topic-${line.key}") { Text("${line.topic}   p.${line.page}", Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }
+                                item("topic-${line.key}") {
+                                    val headingRtl = containsPersianArabic(line.topic)
+                                    Text(readerBidiText("${line.topic}   p.${line.page}", headingRtl),
+                                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp),
+                                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+                                        textAlign = if (headingRtl) TextAlign.Right else TextAlign.Left,
+                                        style = LocalTextStyle.current.copy(textDirection = if (headingRtl) TextDirection.Rtl else TextDirection.Ltr))
+                                }
                                 lastTopic = line.topic
                             }
                             when {
@@ -316,24 +329,70 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                                 }
                                 line.tableTitle != null -> item(line.key) {
-                                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(line.tableTitle, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = (textSize - 1).sp)
-                                        TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("70 all") }
+                                    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            val titleRtl = containsPersianArabic(line.tableTitle)
+                                            Text(readerBidiText(line.tableTitle, titleRtl), Modifier.weight(1f),
+                                                fontWeight = FontWeight.SemiBold, fontSize = (textSize - 1).sp,
+                                                textAlign = if (titleRtl) TextAlign.Right else TextAlign.Left,
+                                                style = LocalTextStyle.current.copy(textDirection = if (titleRtl) TextDirection.Rtl else TextDirection.Ltr))
+                                            TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("70 all") }
+                                        }
+                                        val rtlColumns = line.table.any { containsPersianArabic(it.rowName + it.colName) }
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).border(0.7.dp, MaterialTheme.colorScheme.outlineVariant).height(IntrinsicSize.Min)) {
+                                                TableHeaderCell(
+                                                    if (line.tableTitle.contains("mechanism", true) || line.tableTitle.contains("hypoxemia", true)) "Mechanism" else "Item",
+                                                    Modifier.width(190.dp), textSize
+                                                )
+                                                line.tableColumns.forEach { col ->
+                                                    TableHeaderCell(col, Modifier.width(tableColumnWidth(col)), textSize)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 else -> item(line.key) {
+                                    val rowCells = line.table.associateBy { it.colName.trim() }
                                     val rowRtl = containsPersianArabic(line.rowName.orEmpty() + line.table.joinToString(" ") { it.displayText() })
-                                    CompositionLocalProvider(LocalLayoutDirection provides if (rowRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Top) {
-                                            Text(line.rowName.orEmpty(), Modifier.width(120.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant).padding(4.dp), fontSize = (textSize - 1).sp, fontWeight = FontWeight.Medium, textAlign = if (rowRtl) TextAlign.Right else TextAlign.Left)
-                                            line.table.forEach { cell ->
-                                                ReaderTableCell(
-                                                    cell, factNumbers[cell.id] ?: 0, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
-                                                    Modifier.width(160.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                    onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
-                                                    on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
-                                                    onEdit = { editing = cell }, onDelete = { deleting = cell }
-                                                )
+                                    val rowNumber = line.table.firstOrNull()?.let { factNumbers[it.id] } ?: 0
+                                    val rowIn70 = line.table.all { it.displayFinal70() }
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min).border(0.7.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                                            Column(
+                                                Modifier.width(190.dp).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
+                                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant).padding(6.dp),
+                                                verticalArrangement = Arrangement.Center
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(rowNumber.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    TextButton(onClick = {
+                                                        val next = !rowIn70
+                                                        scope.launch { line.table.forEach { repo.setFinal70(it.id, next) } }
+                                                    }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
+                                                        Text("70", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                }
+                                                Text(readerBidiText(line.rowName.orEmpty(), rowRtl), fontSize = (textSize - 1).sp,
+                                                    fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth(),
+                                                    textAlign = if (rowRtl) TextAlign.Right else TextAlign.Left,
+                                                    style = LocalTextStyle.current.copy(textDirection = if (rowRtl) TextDirection.Rtl else TextDirection.Ltr))
+                                            }
+                                            line.tableColumns.forEach { col ->
+                                                val cell = rowCells[col]
+                                                if (cell == null) {
+                                                    Box(Modifier.width(tableColumnWidth(col)).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
+                                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant))
+                                                } else {
+                                                    ReaderTableCell(
+                                                        cell, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
+                                                        Modifier.width(tableColumnWidth(col)).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
+                                                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                        onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
+                                                        on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
+                                                        onEdit = { editing = cell }, onDelete = { deleting = cell }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -471,6 +530,27 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     message?.let { AlertDialog(onDismissRequest = { message = null }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
+@Composable
+private fun TableHeaderCell(label: String, modifier: Modifier, textSize: Int) {
+    val rtl = containsPersianArabic(label)
+    Box(modifier.defaultMinSize(minHeight = 38.dp).border(0.5.dp, MaterialTheme.colorScheme.outlineVariant).padding(horizontal = 6.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center) {
+        Text(readerBidiText(label, rtl), fontSize = (textSize - 3).coerceAtLeast(9).sp, fontWeight = FontWeight.SemiBold,
+            textAlign = if (rtl) TextAlign.Right else TextAlign.Center,
+            style = LocalTextStyle.current.copy(textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+    }
+}
+
+private fun tableColumnWidth(name: String): androidx.compose.ui.unit.Dp =
+    if (name.contains("gradient", true) || name.contains("mechanism", true)) 150.dp else 112.dp
+
+/** Isolate Latin/number runs inside RTL paragraphs to stop punctuation and words jumping sides. */
+private fun readerBidiText(text: String, rtl: Boolean): String {
+    if (!rtl) return text
+    val ltrRun = Regex("[A-Za-z0-9][A-Za-z0-9._:/()%+\\-]*")
+    return ltrRun.replace(text) { match -> "\u2066${match.value}\u2069" }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReaderFactLine(
@@ -484,16 +564,19 @@ private fun ReaderFactLine(
     // Detect direction from the original text so hiding it does not move the number to the left.
     val rtl = containsPersianArabic(raw)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-            Text(marker, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 5.dp, top = 3.dp))
+        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(end = 5.dp, top = 2.dp)) {
+                Text(marker, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { on70(!fact.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
+                    Text("70", color = if (fact.displayFinal70()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+                }
+            }
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
             Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
             Column(Modifier.weight(1f)) {
-                Text("$shown ■", fontSize = textSize.sp, lineHeight = (textSize + 5).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+                Text(readerBidiText(shown, rtl), fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
+                    style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
                 if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            TextButton(onClick = { on70(!fact.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-                Text("70", color = if (fact.displayFinal70()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
     }
@@ -507,20 +590,22 @@ private fun ReaderFactLine(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReaderTableCell(
-    fact: FactEntity, marker: Int, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
+    fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     modifier: Modifier = Modifier, onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
-    val cellText = fact.displayText().replace("{{", "").replace("}}", "")
-    val rtl = containsPersianArabic(fact.colName + cellText)
+    val cellText = readerFactText(fact.displayText(), hide && !revealed)
+    val rtl = containsPersianArabic(cellText)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Column(
-            modifier.combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(horizontal = 3.dp, vertical = 4.dp)
+            modifier.combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true })
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Center
         ) {
-            Text(marker.toString(), modifier = Modifier.fillMaxWidth(), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = if (rtl) TextAlign.Right else TextAlign.Left)
-            Text(fact.colName, modifier = Modifier.fillMaxWidth(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = if (rtl) TextAlign.Right else TextAlign.Left)
-            Text((if (hide && !revealed) (if (cellText.contains("⚠")) "⚠ ••••" else "••••") else cellText) + " ■", modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+            Text(readerBidiText(cellText, rtl), modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp,
+                style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
+                    textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
             if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
