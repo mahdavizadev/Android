@@ -65,11 +65,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         round = prefs.getInt("round", 2).coerceIn(2, 4)
         hardMarks = repo.allHardMarks()
         chapterDone = repo.allChapterStates()
-        val savedBook = prefs.getString("last_book", null)
-        if (savedBook in books) {
-            book = savedBook
-            chapter = prefs.getInt("last_chapter", -1)
-        }
     }
     LaunchedEffect(readerState, book, chapter) {
         snapshotFlow { readerState.firstVisibleItemIndex to readerState.firstVisibleItemScrollOffset }.collect { (i, off) ->
