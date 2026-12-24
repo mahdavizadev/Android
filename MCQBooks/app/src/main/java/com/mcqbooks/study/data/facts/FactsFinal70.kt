@@ -52,3 +52,10 @@ fun buildFinal70ExportJson(facts: List<FactEntity>): String {
         })
     }.toString()
 }
+
+/** Exact selected facts used by the Final 70 PDF, in the established book/page/import order. */
+internal fun final70PdfFacts(facts: List<FactEntity>): List<FactEntity> = final70Facts(facts)
+
+/** Remove answer delimiters before PDF layout; the edit/source record remains unchanged. */
+internal fun final70PdfText(value: String): String =
+    Regex("\\\\{\\\\{.*?}}", RegexOption.DOT_MATCHES_ALL).replace(value, "").trim()
