@@ -28,7 +28,6 @@ android {
         targetSdk = 37
         versionCode = 12
         versionName = "1.2.2"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Phones only: keeps the Python runtime, numpy and OpenCV to one CPU type.
         ndk {
@@ -90,6 +89,4 @@ dependencies {
     implementation(libs.serialization.json)
 
     testImplementation(libs.junit)
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
