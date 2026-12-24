@@ -552,10 +552,15 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
     LaunchedEffect(round, keys) { doneCount = keys.count { repo.topicDone(round, it.book, it.topic, it.chapter) } }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("$doneCount of ${keys.size} topics done", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        keys.groupBy { it.chapter }.toSortedMap().forEach { (chapterNo, chapterKeys) ->
+        keys.groupBy { it.book to it.chapter }.toList()
+            .sortedWith(compareBy({ it.first.first.lowercase() }, { it.first.second }))
+            .forEach { (group, chapterKeys) ->
+            val bookName = group.first
+            val chapterNo = group.second
             if (chapterNo > 0) {
-                val title = facts.firstOrNull { it.chapter == chapterNo && it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
-                Text("فصل $chapterNo${title.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                val title = facts.firstOrNull { it.book == bookName && it.chapter == chapterNo && it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
+                val heading = "فصل $chapterNo${title.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}"
+                Text(if (keys.map { it.book }.distinct().size > 1) "$bookName · $heading" else heading, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             }
             chapterKeys.forEach { key ->
             val rows = facts.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic && (onlyForgot == null || it.id in onlyForgot) }
