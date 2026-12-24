@@ -122,7 +122,7 @@ fun FactsScreen(onBack: () -> Unit) {
         }.onSuccess { status = "Final 70 JSON exported." }.onFailure { status = it.message ?: "Export failed." }
     }
 
-    val todayTopics = ranges.flatMap { range -> active.filter { it.book == range.book && it.page in range.from..range.to }.map { TopicKey(it.book, it.topic) } }
+    val todayTopics = ranges.flatMap { range -> active.filter { it.book == range.book && it.page in range.from..range.to }.map { TopicKey(it.book, it.chapter, it.topic) } }
         .distinct().sortedWith(compareBy({ key -> active.filter { it.book == key.book && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.book.lowercase() }, { it.topic.lowercase() }))
     val currentFacts = if (book != null && topic != null) active.filter {
         it.book == book && it.chapter == selectedChapter && it.topic == topic &&
@@ -151,7 +151,7 @@ fun FactsScreen(onBack: () -> Unit) {
         openTopics(keys, keys.indexOf(key).coerceAtLeast(0), scopeIds)
     fun scopeForTopic(key: TopicKey): Set<String>? = when (tab) {
         "Easy to forget" -> active.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic && it.displayType() == easyType }.map { it.id }.toSet()
-        "Pathology" -> active.filter { it.book == key.book && it.topic == key.topic && it.displayType() == "pathology" }.map { it.id }.toSet()
+        "Pathology" -> active.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic && it.displayType() == "pathology" }.map { it.id }.toSet()
         "Forgot" -> active.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic && it.id in forgot }.map { it.id }.toSet()
         "Final 70" -> active.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic && it.displayFinal70() }.map { it.id }.toSet()
         else -> null
@@ -275,7 +275,7 @@ fun FactsScreen(onBack: () -> Unit) {
                             val keys = scoped.map { TopicKey(it.book, it.chapter, it.topic) }.distinct()
                                 .sortedBy { key -> scoped.filter { it.chapter == key.chapter && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }
                             TopicList(keys, scoped, round, repo, forgot) { key ->
-                                val ids = scoped.filter { it.topic == key.topic }.map { it.id }.toSet()
+                                val ids = scoped.filter { it.chapter == key.chapter && it.topic == key.topic }.map { it.id }.toSet()
                                 openTopic(key, keys, ids)
                             }
                         } else Text("Choose a type and book to browse these facts.", style = MaterialTheme.typography.bodySmall)
@@ -314,7 +314,7 @@ fun FactsScreen(onBack: () -> Unit) {
                             .sortedWith(compareBy({ key -> pathology.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.book.lowercase() }))
                         Text("${pathology.size} pathology facts and table cells", style = MaterialTheme.typography.labelSmall)
                         TopicList(keys, pathology, round, repo, forgot) { key ->
-                            val ids = pathology.filter { it.book == key.book && it.topic == key.topic }.map { it.id }.toSet()
+                            val ids = pathology.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic }.map { it.id }.toSet()
                             openTopic(key, keys, ids)
                         }
                     }
@@ -399,13 +399,15 @@ fun FactsScreen(onBack: () -> Unit) {
                                 Button(onClick = { final70Picker.launch("MCQ-Books-Final-70.json") }, enabled = chosen.isNotEmpty()) { Text("Export Final 70") }
                             }
                         }
-                        val finalTopics = chosen.groupBy { TopicKey(it.book, it.topic) }.keys.sortedWith(
-                            compareBy<TopicKey>({ it.book.lowercase() }, { chosen.filter { f -> f.book == it.book && f.topic == it.topic }.minOfOrNull { f -> f.page } ?: 0 }, { it.topic.lowercase() })
+                        val finalTopics = chosen.groupBy { TopicKey(it.book, it.chapter, it.topic) }.keys.sortedWith(
+                            compareBy<TopicKey>({ it.book.lowercase() }, { it.chapter }, { chosen.filter { f -> f.book == it.book && f.chapter == it.chapter && f.topic == it.topic }.minOfOrNull { f -> f.page } ?: 0 }, { it.topic.lowercase() })
                         )
-                        finalTopics.groupBy { it.book }.forEach { (bookName, keys) ->
+                        finalTopics.groupBy { it.book }.forEach { (bookName, bookKeys) ->
                             Text(bookName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            keys.forEach { key ->
-                                val topicFacts = chosen.filter { it.book == key.book && it.topic == key.topic }
+                            bookKeys.groupBy { it.chapter }.toSortedMap().forEach { (chapterNo, keys) ->
+                                if (chapterNo > 0) Text("فصل $chapterNo: ${chosen.firstOrNull { it.book == bookName && it.chapter == chapterNo && it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                keys.forEach { key ->
+                                val topicFacts = chosen.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic }
                                 Card(Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable {
                                     val ids = topicFacts.map { it.id }.toSet()
                                     openTopics(finalTopics, finalTopics.indexOf(key), ids)
@@ -413,6 +415,7 @@ fun FactsScreen(onBack: () -> Unit) {
                                     Text("${key.topic} · ${topicFacts.size} selected · p.${topicFacts.minOf { it.page }}–${topicFacts.maxOf { it.page }}",
                                         Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall)
                                 }
+                            }
                             }
                         }
                     }
@@ -497,7 +500,12 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
     LaunchedEffect(round, keys) { doneCount = keys.count { repo.topicDone(round, it.book, it.topic, it.chapter) } }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("$doneCount of ${keys.size} topics done", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        keys.forEach { key ->
+        keys.groupBy { it.chapter }.toSortedMap().forEach { (chapterNo, chapterKeys) ->
+            if (chapterNo > 0) {
+                val title = facts.firstOrNull { it.chapter == chapterNo && it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
+                Text("فصل $chapterNo${title.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+            chapterKeys.forEach { key ->
             val rows = facts.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic && (onlyForgot == null || it.id in onlyForgot) }
             var done by remember(round, key) { mutableStateOf(false) }
             LaunchedEffect(round, key) { done = repo.topicDone(round, key.book, key.topic, key.chapter) }
@@ -513,6 +521,7 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
                     Column(Modifier.weight(1f)) { Text(key.topic, fontWeight = FontWeight.SemiBold); Text("${key.book} · p.${rows.minOfOrNull { it.page } ?: 0} · ${rows.size} facts · $q questions", style = MaterialTheme.typography.labelSmall) }
                     Text("›", style = MaterialTheme.typography.titleLarge)
                 }
+            }
             }
         }
     }
