@@ -11,7 +11,7 @@ interface FactsReaderDao {
     @Query(
         """
         SELECT id, book, topic, page, text, stars, type, drugs, tableName, rowName, colName,
-               final70, mine, q, NULL AS image, overridesJson, deleted, sortOrder, importedAt,
+               final70, mine, q, CAST(NULL AS TEXT) AS image, overridesJson, deleted, sortOrder, importedAt,
                chapter, chapterTitle
         FROM facts
         ORDER BY sortOrder, book COLLATE NOCASE, page, id
