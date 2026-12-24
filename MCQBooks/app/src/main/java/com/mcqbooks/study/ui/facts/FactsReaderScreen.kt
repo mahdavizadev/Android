@@ -45,22 +45,6 @@ import kotlinx.coroutines.flow.collect
 
 private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
 
-// Keep this as one shared Android-compatible pattern. The backslashes must not be removed:
-// Android's regex engine requires literal opening AND closing braces to be escaped.
-private val HIDDEN_FACT_PATTERN = Regex("""\{\{(.*?)\}\}""", RegexOption.DOT_MATCHES_ALL)
-
-internal fun readerFactText(raw: String, hide: Boolean): String {
-    if (!hide) return raw.replace("{{", "").replace("}}", "")
-    if (HIDDEN_FACT_PATTERN.containsMatchIn(raw)) {
-        return HIDDEN_FACT_PATTERN.replace(raw) { " ".repeat(it.value.length) }
-    }
-    val blank = " ".repeat(raw.length)
-    return if (raw.contains("⚠")) "⚠ $blank" else blank
-}
-internal fun stripHiddenFactMarkup(value: String): String =
-    HIDDEN_FACT_PATTERN.replace(value, "").trim()
-
-
 @Composable
 fun FactsReaderScreen(onBack: () -> Unit) {
     val context = LocalContext.current
