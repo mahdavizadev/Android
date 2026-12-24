@@ -81,7 +81,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
     suspend fun addMine(
         book: String, topic: String, page: Int, text: String, stars: Int, type: String,
-        drugs: String, table: String, row: String, col: String,
+        drugs: String, table: String, row: String, col: String, chapter: Int = 0, chapterTitle: String = "",
     ): String {
         require(book.isNotBlank() && topic.isNotBlank() && text.isNotBlank()) { "Book, topic and fact text are required." }
         require(stars in 1..3 && type in setOf("number", "drug", "sign", "most-common", "exception", "criteria", "pathology", "other"))
@@ -90,7 +90,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         val id = "mine-${java.util.UUID.randomUUID()}"
         dao.upsertFact(FactEntity(id, book.trim(), topic.trim(), page.coerceAtLeast(0), text.trim(), stars, type,
             drugs.trim(), table.trim(), row.trim(), col.trim(), false, true, null, null, "{}", false,
-            (all.maxOfOrNull { it.sortOrder } ?: 0L) + 1L, System.currentTimeMillis()))
+            (all.maxOfOrNull { it.sortOrder } ?: 0L) + 1L, System.currentTimeMillis()).copy(chapter = chapter.coerceAtLeast(0), chapterTitle = chapterTitle.trim()))
         return id
     }
 
