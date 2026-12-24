@@ -252,6 +252,7 @@
 
 - No device stack trace was supplied for the reported crash when opening a chapter. Added a process-level uncaught-exception logger that saves the full fatal stack trace and device/app context outside Room; Facts menu now has a **Copy report** action for the next reproduction.
 - Refactored chapter content preparation into a tested reader model. Fact and table-row LazyColumn keys are stable and unique; each table heading and each table row is a separate lazy item. Rows with missing or additional cells are retained without assuming a fixed column count.
+- The normal chapter-reader database projection explicitly omits optional base64 image payloads; full rows (including images) are loaded only when the user requests the Final 70 PDF. This reduces the size of the data held while opening and reading chapters without removing stored images.
 - Chapter reader now handles empty/stale chapters explicitly and clamps a remembered scroll index to the current chapter's item count. Navigation is in-memory state (book name + integer chapter), not a string route, so special characters in book names do not enter a navigation route.
 - Added per-fact numbering and end separators. Table row labels and every cell have grid borders.
 - Added regression tests for empty chapters, variable cell counts, unusual IDs/table names, large text, a 1,500-row table, unique lazy keys, scroll clamping, and crash-report formatting.
