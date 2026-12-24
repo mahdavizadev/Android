@@ -44,4 +44,12 @@ class FactsReaderRulesTest {
         assertFalse(isFactHardNow(f, emptyList(), emptyList()))
         assertFalse(wasFactHard(f, emptyList(), emptyList()))
     }
+    @Test fun selectedRoundDoesNotShowMarksFromFutureRounds() {
+        val f = fact()
+        val marks = listOf(FactHardEntity(f.id, 4, 40L))
+        assertFalse(isFactHardNow(f, marks, emptyList(), throughRound = 2))
+        assertFalse(wasFactHard(f, marks, emptyList(), throughRound = 2))
+        assertTrue(isFactHardNow(f, marks, emptyList(), throughRound = 4))
+    }
+
 }
