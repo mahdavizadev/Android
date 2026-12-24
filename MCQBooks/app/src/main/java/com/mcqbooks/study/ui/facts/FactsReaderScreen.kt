@@ -44,7 +44,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var search by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("All") }
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }\n    var deletedView by rememberSaveable { mutableStateOf(false) }
     var hide by remember { mutableStateOf(repo.hideMode()) }
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
     var editing by remember { mutableStateOf<FactEntity?>(null) }
@@ -122,8 +122,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { if (search) { search = false; query = "" } else if (chapter >= 0) chapter = -1 else if (book != null) book = null else onBack() }) {
-                    Text(if (search || chapter >= 0 || book != null) "‹ Back" else "Close")
+                TextButton(onClick = { if (search) { search = false; query = "" } else if (deletedView) { deletedView = false } else if (chapter >= 0) chapter = -1 else if (book != null) book = null else onBack() }) {
+                    Text(if (search || deletedView || chapter >= 0 || book != null) "‹ Back" else "Close")
                 }
                 Text(
                     when { search -> "Search"; chapter >= 0 -> "Ch $chapter: ${currentChapter?.title.orEmpty()}"; book != null -> book!!; else -> "Facts" },
@@ -153,7 +153,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Round", fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(8.dp))
-                        (2..4).forEach { n -> FilterChip(selected = round == n, onClick = { round = n; prefs.edit().putInt("round", n).apply() }, label = { Text("$n") }) }
+                        (2..4).forEach { n -> FilterChip(selected = round == n, onClick = { round = n; prefs.edit().putInt("round", n).apply(); scope.launch { repo.ensureRound(n); refreshMarks() } }, label = { Text("$n") }) }
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = {
                             val b = prefs.getString("last_book", null)
@@ -228,7 +228,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                                     Text(line.table.firstOrNull()?.tableName.orEmpty(), fontWeight = FontWeight.Medium, fontSize = (textSize - 1).sp)
                                     line.table.groupBy { it.rowName }.forEach { (row, cells) ->
-                                        Text("$row   " + cells.sortedBy { it.sortOrder }.joinToString("   ") { cell -> "${cell.colName}: ${if (hide) hiddenText(cell.displayText()) else cell.displayText()}" }, fontSize = textSize.sp)
+                                        Text("$row   " + cells.sortedBy { it.sortOrder }.joinToString("   ") { cell -> "${cell.colName}: ${if (hide) "••••" else cell.displayText().replace("{{", "").replace("}}", "")}" }, fontSize = textSize.sp)
                                     }
                                     TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("70 all") }
                                 }
@@ -254,7 +254,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         "Import" -> importPicker.launch(arrayOf("application/json", "text/*"))
                         "Backup all" -> backupPicker.launch("MCQ-Books-Facts-backup.json")
                         "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
-                        "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply() }
+                        "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }\n                        "Deleted" -> deletedView = true
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
                         "Add fact", "Add table row" -> adding = true
                     }
@@ -299,7 +299,7 @@ private fun ReaderFactLine(
         val brace = Regex("\\{\\{(.*?)}}", RegexOption.DOT_MATCHES_ALL)
         if (brace.containsMatchIn(raw)) brace.replace(raw) { " ".repeat(it.value.length) } else " ".repeat(raw.length)
     } else raw.replace("{{", "").replace("}}", "")
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed && (raw.contains("{{") || raw.contains("}}"))) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
         if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
         Column(Modifier.weight(1f)) {
             Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp)
