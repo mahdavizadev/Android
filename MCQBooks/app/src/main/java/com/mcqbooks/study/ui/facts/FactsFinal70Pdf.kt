@@ -13,7 +13,6 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.util.Base64
 import com.mcqbooks.study.data.db.FactEntity
-import com.mcqbooks.study.data.facts.containsPersianArabic
 import com.mcqbooks.study.data.facts.displayFinal70
 import com.mcqbooks.study.data.facts.displayStars
 import com.mcqbooks.study.data.facts.displayText
@@ -57,6 +56,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
         val chosen = final70PdfFacts(facts)
 
         chosen.groupBy { it.book }.forEach { (book, bookFacts) ->
+            cursor.clearChapter()
             cursor.text(book, book, 16f, bold = true, gap = 7f)
             val chapters = bookFacts.groupBy { it.chapter }.entries.sortedWith(
                 compareBy({ entry -> entry.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
@@ -154,6 +154,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
             if (page == null) startPage()
         }
 
+        fun clearChapter() { activeChapterKey = null }
         fun chapter(book: String, chapter: Int) { activeChapterKey = factsPdfChapterKey(book, chapter) }
 
         private fun markBook(book: String) {
