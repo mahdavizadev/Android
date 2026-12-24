@@ -12,7 +12,7 @@ import com.mcqbooks.study.ui.book.ChapterListScreen
 import com.mcqbooks.study.ui.browse.BrowseScreen
 import com.mcqbooks.study.ui.fix.ChapterManagerScreen
 import com.mcqbooks.study.ui.fix.PageViewerScreen
-import com.mcqbooks.study.ui.facts.FactsScreen
+import com.mcqbooks.study.ui.facts.FactsReaderScreen
 import com.mcqbooks.study.ui.library.LibraryScreen
 import com.mcqbooks.study.ui.library.LibraryViewModel
 import com.mcqbooks.study.ui.settings.SettingsScreen
@@ -49,7 +49,7 @@ fun AppRoot(
     when {
         showFacts -> {
             BackHandler { showFacts = false }
-            stateHolder.SaveableStateProvider("facts") { FactsScreen(onBack = { showFacts = false }) }
+            stateHolder.SaveableStateProvider("facts") { FactsReaderScreen(onBack = { showFacts = false }) }
         }
 
         showSettings -> {
