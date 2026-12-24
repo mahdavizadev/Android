@@ -26,7 +26,7 @@ android {
         applicationId = "com.mcqbooks.study"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
+        versionCode = 10
         versionName = "1.2"
 
         // Phones only: keeps the Python runtime, numpy and OpenCV to one CPU type.
