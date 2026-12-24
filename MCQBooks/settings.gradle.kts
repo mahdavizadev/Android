@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "mcq-books"
-include(":app")
+include(":app", ":facts-regex-test")
