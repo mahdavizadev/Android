@@ -12,6 +12,11 @@ import com.mcqbooks.study.engine.ExtractionEngine
 
 /** Holds the few app-wide objects (a manual container, no DI framework). */
 class McqApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        CrashReportStore.install(this)
+    }
+
     val database: AppDatabase by lazy { AppDatabase.create(this) }
     val importManager: ImportManager by lazy { ImportManager(this, database) }
     val progressStore: ProgressStore by lazy { ProgressStore(this, database) }
