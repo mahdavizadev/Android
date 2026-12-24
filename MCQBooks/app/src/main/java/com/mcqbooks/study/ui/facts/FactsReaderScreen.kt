@@ -416,8 +416,6 @@ private fun ReaderTableCell(
     }
 }
 
-}
-
 @Composable
 private fun ReaderField(
     value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier,
