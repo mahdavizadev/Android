@@ -138,9 +138,13 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
 
     fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates() } }
-    fun openChapter(name: String, n: Int) {
+    fun openChapter(name: String, n: Int, restorePosition: Boolean = false) {
         book = name; chapter = n
-        prefs.edit().putString("last_book", name).putInt("last_chapter", n).putInt("scroll_index", 0).putInt("scroll_offset", 0).apply()
+        if (!restorePosition) prefs.edit().putString("last_book", name).putInt("last_chapter", n).putInt("scroll_index", 0).putInt("scroll_offset", 0).apply()
+        scope.launch {
+            if (restorePosition) readerState.scrollToItem(prefs.getInt("scroll_index", 0), prefs.getInt("scroll_offset", 0))
+            else readerState.scrollToItem(0)
+        }
     }
 
     val searchResults = remember(active, query, filter, currentHard, allMarked, wasHard) {
@@ -195,7 +199,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         TextButton(onClick = {
                             val b = prefs.getString("last_book", null)
                             val c = prefs.getInt("last_chapter", -1)
-                            if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c)
+                            if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)
                         }) { Text("Continue") }
                     }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
