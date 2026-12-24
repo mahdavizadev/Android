@@ -15,6 +15,8 @@ val debugKeystore = rootProject.file(".gradle/mcq-debug.keystore").apply {
 }
 
 android {
+    sourceSets["main"].java.srcDir("../facts-regex-shared/src/main/java")
+
     namespace = "com.mcqbooks.study"
     compileSdk {
         version = release(37) {
