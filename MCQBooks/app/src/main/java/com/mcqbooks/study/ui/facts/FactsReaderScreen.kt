@@ -207,6 +207,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             val rows = active.filter { it.book == name }
                             val count = rows.size
                             val hard = rows.count { it.id in currentHard }
+                            val bookChapters = rows.map { it.chapter }.distinct()
+                            val completed = bookChapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == name && it.chapter == ch && it.done } }
                             TextButton(onClick = { book = name }) {
                                 Column(Modifier.fillMaxWidth()) {
                                     Text(name, fontWeight = FontWeight.SemiBold)
@@ -389,6 +391,8 @@ private fun ReaderFactLine(
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
     }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReaderTableCell(
