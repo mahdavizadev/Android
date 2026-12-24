@@ -29,7 +29,8 @@ object CrashReportStore {
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
                 runCatching {
                     val packageInfo = app.packageManager.getPackageInfo(app.packageName, 0)
-                    val version = "${packageInfo.versionName ?: "unknown"} (${packageInfo.longVersionCode})"
+                    val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+                    val version = "${packageInfo.versionName ?: "unknown"} ($versionCode)"
                     val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())
                     val device = "${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
                     val report = formatReport(timestamp, thread.name, version, device, error)
