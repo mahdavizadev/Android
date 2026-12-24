@@ -169,6 +169,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
                     TextButton(onClick = { search = true }) { Text("Search") }
                 } else TextButton(onClick = { search = true }) { Text("Search") }
+                if (chapter >= 0) Text("70: ${"%.1f".format(java.util.Locale.US, estimateFinal70Pages(active.filter { it.displayFinal70() }).toDouble())} / 70 p", style = MaterialTheme.typography.labelSmall)
                 TextButton(onClick = { menu = true }) { Text("Menu") }
             }
             when {
