@@ -207,3 +207,22 @@ data class FactsMetaEntity(
     @androidx.room.PrimaryKey val key: String,
     val value: String,
 )
+
+
+/** Hard marks are independent for each fact and study round. */
+@Entity(tableName = "facts_hard", primaryKeys = ["factId", "roundNumber"], indices = [Index(value = ["roundNumber"])])
+data class FactHardEntity(
+    val factId: String,
+    val roundNumber: Int,
+    val markedAt: Long,
+)
+
+/** Chapter completion is stable across topic renames and re-imports. */
+@Entity(tableName = "facts_chapter_state", primaryKeys = ["roundNumber", "book", "chapter"])
+data class FactsChapterStateEntity(
+    val roundNumber: Int,
+    val book: String,
+    val chapter: Int,
+    val done: Boolean,
+    val updatedAt: Long,
+)
