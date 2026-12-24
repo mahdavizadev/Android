@@ -6,6 +6,7 @@ on:
       - mcq-books/facts-fixes-2026-12-23
       - mcq-books/facts-rtl-chapters-2026-12-24
       - mcq-books/facts-reader-step1-2026-12-24
+      - mcq-books/facts-print-pdf-2026-12-24
     paths:
       - "MCQBooks/**"
       - ".github/workflows/mcq-books-facts-build.yml"
@@ -71,7 +72,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-Facts-Step-1-APK
+          name: MCQ-Books-Facts-Step-2-PDF-APK
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
