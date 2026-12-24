@@ -3,9 +3,21 @@ package com.mcqbooks.study.data.db
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+import com.mcqbooks.study.data.db.FactEntity
 
 @Dao
 interface FactsReaderDao {
+    /** Reader projection omits base64 image payloads; PDF generation loads full rows only on demand. */
+    @Query(
+        """
+        SELECT id, book, topic, page, text, stars, type, drugs, tableName, rowName, colName,
+               final70, mine, q, NULL AS image, overridesJson, deleted, sortOrder, importedAt,
+               chapter, chapterTitle
+        FROM facts
+        ORDER BY sortOrder, book COLLATE NOCASE, page, id
+        """,
+    )
+    fun observeReaderFacts(): kotlinx.coroutines.flow.Flow<List<FactEntity>>
     @Query("SELECT * FROM facts_hard")
     suspend fun allHardMarks(): List<FactHardEntity>
 
