@@ -49,7 +49,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var search by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("All") }
-    var menu by remember { mutableStateOf(false) }\n    var deletedView by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var deletedView by rememberSaveable { mutableStateOf(false) }
     var hide by remember { mutableStateOf(repo.hideMode()) }
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
     var editing by remember { mutableStateOf<FactEntity?>(null) }
@@ -260,7 +261,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         "Import" -> importPicker.launch(arrayOf("application/json", "text/*"))
                         "Backup all" -> backupPicker.launch("MCQ-Books-Facts-backup.json")
                         "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
-                        "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }\n                        "Deleted" -> deletedView = true
+                        "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }
+                        "Deleted" -> deletedView = true
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
                         "Add fact", "Add table row" -> adding = true
                     }
