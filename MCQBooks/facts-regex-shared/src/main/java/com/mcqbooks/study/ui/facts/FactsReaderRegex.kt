@@ -4,7 +4,7 @@ package com.mcqbooks.study.ui.facts
 // Android's regex engine requires literal opening AND closing braces to be escaped.
 private val HIDDEN_FACT_PATTERN = Regex("""\{\{(.*?)\}\}""", RegexOption.DOT_MATCHES_ALL)
 
-internal fun readerFactText(raw: String, hide: Boolean): String {
+fun readerFactText(raw: String, hide: Boolean): String {
     if (!hide) return raw.replace("{{", "").replace("}}", "")
     if (HIDDEN_FACT_PATTERN.containsMatchIn(raw)) {
         return HIDDEN_FACT_PATTERN.replace(raw) { " ".repeat(it.value.length) }
@@ -13,5 +13,5 @@ internal fun readerFactText(raw: String, hide: Boolean): String {
     return if (raw.contains("⚠")) "⚠ $blank" else blank
 }
 
-internal fun stripHiddenFactMarkup(value: String): String =
+fun stripHiddenFactMarkup(value: String): String =
     HIDDEN_FACT_PATTERN.replace(value, "").trim()
