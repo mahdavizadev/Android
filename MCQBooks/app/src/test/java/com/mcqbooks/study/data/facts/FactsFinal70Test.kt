@@ -81,4 +81,20 @@ class FactsFinal70Test {
         assertEquals(1, estimateFinal70Pages(listOf(fact("braced", "{{" + "x".repeat(3499) + "}}"))))
     }
 
+    @Test fun pdfUsesOnlySelectedActiveFactsInTheEstablishedOrder() {
+        val rows = listOf(
+            fact("late", "late", book = "B", page = 2),
+            fact("off", "not selected", final70 = false),
+            fact("deleted", "deleted", deleted = true),
+            fact("early", "early", book = "A", page = 1),
+        )
+        assertEquals(listOf("early", "late"), final70PdfFacts(rows).map { it.id })
+    }
+
+    @Test fun pdfRemovesAnswerBracesWithoutChangingTheStoredFact() {
+        val original = "Before {{the answer}} after"
+        assertEquals("Before the answer after", final70PdfText(original))
+        assertEquals(original, fact("braces", original).text)
+    }
+
 }
