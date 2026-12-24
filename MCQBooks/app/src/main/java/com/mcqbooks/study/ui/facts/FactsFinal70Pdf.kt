@@ -85,6 +85,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
                         if (emittedTables.add(tableKey)) {
                             val cells = ordered.filter { it.tableName.trim().equals(fact.tableName.trim(), true) }
                             cursor.table(fact.tableName, cells, hardIds, book, textSizePt.toFloat())
+                            cells.forEach { drawImageIfPresent(cursor, it, book) }
                         }
                     }
                 }
@@ -211,7 +212,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
         }
 
         fun image(bitmap: android.graphics.Bitmap, book: String) {
-            val scale = min(1f, CONTENT_WIDTH.toFloat() / bitmap.width.toFloat())
+            val scale = min(min(1f, CONTENT_WIDTH.toFloat() / bitmap.width.toFloat()), (BOTTOM - TOP) / bitmap.height.toFloat())
             val width = bitmap.width * scale
             val height = bitmap.height * scale
             if (height > BOTTOM - TOP) {
