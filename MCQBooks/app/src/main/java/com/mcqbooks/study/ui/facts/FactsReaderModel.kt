@@ -42,8 +42,8 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
         }
     }
 
-    tables.values.forEach { cells ->
-        val first = cells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@forEach
+    tables.values.forEach tableLoop@ { cells ->
+        val first = cells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@tableLoop
         val titleKey = "table-title-${first.id}"
         result += ReaderLine(
             key = titleKey,
@@ -54,8 +54,8 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
             table = cells,
         )
 
-        cells.groupBy { it.rowName }.values.forEach { rowCells ->
-            val rowFirst = rowCells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@forEach
+        cells.groupBy { it.rowName }.values.forEach rowLoop@ { rowCells ->
+            val rowFirst = rowCells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@rowLoop
             result += ReaderLine(
                 key = "table-row-${rowFirst.id}",
                 page = rowFirst.page,
@@ -67,7 +67,12 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
         }
     }
 
-    return result.sortedWith(compareBy<ReaderLine>({ it.page }, { it.order }, { it.key }))
+    return result.sortedWith(compareBy<ReaderLine>(
+        { it.page },
+        { it.order },
+        { when { it.tableTitle != null -> 0; it.fact != null -> 1; else -> 2 } },
+        { it.key },
+    ))
 }
 
 /** Clamp a saved scroll position to the current chapter's available lazy items. */
