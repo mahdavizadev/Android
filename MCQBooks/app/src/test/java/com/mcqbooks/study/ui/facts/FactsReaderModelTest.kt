@@ -22,6 +22,20 @@ class FactsReaderModelTest {
         deleted = false, sortOrder = sort, importedAt = 1L,
     )
 
+    @Test fun tableRowsShareTheirColumnHeaderOrder() {
+        val rows = listOf(
+            fact("a", sort = 1, table = "Hypoxemia mechanisms", row = "Low FiO2", col = "PaCO2"),
+            fact("b", sort = 2, table = "Hypoxemia mechanisms", row = "Low FiO2", col = "A-a gradient"),
+            fact("c", sort = 3, table = "Hypoxemia mechanisms", row = "Shunt", col = "PaCO2"),
+            fact("d", sort = 4, table = "Hypoxemia mechanisms", row = "Shunt", col = "A-a gradient"),
+        )
+        val lines = buildFactsReaderLines(rows)
+        val tableRows = lines.filter { it.rowName != null }
+        assertEquals(listOf("PaCO2", "A-a gradient"), tableRows.first().tableColumns)
+        assertEquals(tableRows.first().tableColumns, tableRows.last().tableColumns)
+        assertEquals(2, tableRows.size)
+    }
+
     @Test fun emptyChapterProducesNoItems() {
         assertTrue(buildFactsReaderLines(emptyList()).isEmpty())
     }
