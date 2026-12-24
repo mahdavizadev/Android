@@ -140,11 +140,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val currentHard = active.filter { isFactHardNow(it, hardMarks, chapterDone, round) }.map { it.id }.toSet()
     val wasHard = active.filter { wasFactHard(it, hardMarks, chapterDone, round) }.map { it.id }.toSet()
     val allMarked = hardMarks.groupBy { it.factId }.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() }
-    LaunchedEffect(active, currentHard, pdfTextSize) {
-        printSummary = withContext(Dispatchers.Default) {
-            FactsFinal70PdfRenderer(pdfTextSize).measure(active, currentHard)
-        }
-    }
+    // Do not build a complete PDF while entering Facts. Large fact collections and
+    // embedded images made this eager background calculation an avoidable crash risk.
+    // The exact page count is calculated only when the user opens Print / Save PDF.
     val printPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
             val result = runCatching {
@@ -325,7 +323,18 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         "Import" -> importPicker.launch(arrayOf("application/json", "text/*"))
                         "Backup all" -> backupPicker.launch("MCQ-Books-Facts-backup.json")
                         "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
-                        "Print / Save PDF" -> printOptions = true
+                        "Print / Save PDF" -> {
+                            printOptions = true
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.Default) {
+                                        FactsFinal70PdfRenderer(pdfTextSize).measure(active, currentHard)
+                                    }
+                                }
+                                result.onSuccess { printSummary = it }
+                                    .onFailure { message = it.message ?: "Could not calculate the PDF page count." }
+                            }
+                        }
                         "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }
                         "Deleted" -> deletedView = true
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
