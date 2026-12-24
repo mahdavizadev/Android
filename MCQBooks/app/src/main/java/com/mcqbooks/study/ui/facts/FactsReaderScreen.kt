@@ -140,7 +140,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         chapterRows.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id }))
             .mapIndexed { index, fact -> fact.id to (index + 1) }.toMap()
     }
-    LaunchedEffect(book, chapter, lines.size, restoreReaderPosition) {
+    LaunchedEffect(book, chapter, lines.size) {
         if (chapter >= 0) {
             readerScrollReady = false
             val requestedIndex = if (restoreReaderPosition) prefs.getInt("scroll_index", 0) else 0
