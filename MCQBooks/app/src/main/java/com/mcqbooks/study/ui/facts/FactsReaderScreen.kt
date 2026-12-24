@@ -233,11 +233,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                 }
                 else -> {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${chapterRows.size} facts", style = MaterialTheme.typography.labelSmall)
-                        Spacer(Modifier.weight(1f))
-                        Text("70: ${"%.1f".format(java.util.Locale.US, estimateFinal70Pages(active.filter { it.displayFinal70() }).toDouble())} / 70 p", style = MaterialTheme.typography.labelSmall)
-                    }
                     val lines = remember(chapterRows) {
                         val out = mutableListOf<ReaderLine>()
                         val emitted = mutableSetOf<String>()
@@ -369,7 +364,7 @@ private fun ReaderFactLine(
     val raw = fact.displayText()
     val shown = if (hide && !revealed) {
         val brace = Regex("\\{\\{(.*?)}}", RegexOption.DOT_MATCHES_ALL)
-        if (brace.containsMatchIn(raw)) brace.replace(raw) { " ".repeat(it.value.length) } else " ".repeat(raw.length)
+        if (brace.containsMatchIn(raw)) brace.replace(raw) { " ".repeat(it.value.length) } else " ".repeat(raw.length).let { blank -> if (raw.contains("⚠")) "⚠ $blank" else blank }
     } else raw.replace("{{", "").replace("}}", "")
     val rtl = containsPersianArabic(shown)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -404,7 +399,7 @@ private fun ReaderTableCell(
             modifier.combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(horizontal = 3.dp, vertical = 4.dp)
         ) {
             Text(fact.colName, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (hide && !revealed) "••••" else cellText, fontSize = (textSize - 2).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+            Text(if (hide && !revealed) (if (cellText.contains("⚠")) "⚠ ••••" else "••••") else cellText, fontSize = (textSize - 2).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
             if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
