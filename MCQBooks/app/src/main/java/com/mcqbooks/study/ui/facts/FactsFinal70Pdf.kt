@@ -112,7 +112,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
             private const val MARGIN = 30f
             private const val TOP = 30f
             private const val BOTTOM = 802f
-            private const val CONTENT_WIDTH = PAGE_WIDTH - MARGIN.toInt() * 2
+            private const val CONTENT_WIDTH = PAGE_WIDTH - 60
         }
 
         private var page: PdfDocument.Page? = null
