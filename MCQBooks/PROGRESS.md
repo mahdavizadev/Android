@@ -246,3 +246,14 @@
 - Added unit tests for selected-fact ordering and answer-brace cleanup. Exact-commit GitHub Actions run [51531761060](https://github.com/mahdavizadev/Android/actions/runs/51531761060) passed extractor tests, all Android unit tests, APK assembly, package/version checks, fixed signing-certificate verification, and artifact upload on commit `06a4c3ba8fe6fa56207945bd3e5216d964201165`.
 - Produced APK artifact `MCQ-Books-Facts-Step-2-PDF-APK` (artifact ID `17745884642`). Verified application ID `com.mcqbooks.study`, versionCode 10 / versionName 1.2, and the unchanged signing certificate SHA-256 `d67606729d292db4a6f3d3687e7f34eb5eb00e00982784bec59554ad384c10c6`.
 - PDF appearance, exact on-device page-count comparison, and save/share behavior still require phone acceptance testing.
+
+
+## Facts chapter reader crash hardening (2026-12-24)
+
+- No device stack trace was supplied for the reported crash when opening a chapter. Added a process-level uncaught-exception logger that saves the full fatal stack trace and device/app context outside Room; Facts menu now has a **Copy report** action for the next reproduction.
+- Refactored chapter content preparation into a tested reader model. Fact and table-row LazyColumn keys are stable and unique; each table heading and each table row is a separate lazy item. Rows with missing or additional cells are retained without assuming a fixed column count.
+- Chapter reader now handles empty/stale chapters explicitly and clamps a remembered scroll index to the current chapter's item count. Navigation is in-memory state (book name + integer chapter), not a string route, so special characters in book names do not enter a navigation route.
+- Added per-fact numbering and end separators. Table row labels and every cell have grid borders.
+- Added regression tests for empty chapters, variable cell counts, unusual IDs/table names, large text, a 1,500-row table, unique lazy keys, scroll clamping, and crash-report formatting.
+- No Room schema, imported Facts, MCQ books, stars, or study-progress records are changed. App ID remains `com.mcqbooks.study`, version remains 1.2 / versionCode 10, and the fixed signing certificate is unchanged.
+- Exact-commit CI build, unit tests, APK identity/signature checks, and phone acceptance testing are pending. The precise original crash cause remains unconfirmed until a report is captured.
