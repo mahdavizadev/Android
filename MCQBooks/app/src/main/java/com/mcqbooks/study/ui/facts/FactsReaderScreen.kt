@@ -253,7 +253,18 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                                     Text(line.table.firstOrNull()?.tableName.orEmpty(), fontWeight = FontWeight.Medium, fontSize = (textSize - 1).sp)
                                     line.table.groupBy { it.rowName }.forEach { (row, cells) ->
-                                        Text("$row   " + cells.sortedBy { it.sortOrder }.joinToString("   ") { cell -> "${cell.colName}: ${if (hide) "••••" else cell.displayText().replace("{{", "").replace("}}", "")}" }, fontSize = textSize.sp)
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                            Text(row, Modifier.weight(0.8f).padding(end = 4.dp), fontSize = (textSize - 1).sp, fontWeight = FontWeight.Medium)
+                                            cells.sortedBy { it.sortOrder }.forEach { cell ->
+                                                ReaderTableCell(
+                                                    cell, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
+                                                    Modifier.weight(1f),
+                                                    onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
+                                                    on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
+                                                    onEdit = { editing = cell }, onDelete = { deleting = cell }
+                                                )
+                                            }
+                                        }
                                     }
                                     TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("70 all") }
                                 }
@@ -343,4 +354,26 @@ private fun ReaderFactLine(
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
     }
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ReaderTableCell(
+    fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
+    modifier: Modifier = Modifier, onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Column(
+        modifier.combinedClickable(onClick = onTap, onLongClick = { menu = true }).padding(horizontal = 3.dp, vertical = 4.dp)
+    ) {
+        Text(fact.colName, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (hide) "••••" else fact.displayText().replace("{{", "").replace("}}", ""), fontSize = (textSize - 2).sp)
+        if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
+        if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    DropdownMenu(menu, { menu = false }) {
+        DropdownMenuItem(text = { Text("70") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
+        DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
+        DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+    }
+}
+
 }
