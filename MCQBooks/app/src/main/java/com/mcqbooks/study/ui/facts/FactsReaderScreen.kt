@@ -147,11 +147,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     val printPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
-            runCatching {
+            val result = runCatching {
                 val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
                 output.use { FactsFinal70PdfRenderer(pdfTextSize).write(active, currentHard, it) }
-            }.onSuccess { saved -> withContext(Dispatchers.Main) { message = "Final 70 PDF saved. ${saved.totalPages} pages." } }
-                .onFailure { error -> withContext(Dispatchers.Main) { message = error.message ?: "PDF creation failed." } }
+            }
+            withContext(Dispatchers.Main) {
+                result.onSuccess { saved -> message = "Final 70 PDF saved. ${saved.totalPages} pages." }
+                result.onFailure { error -> message = error.message ?: "PDF creation failed." }
+            }
         }
     }
     val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
