@@ -159,7 +159,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         val meta = dao.allMeta()
         buildJsonObject {
             put("format", JsonPrimitive("mcqbooks-facts-backup")); put("version", JsonPrimitive(1))
-            put("facts", buildJsonArray { factsRows.forEach { add(factToJson(it)) } })
+            put("facts", buildJsonArray { factsRows.forEach { add(factToBackupJson(it)) } })
             put("rounds", buildJsonArray { rounds.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("startedAt", JsonPrimitive(it.startedAt)) }) } })
             put("topicStates", buildJsonArray { states.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("topic", JsonPrimitive(it.topic)); put("chapter", JsonPrimitive(it.chapter)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } })
             put("forgot", buildJsonArray { forgot.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) } })
@@ -171,7 +171,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         val root = Json.parseToJsonElement(text).jsonObject
         require(root["format"]?.jsonPrimitive?.contentOrNull == "mcqbooks-facts-backup" && root["version"]?.jsonPrimitive?.intOrNull == 1) { "This is not a supported Facts backup." }
         fun arr(key: String): JsonArray = root[key] as? JsonArray ?: error("Backup is missing '$key'.")
-        val factsRows = arr("facts").map { parseBackupFact(it.jsonObject) }
+        val factsRows = arr("facts").map { parseFactFromBackup(it.jsonObject) }
         val rounds = arr("rounds").map { e -> e.jsonObject.let { FactsRoundEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("startedAt").jsonPrimitive.content.toLong()) } }
         val states = arr("topicStates").map { e -> e.jsonObject.let { FactsTopicStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong(), it["chapter"]?.jsonPrimitive?.intOrNull ?: 0) } }
         val forgot = arr("forgot").map { e -> e.jsonObject.let { FactForgotEntity(it.getValue("factId").jsonPrimitive.content, it.getValue("markedAt").jsonPrimitive.content.toLong()) } }
@@ -187,22 +187,23 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         factsRows.size
     }
 
-    private fun factToJson(f: FactEntity) = buildJsonObject {
-        put("id", JsonPrimitive(f.id)); put("book", JsonPrimitive(f.book)); put("topic", JsonPrimitive(f.topic)); put("page", JsonPrimitive(f.page))
-        put("text", JsonPrimitive(f.text)); put("stars", JsonPrimitive(f.stars)); put("chapter", JsonPrimitive(f.chapter)); put("chapterTitle", JsonPrimitive(f.chapterTitle)); put("type", JsonPrimitive(f.type)); put("drugs", JsonPrimitive(f.drugs))
-        put("table", JsonPrimitive(f.tableName)); put("row", JsonPrimitive(f.rowName)); put("col", JsonPrimitive(f.colName)); put("final70", JsonPrimitive(f.final70))
-        put("mine", JsonPrimitive(f.mine)); f.q?.let { put("q", JsonPrimitive(it)) }; f.image?.let { put("image", JsonPrimitive(it)) }
-        put("overridesJson", JsonPrimitive(f.overridesJson)); put("deleted", JsonPrimitive(f.deleted)); put("sortOrder", JsonPrimitive(f.sortOrder)); put("importedAt", JsonPrimitive(f.importedAt))
-    }
-
-    private fun parseBackupFact(o: JsonObject): FactEntity = FactEntity(
-        o.getValue("id").jsonPrimitive.content, o.getValue("book").jsonPrimitive.content, o.getValue("topic").jsonPrimitive.content,
-        o.getValue("page").jsonPrimitive.int, o.getValue("text").jsonPrimitive.content, o.getValue("stars").jsonPrimitive.int,
-        o.getValue("type").jsonPrimitive.content, o.getValue("drugs").jsonPrimitive.content, o.getValue("table").jsonPrimitive.content,
-        o.getValue("row").jsonPrimitive.content, o.getValue("col").jsonPrimitive.content, o.getValue("final70").jsonPrimitive.boolean,
-        o.getValue("mine").jsonPrimitive.boolean, o["q"]?.jsonPrimitive?.intOrNull, o["image"]?.jsonPrimitive?.contentOrNull,
-        o.getValue("overridesJson").jsonPrimitive.content, o.getValue("deleted").jsonPrimitive.boolean,
-        o.getValue("sortOrder").jsonPrimitive.content.toLong(), o.getValue("importedAt").jsonPrimitive.content.toLong(),
-    ).copy(chapter = o["chapter"]?.jsonPrimitive?.intOrNull ?: 0, chapterTitle = o["chapterTitle"]?.jsonPrimitive?.contentOrNull.orEmpty())
 }
 
+internal fun factToBackupJson(f: FactEntity) = buildJsonObject {
+    put("id", JsonPrimitive(f.id)); put("book", JsonPrimitive(f.book)); put("topic", JsonPrimitive(f.topic)); put("page", JsonPrimitive(f.page))
+    put("text", JsonPrimitive(f.text)); put("stars", JsonPrimitive(f.stars)); put("chapter", JsonPrimitive(f.chapter)); put("chapterTitle", JsonPrimitive(f.chapterTitle))
+    put("type", JsonPrimitive(f.type)); put("drugs", JsonPrimitive(f.drugs))
+    put("table", JsonPrimitive(f.tableName)); put("row", JsonPrimitive(f.rowName)); put("col", JsonPrimitive(f.colName)); put("final70", JsonPrimitive(f.final70))
+    put("mine", JsonPrimitive(f.mine)); f.q?.let { put("q", JsonPrimitive(it)) }; f.image?.let { put("image", JsonPrimitive(it)) }
+    put("overridesJson", JsonPrimitive(f.overridesJson)); put("deleted", JsonPrimitive(f.deleted)); put("sortOrder", JsonPrimitive(f.sortOrder)); put("importedAt", JsonPrimitive(f.importedAt))
+}
+
+internal fun parseFactFromBackup(o: JsonObject): FactEntity = FactEntity(
+    o.getValue("id").jsonPrimitive.content, o.getValue("book").jsonPrimitive.content, o.getValue("topic").jsonPrimitive.content,
+    o.getValue("page").jsonPrimitive.int, o.getValue("text").jsonPrimitive.content, o.getValue("stars").jsonPrimitive.int,
+    o.getValue("type").jsonPrimitive.content, o.getValue("drugs").jsonPrimitive.content, o.getValue("table").jsonPrimitive.content,
+    o.getValue("row").jsonPrimitive.content, o.getValue("col").jsonPrimitive.content, o.getValue("final70").jsonPrimitive.boolean,
+    o.getValue("mine").jsonPrimitive.boolean, o["q"]?.jsonPrimitive?.intOrNull, o["image"]?.jsonPrimitive?.contentOrNull,
+    o.getValue("overridesJson").jsonPrimitive.content, o.getValue("deleted").jsonPrimitive.boolean,
+    o.getValue("sortOrder").jsonPrimitive.content.toLong(), o.getValue("importedAt").jsonPrimitive.content.toLong(),
+).copy(chapter = o["chapter"]?.jsonPrimitive?.intOrNull ?: 0, chapterTitle = o["chapterTitle"]?.jsonPrimitive?.contentOrNull.orEmpty())
