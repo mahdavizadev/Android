@@ -24,6 +24,7 @@ import kotlin.math.min
 internal data class FactsFinal70PdfSummary(
     val totalPages: Int,
     val pagesByBook: Map<String, Int>,
+    val pagesByChapter: Map<String, Int>,
 ) {
     val pagesRemaining: Int get() = 70 - totalPages
 }
@@ -62,6 +63,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
                 compareBy({ entry -> entry.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
             )
             chapters.forEach { (chapterNumber, chapterFacts) ->
+                cursor.chapter(book, chapterNumber)
                 val chapterTitle = chapterFacts.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
                 val chapterHeading = if (chapterNumber == 0) "Facts" else
                     if (chapterTitle.isBlank()) "Chapter $chapterNumber" else "Chapter $chapterNumber: $chapterTitle"
@@ -90,7 +92,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
             }
         }
         cursor.finish()
-        return document to FactsFinal70PdfSummary(cursor.pageCount, cursor.pagesByBook())
+        return document to FactsFinal70PdfSummary(cursor.pageCount, cursor.pagesByBook(), cursor.pagesByChapter())
     }
 
     private fun drawImageIfPresent(cursor: PdfCursor, fact: FactEntity, book: String) {
@@ -119,6 +121,8 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
         var pageCount: Int = 0
             private set
         private val bookPages = linkedMapOf<String, MutableSet<Int>>()
+        private val chapterPages = linkedMapOf<String, MutableSet<Int>>()
+        private var activeChapterKey: String? = null
         private val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.DKGRAY
             textSize = 9f
@@ -150,11 +154,15 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
             if (page == null) startPage()
         }
 
+        fun chapter(book: String, chapter: Int) { activeChapterKey = factsPdfChapterKey(book, chapter) }
+
         private fun markBook(book: String) {
             bookPages.getOrPut(book) { linkedSetOf() }.add(pageCount)
+            activeChapterKey?.let { chapterPages.getOrPut(it) { linkedSetOf() }.add(pageCount) }
         }
 
         fun pagesByBook(): Map<String, Int> = bookPages.mapValues { it.value.size }
+        fun pagesByChapter(): Map<String, Int> = chapterPages.mapValues { it.value.size }
 
         fun text(value: String, book: String, size: Float, bold: Boolean = false, gap: Float = 3f) {
             if (value.isBlank()) return
@@ -279,3 +287,5 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
         }
     }
 }
+
+internal fun factsPdfChapterKey(book: String, chapter: Int): String = book + "\u0000" + chapter
