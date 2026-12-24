@@ -406,6 +406,8 @@ private fun ReaderTableCell(
     }
 }
 
+}
+
 @Composable
 private fun ReaderField(
     value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier,
@@ -419,6 +421,4 @@ private fun ReaderField(
             textStyle = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr),
         )
     }
-}
-
 }
