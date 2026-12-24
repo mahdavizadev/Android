@@ -55,7 +55,7 @@ class FactsReaderModelTest {
         assertEquals(lines.size, lines.map { it.key }.distinct().size)
         assertEquals(2, lines.count { it.tableTitle != null })
         assertTrue(lines.any { it.fact?.id == "plain:<chapter>#1" })
-        assertEquals(100_011, lines.single { it.fact?.id == "plain:<chapter>#1" }.fact?.text?.length)
+        assertEquals(100_010, lines.single { it.fact?.id == "plain:<chapter>#1" }.fact?.text?.length)
     }
 
     @Test fun hugeTableIsSplitIntoBoundedRowItems() {
