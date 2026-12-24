@@ -105,7 +105,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
     private fun clean(value: String): String =
         Regex("\\{\\{.*?}}", RegexOption.DOT_MATCHES_ALL).replace(value, "").trim()
 
-    private class PdfCursor(private val document: PdfDocument, private val bodySize: Int) {
+    private inner class PdfCursor(private val document: PdfDocument, private val bodySize: Int) {
         companion object {
             private const val PAGE_WIDTH = 595
             private const val PAGE_HEIGHT = 842
