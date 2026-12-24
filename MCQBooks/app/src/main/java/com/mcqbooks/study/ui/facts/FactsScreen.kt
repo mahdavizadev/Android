@@ -598,7 +598,7 @@ private fun TopicReview(
     onZoom: (String) -> Unit, onAdd: () -> Unit, onAddRow: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onDone: () -> Unit,
     canPrevious: Boolean, canNext: Boolean,
 ) {
-    val topicIdentity = facts.firstOrNull()?.let { it.book to it.topic }
+    val topicIdentity = facts.firstOrNull()?.let { Triple(it.book, it.chapter, it.topic) }
     var open3 by remember(topicIdentity) { mutableStateOf(false) }; var open2 by remember(topicIdentity) { mutableStateOf(false) }
     var open1 by remember(topicIdentity) { mutableStateOf(false) }; var openTables by remember(topicIdentity) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
