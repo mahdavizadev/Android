@@ -33,6 +33,8 @@ fun buildFinal70ExportJson(facts: List<FactEntity>): String {
                     put("id", JsonPrimitive(fact.id))
                     put("book", JsonPrimitive(fact.book))
                     put("topic", JsonPrimitive(fact.topic))
+                    put("chapter", JsonPrimitive(fact.chapter))
+                    put("chapterTitle", JsonPrimitive(fact.chapterTitle))
                     put("page", JsonPrimitive(fact.page))
                     put("text", JsonPrimitive(fact.displayText()))
                     put("stars", JsonPrimitive(fact.displayStars()))
