@@ -176,6 +176,8 @@ data class FactEntity(
     val deleted: Boolean,
     val sortOrder: Long,
     val importedAt: Long,
+    @ColumnInfo(defaultValue = "0") val chapter: Int = 0,
+    @ColumnInfo(defaultValue = "''") val chapterTitle: String = "",
 )
 
 @Entity(tableName = "facts_rounds")
@@ -184,10 +186,11 @@ data class FactsRoundEntity(
     val startedAt: Long,
 )
 
-@Entity(tableName = "facts_topic_state", primaryKeys = ["roundNumber", "book", "topic"])
+@Entity(tableName = "facts_topic_state", primaryKeys = ["roundNumber", "book", "chapter", "topic"])
 data class FactsTopicStateEntity(
     val roundNumber: Int,
     val book: String,
+    @ColumnInfo(defaultValue = "0") val chapter: Int = 0,
     val topic: String,
     val done: Boolean,
     val updatedAt: Long,
