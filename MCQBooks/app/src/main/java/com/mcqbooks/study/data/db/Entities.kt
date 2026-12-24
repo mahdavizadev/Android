@@ -190,10 +190,10 @@ data class FactsRoundEntity(
 data class FactsTopicStateEntity(
     val roundNumber: Int,
     val book: String,
-    @ColumnInfo(defaultValue = "0") val chapter: Int = 0,
     val topic: String,
     val done: Boolean,
     val updatedAt: Long,
+    @ColumnInfo(defaultValue = "0") val chapter: Int = 0,
 )
 
 @Entity(tableName = "facts_forgot")
