@@ -56,7 +56,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val readerState = rememberLazyListState(prefs.getInt("scroll_index", 0), prefs.getInt("scroll_offset", 0))
 
     LaunchedEffect(Unit) {
-        round = repo.currentRound().coerceAtLeast(2)
+        round = prefs.getInt("round", 2).coerceIn(2, 4)
         hardMarks = repo.allHardMarks()
         chapterDone = repo.allChapterStates()
         val savedBook = prefs.getString("last_book", null)
@@ -97,7 +97,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     val currentChapter = chapters.firstOrNull { it.number == chapter }
     val chapterRows = currentChapter?.facts.orEmpty()
-    val currentHard = hardMarks.filter { it.roundNumber == round }.map { it.factId }.toSet()
+    val currentHard = active.filter { isFactHardNow(it, hardMarks, chapterDone) }.map { it.id }.toSet()\n    val wasHard = active.filter { wasFactHard(it, hardMarks, chapterDone) }.map { it.id }.toSet()
     val allMarked = hardMarks.groupBy { it.factId }.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() }
     val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
 
@@ -107,7 +107,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         prefs.edit().putString("last_book", name).putInt("last_chapter", n).putInt("scroll_index", 0).putInt("scroll_offset", 0).apply()
     }
 
-    val searchResults = remember(active, query, filter, currentHard, allMarked) {
+    val searchResults = remember(active, query, filter, currentHard, allMarked, wasHard) {
         active.filter { f ->
             val text = listOf(f.displayText(), f.topic, f.book, f.chapterTitle, f.tableName, f.rowName, f.colName, f.displayDrugs()).joinToString(" ")
             (query.isBlank() || text.contains(query, true)) && when (filter) {
@@ -145,7 +145,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         items(searchResults, key = { "search-${it.id}" }) { f ->
-                            ReaderFactLine(f, hide, textSize, f.id in currentHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                            ReaderFactLine(f, hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                         }
                     }
                 }
@@ -200,7 +200,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${chapterRows.size} facts", style = MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.weight(1f))
-                        Text("70: ${"%.1f".format(java.util.Locale.US, estimateFinal70Pages(chapterRows).toDouble())} / 70 p", style = MaterialTheme.typography.labelSmall)
+                        Text("70: ${"%.1f".format(java.util.Locale.US, estimateFinal70Pages(active.filter { it.displayFinal70() }).toDouble())} / 70 p", style = MaterialTheme.typography.labelSmall)
                     }
                     val lines = remember(chapterRows) {
                         val out = mutableListOf<ReaderLine>()
@@ -254,7 +254,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         "Import" -> importPicker.launch(arrayOf("application/json", "text/*"))
                         "Backup all" -> backupPicker.launch("MCQ-Books-Facts-backup.json")
                         "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
-                        "Round" -> { round = (round % 4) + 1; prefs.edit().putInt("round", round).apply() }
+                        "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply() }
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
                         "Add fact", "Add table row" -> adding = true
                     }
@@ -289,7 +289,7 @@ private fun hiddenText(value: String): String = Regex("\\{\\{.*?}}", RegexOption
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReaderFactLine(
-    fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, rounds: List<Int>,
+    fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -300,7 +300,7 @@ private fun ReaderFactLine(
         if (brace.containsMatchIn(raw)) brace.replace(raw) { " ".repeat(it.value.length) } else " ".repeat(raw.length)
     } else raw.replace("{{", "").replace("}}", "")
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed && (raw.contains("{{") || raw.contains("}}"))) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-        if (hard) Text("│", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
+        if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
         Column(Modifier.weight(1f)) {
             Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp)
             if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
