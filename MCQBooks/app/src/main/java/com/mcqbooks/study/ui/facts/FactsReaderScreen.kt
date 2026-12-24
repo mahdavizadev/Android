@@ -1,0 +1,316 @@
+package com.mcqbooks.study.ui.facts
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mcqbooks.study.McqApp
+import com.mcqbooks.study.data.db.FactEntity
+import com.mcqbooks.study.data.facts.*
+import kotlinx.coroutines.launch
+
+private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
+private data class ReaderLine(val key: String, val page: Int, val topic: String, val fact: FactEntity?, val table: List<FactEntity> = emptyList())
+
+@Composable
+fun FactsReaderScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val repo = remember { (context.applicationContext as McqApp).facts }
+    val all by repo.facts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val active = remember(all) { all.filterNot { it.deleted }.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) }
+    val books = remember(active) { active.map { it.book }.distinct().sortedBy { it.lowercase() } }
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("facts_reader", 0) }
+    var round by remember { mutableIntStateOf(2) }
+    var hardMarks by remember { mutableStateOf(emptyList<com.mcqbooks.study.data.db.FactHardEntity>()) }
+    var chapterDone by remember { mutableStateOf(emptyList<com.mcqbooks.study.data.db.FactsChapterStateEntity>()) }
+    var book by rememberSaveable { mutableStateOf<String?>(null) }
+    var chapter by rememberSaveable { mutableIntStateOf(-1) }
+    var search by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("All") }
+    var menu by remember { mutableStateOf(false) }
+    var hide by remember { mutableStateOf(repo.hideMode()) }
+    var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
+    var editing by remember { mutableStateOf<FactEntity?>(null) }
+    var deleting by remember { mutableStateOf<FactEntity?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var importSummary by remember { mutableStateOf<String?>(null) }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val readerState = rememberLazyListState(prefs.getInt("scroll_index", 0), prefs.getInt("scroll_offset", 0))
+
+    LaunchedEffect(Unit) {
+        round = repo.currentRound().coerceAtLeast(2)
+        hardMarks = repo.allHardMarks()
+        chapterDone = repo.allChapterStates()
+        val savedBook = prefs.getString("last_book", null)
+        if (savedBook in books) {
+            book = savedBook
+            chapter = prefs.getInt("last_chapter", -1)
+        }
+    }
+    LaunchedEffect(readerState, book, chapter) {
+        snapshotFlow { readerState.firstVisibleItemIndex to readerState.firstVisibleItemScrollOffset }.collect { (i, off) ->
+            prefs.edit().putInt("scroll_index", i).putInt("scroll_offset", off).apply()
+        }
+    }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            runCatching {
+                val texts = uris.map { u -> context.contentResolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read file.") }
+                repo.importFiles(texts)
+            }.onSuccess { message = "Imported: ${it.new} new, ${it.updated} updated; your choices were preserved." }
+                .onFailure { message = it.message ?: "Import failed." }
+        }
+    }
+    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val json = repo.backupJson()
+                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) } ?: error("Could not save backup.")
+            }.onSuccess { message = "Backup saved." }.onFailure { message = it.message ?: "Backup failed." }
+        }
+    }
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoreUri = it }
+
+    val selectedBookFacts = active.filter { it.book == book }
+    val chapters = remember(selectedBookFacts) {
+        selectedBookFacts.groupBy { it.chapter }.toSortedMap().map { (n, rows) ->
+            ReaderChapter(n, rows.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty(), rows)
+        }
+    }
+    val currentChapter = chapters.firstOrNull { it.number == chapter }
+    val chapterRows = currentChapter?.facts.orEmpty()
+    val currentHard = hardMarks.filter { it.roundNumber == round }.map { it.factId }.toSet()
+    val allMarked = hardMarks.groupBy { it.factId }.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() }
+    val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
+
+    fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates() } }
+    fun openChapter(name: String, n: Int) {
+        book = name; chapter = n
+        prefs.edit().putString("last_book", name).putInt("last_chapter", n).putInt("scroll_index", 0).putInt("scroll_offset", 0).apply()
+    }
+
+    val searchResults = remember(active, query, filter, currentHard, allMarked) {
+        active.filter { f ->
+            val text = listOf(f.displayText(), f.topic, f.book, f.chapterTitle, f.tableName, f.rowName, f.colName, f.displayDrugs()).joinToString(" ")
+            (query.isBlank() || text.contains(query, true)) && when (filter) {
+                "Hard" -> f.id in currentHard
+                "In 70" -> f.displayFinal70()
+                "Hard but not in 70" -> f.id in currentHard && !f.displayFinal70()
+                else -> true
+            }
+        }
+    }
+
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { if (search) { search = false; query = "" } else if (chapter >= 0) chapter = -1 else if (book != null) book = null else onBack() }) {
+                    Text(if (search || chapter >= 0 || book != null) "‹ Back" else "Close")
+                }
+                Text(
+                    when { search -> "Search"; chapter >= 0 -> "Ch $chapter: ${currentChapter?.title.orEmpty()}"; book != null -> book!!; else -> "Facts" },
+                    Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1
+                )
+                if (chapter >= 0) {
+                    TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
+                    TextButton(onClick = { search = true }) { Text("Search") }
+                } else TextButton(onClick = { search = true }) { Text("Search") }
+                TextButton(onClick = { menu = true }) { Text("Menu") }
+            }
+            when {
+                search -> {
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, label = { Text("Search facts") })
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("All", "Hard", "In 70", "Hard but not in 70").forEach { value ->
+                            FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value) })
+                        }
+                    }
+                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                        items(searchResults, key = { "search-${it.id}" }) { f ->
+                            ReaderFactLine(f, hide, textSize, f.id in currentHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                        }
+                    }
+                }
+                chapter < 0 && book == null -> {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Round", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        (2..4).forEach { n -> FilterChip(selected = round == n, onClick = { round = n; prefs.edit().putInt("round", n).apply() }, label = { Text("$n") }) }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = {
+                            val b = prefs.getString("last_book", null)
+                            val c = prefs.getInt("last_chapter", -1)
+                            if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c)
+                        }) { Text("Continue") }
+                    }
+                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                        items(books, key = { it }) { name ->
+                            val rows = active.filter { it.book == name }
+                            val count = rows.size
+                            val hard = rows.count { it.id in currentHard }
+                            TextButton(onClick = { book = name }) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(name, fontWeight = FontWeight.SemiBold)
+                                    Text("$count facts  ·  $hard Hard  ·  ${estimateFinal70Pages(rows)} pages in 70", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+                chapter < 0 && book != null -> {
+                    TextButton(onClick = { book = null }) { Text("All books") }
+                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        items(chapters, key = { it.number }) { ch ->
+                            val hard = ch.facts.count { it.id in currentHard }
+                            val pages = estimateFinal70Pages(ch.facts)
+                            val isDone = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { openChapter(book!!, ch.number) }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}: ${ch.title}", fontWeight = FontWeight.SemiBold)
+                                        Text("${ch.facts.size} facts  ·  $hard Hard  ·  $pages pages in 70", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                if (isDone) Text("✓", color = MaterialTheme.colorScheme.primary)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+                else -> {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${chapterRows.size} facts", style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.weight(1f))
+                        Text("70: ${"%.1f".format(java.util.Locale.US, estimateFinal70Pages(chapterRows).toDouble())} / 70 p", style = MaterialTheme.typography.labelSmall)
+                    }
+                    val lines = remember(chapterRows) {
+                        val out = mutableListOf<ReaderLine>()
+                        val emitted = mutableSetOf<String>()
+                        chapterRows.forEach { f ->
+                            if (f.tableName.isBlank()) out += ReaderLine("fact-${f.id}", f.page, f.topic, f)
+                            else {
+                                val key = f.tableName.trim().lowercase()
+                                if (emitted.add(key)) out += ReaderLine("table-$key", chapterRows.filter { it.tableName.trim().equals(f.tableName.trim(), true) }.minOf { it.page }, f.topic, null, chapterRows.filter { it.tableName.trim().equals(f.tableName.trim(), true) })
+                            }
+                        }
+                        out.sortedWith(compareBy({ it.page }, { it.fact?.sortOrder ?: it.table.minOfOrNull { f -> f.sortOrder } ?: 0L }))
+                    }
+                    LazyColumn(state = readerState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                        var lastTopic = ""
+                        lines.forEach { line ->
+                            if (line.topic != lastTopic) {
+                                item("topic-${line.key}") { Text("${line.topic}   p.${line.page}", Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }
+                                lastTopic = line.topic
+                            }
+                            if (line.fact != null) item(line.key) {
+                                val f = line.fact
+                                ReaderFactLine(f, hide, textSize, f.id in currentHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                            } else item(line.key) {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                    Text(line.table.firstOrNull()?.tableName.orEmpty(), fontWeight = FontWeight.Medium, fontSize = (textSize - 1).sp)
+                                    line.table.groupBy { it.rowName }.forEach { (row, cells) ->
+                                        Text("$row   " + cells.sortedBy { it.sortOrder }.joinToString("   ") { cell -> "${cell.colName}: ${if (hide) hiddenText(cell.displayText()) else cell.displayText()}" }, fontSize = textSize.sp)
+                                    }
+                                    TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("70 all") }
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = { val idx = chapters.indexOfFirst { it.number == chapter }; if (idx > 0) openChapter(book!!, chapters[idx - 1].number) }, enabled = chapters.indexOfFirst { it.number == chapter } > 0) { Text("Previous") }
+                        Button(onClick = { scope.launch { repo.setChapterDone(round, book!!, chapter, true); refreshMarks(); val idx = chapters.indexOfFirst { it.number == chapter }; if (idx < chapters.lastIndex) openChapter(book!!, chapters[idx + 1].number) else { chapter = -1; message = "Chapter marked Done for round $round." } } }) { Text(if (done) "Done ✓" else "Done") }
+                        TextButton(onClick = { val idx = chapters.indexOfFirst { it.number == chapter }; if (idx < chapters.lastIndex) openChapter(book!!, chapters[idx + 1].number) }, enabled = chapters.indexOfFirst { it.number == chapter } < chapters.lastIndex) { Text("Next") }
+                    }
+                }
+            }
+        }
+    }
+
+    if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Import", "Backup all", "Restore", "Add fact", "Add table row", "Round", "Text size").forEach { action ->
+                TextButton(onClick = {
+                    menu = false
+                    when (action) {
+                        "Import" -> importPicker.launch(arrayOf("application/json", "text/*"))
+                        "Backup all" -> backupPicker.launch("MCQ-Books-Facts-backup.json")
+                        "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
+                        "Round" -> { round = (round % 4) + 1; prefs.edit().putInt("round", round).apply() }
+                        "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
+                        "Add fact", "Add table row" -> adding = true
+                    }
+                }) { Text(action) }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = { menu = false }) { Text("Close") } })
+
+    if (adding) {
+        var text by remember { mutableStateOf("") }
+        var topic by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add fact") }, text = {
+            Column { OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }); OutlinedTextField(text, { text = it }, label = { Text("Fact") }) }
+        }, confirmButton = { TextButton(onClick = { scope.launch { runCatching { repo.addMine(book ?: "Personal", topic.ifBlank { "General" }, 0, text, 1, "other", "", "", "", "") }.onSuccess { adding = false }.onFailure { message = it.message } } }) { Text("Save") } }, dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+    }
+    editing?.let { f ->
+        var text by remember(f.id) { mutableStateOf(f.displayText()) }
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit fact") }, text = { OutlinedTextField(text, { text = it }, minLines = 3) },
+            confirmButton = { TextButton(onClick = { scope.launch { repo.edit(f.id, text, f.displayStars(), f.displayType(), f.displayDrugs()); editing = null } }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+    }
+    deleting?.let { f -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete fact?") }, text = { Text(f.displayText()) },
+        confirmButton = { TextButton(onClick = { scope.launch { repo.delete(f.id); deleting = null } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }) }
+    restoreUri?.let { uri -> AlertDialog(onDismissRequest = { restoreUri = null }, title = { Text("Restore Facts backup?") }, text = { Text("This replaces Facts data only. MCQ books and question progress are not affected.") },
+        confirmButton = { TextButton(onClick = { restoreUri = null; scope.launch { runCatching { val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read backup."); repo.restoreBackup(raw) }.onSuccess { refreshMarks(); message = "Restored $it Facts." }.onFailure { message = it.message } } }) { Text("Restore") } },
+        dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
+    message?.let { AlertDialog(onDismissRequest = { message = null }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
+}
+
+private fun hiddenText(value: String): String = Regex("\\{\\{.*?}}", RegexOption.DOT_MATCHES_ALL).replace(value) { match -> " ".repeat(match.value.length) }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ReaderFactLine(
+    fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, rounds: List<Int>,
+    onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var revealed by remember(fact.id) { mutableStateOf(false) }
+    val raw = fact.displayText()
+    val shown = if (hide && !revealed) {
+        val brace = Regex("\\{\\{(.*?)}}", RegexOption.DOT_MATCHES_ALL)
+        if (brace.containsMatchIn(raw)) brace.replace(raw) { " ".repeat(it.value.length) } else " ".repeat(raw.length)
+    } else raw.replace("{{", "").replace("}}", "")
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed && (raw.contains("{{") || raw.contains("}}"))) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+        if (hard) Text("│", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
+        Column(Modifier.weight(1f)) {
+            Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp)
+            if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = { on70(!fact.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+            Text("70", color = if (fact.displayFinal70()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+    }
+    DropdownMenu(menu, { menu = false }) {
+        DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
+        DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+    }
+}
