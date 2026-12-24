@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +27,36 @@ import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.facts.*
 import kotlinx.coroutines.launch
 import java.util.Base64
+
+@Composable
+private fun Text(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    fontStyle: androidx.compose.ui.text.font.FontStyle? = null,
+    fontWeight: FontWeight? = null,
+    letterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    textDecoration: androidx.compose.ui.text.style.TextDecoration? = null,
+    textAlign: androidx.compose.ui.text.style.TextAlign? = null,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    overflow: androidx.compose.ui.text.style.TextOverflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    style: androidx.compose.ui.text.TextStyle = LocalTextStyle.current,
+) {
+    val rtl = containsPersianArabic(text)
+    CompositionLocalProvider(LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        androidx.compose.material3.Text(
+            text = text, modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle,
+            fontWeight = fontWeight, letterSpacing = letterSpacing, textDecoration = textDecoration,
+            textAlign = if (rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
+            lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines,
+            minLines = minLines, style = style,
+        )
+    }
+}
 
 private data class PageRange(val book: String, val from: Int, val to: Int)
 private data class TopicKey(val book: String, val chapter: Int, val topic: String)
@@ -123,7 +154,7 @@ fun FactsScreen(onBack: () -> Unit) {
     }
 
     val todayTopics = ranges.flatMap { range -> active.filter { it.book == range.book && it.page in range.from..range.to }.map { TopicKey(it.book, it.chapter, it.topic) } }
-        .distinct().sortedWith(compareBy({ key -> active.filter { it.book == key.book && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.book.lowercase() }, { it.topic.lowercase() }))
+        .distinct().sortedWith(compareBy({ it.book.lowercase() }, { it.chapter }, { key -> active.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.topic.lowercase() }))
     val currentFacts = if (book != null && topic != null) active.filter {
         it.book == book && it.chapter == selectedChapter && it.topic == topic &&
             (reviewScopeIds == null || it.id in reviewScopeIds!!) &&
@@ -160,7 +191,7 @@ fun FactsScreen(onBack: () -> Unit) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 14.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(topic ?: "Facts", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(topic ?: if (tab == "Books" && selectedChapter != null) "فصل $selectedChapter" else "Facts", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 TextButton(onClick = { if (topic != null) { topic = null; book = null; selectedChapter = null } else if (tab == "Books" && selectedChapter != null) selectedChapter = null else if (tab == "Books" && book != null) book = null else onBack() }) { Text(if (topic != null || (tab == "Books" && (book != null || selectedChapter != null))) "Back" else "Close") }
             }
             if (topic == null) {
@@ -310,7 +341,7 @@ fun FactsScreen(onBack: () -> Unit) {
                     }
                     "Pathology" -> {
                         val pathology = active.filter { it.displayType() == "pathology" }
-                        val keys = pathology.map { TopicKey(it.book, it.topic) }.distinct()
+                        val keys = pathology.map { TopicKey(it.book, it.chapter, it.topic) }.distinct()
                             .sortedWith(compareBy({ key -> pathology.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.book.lowercase() }))
                         Text("${pathology.size} pathology facts and table cells", style = MaterialTheme.typography.labelSmall)
                         TopicList(keys, pathology, round, repo, forgot) { key ->
