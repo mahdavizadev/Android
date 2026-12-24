@@ -44,6 +44,17 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             val oldRows = dao.allFacts().associateBy { it.id }
             var nextOrder = (oldRows.values.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
             val now = System.currentTimeMillis()
+            val previousTopicStates = dao.allTopicStates()
+            previousTopicStates.filter { it.done }.forEach { state ->
+                val chapters = batch.facts.filter { incoming ->
+                    val old = oldRows[incoming.id]
+                    old != null && old.book == state.book && old.topic == state.topic &&
+                        incoming.book == state.book && incoming.topic == state.topic
+                }.map { it.chapter }.distinct()
+                chapters.forEach { chapter ->
+                    if (chapter != state.chapter) dao.upsertTopicState(state.copy(chapter = chapter))
+                }
+            }
             for (incoming in batch.facts) {
                 val old = oldRows[incoming.id]
                 val merged = mergeImportedFact(old, incoming, nextOrder, now)
@@ -124,9 +135,9 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         next
     }
 
-    suspend fun topicDone(round: Int, book: String, topic: String): Boolean = dao.topicState(round, book, topic)?.done == true
-    suspend fun setTopicDone(round: Int, book: String, topic: String, done: Boolean) {
-        dao.upsertTopicState(FactsTopicStateEntity(round, book, topic, done, System.currentTimeMillis()))
+    suspend fun topicDone(round: Int, book: String, topic: String, chapter: Int = 0): Boolean = dao.topicState(round, book, chapter, topic)?.done == true
+    suspend fun setTopicDone(round: Int, book: String, topic: String, done: Boolean, chapter: Int = 0) {
+        dao.upsertTopicState(FactsTopicStateEntity(round, book, topic, done, System.currentTimeMillis(), chapter))
     }
 
     fun hideMode(): Boolean = prefs.getBoolean("hide_mode", false)
@@ -154,7 +165,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             put("format", JsonPrimitive("mcqbooks-facts-backup")); put("version", JsonPrimitive(1))
             put("facts", buildJsonArray { factsRows.forEach { add(factToJson(it)) } })
             put("rounds", buildJsonArray { rounds.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("startedAt", JsonPrimitive(it.startedAt)) }) } })
-            put("topicStates", buildJsonArray { states.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("topic", JsonPrimitive(it.topic)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } })
+            put("topicStates", buildJsonArray { states.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("topic", JsonPrimitive(it.topic)); put("chapter", JsonPrimitive(it.chapter)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } })
             put("forgot", buildJsonArray { forgot.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) } })
             put("meta", buildJsonArray { meta.forEach { add(buildJsonObject { put("key", JsonPrimitive(it.key)); put("value", JsonPrimitive(it.value)) }) } })
         }.toString()
@@ -166,7 +177,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         fun arr(key: String): JsonArray = root[key] as? JsonArray ?: error("Backup is missing '$key'.")
         val factsRows = arr("facts").map { parseBackupFact(it.jsonObject) }
         val rounds = arr("rounds").map { e -> e.jsonObject.let { FactsRoundEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("startedAt").jsonPrimitive.content.toLong()) } }
-        val states = arr("topicStates").map { e -> e.jsonObject.let { FactsTopicStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong()) } }
+        val states = arr("topicStates").map { e -> e.jsonObject.let { FactsTopicStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong(), it["chapter"]?.jsonPrimitive?.intOrNull ?: 0) } }
         val forgot = arr("forgot").map { e -> e.jsonObject.let { FactForgotEntity(it.getValue("factId").jsonPrimitive.content, it.getValue("markedAt").jsonPrimitive.content.toLong()) } }
         val meta = arr("meta").map { e -> e.jsonObject.let { FactsMetaEntity(it.getValue("key").jsonPrimitive.content, it.getValue("value").jsonPrimitive.content) } }
         db.withTransaction {
@@ -182,7 +193,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
     private fun factToJson(f: FactEntity) = buildJsonObject {
         put("id", JsonPrimitive(f.id)); put("book", JsonPrimitive(f.book)); put("topic", JsonPrimitive(f.topic)); put("page", JsonPrimitive(f.page))
-        put("text", JsonPrimitive(f.text)); put("stars", JsonPrimitive(f.stars)); put("type", JsonPrimitive(f.type)); put("drugs", JsonPrimitive(f.drugs))
+        put("text", JsonPrimitive(f.text)); put("stars", JsonPrimitive(f.stars)); put("chapter", JsonPrimitive(f.chapter)); put("chapterTitle", JsonPrimitive(f.chapterTitle)); put("type", JsonPrimitive(f.type)); put("drugs", JsonPrimitive(f.drugs))
         put("table", JsonPrimitive(f.tableName)); put("row", JsonPrimitive(f.rowName)); put("col", JsonPrimitive(f.colName)); put("final70", JsonPrimitive(f.final70))
         put("mine", JsonPrimitive(f.mine)); f.q?.let { put("q", JsonPrimitive(it)) }; f.image?.let { put("image", JsonPrimitive(it)) }
         put("overridesJson", JsonPrimitive(f.overridesJson)); put("deleted", JsonPrimitive(f.deleted)); put("sortOrder", JsonPrimitive(f.sortOrder)); put("importedAt", JsonPrimitive(f.importedAt))
@@ -196,6 +207,6 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         o.getValue("mine").jsonPrimitive.boolean, o["q"]?.jsonPrimitive?.intOrNull, o["image"]?.jsonPrimitive?.contentOrNull,
         o.getValue("overridesJson").jsonPrimitive.content, o.getValue("deleted").jsonPrimitive.boolean,
         o.getValue("sortOrder").jsonPrimitive.content.toLong(), o.getValue("importedAt").jsonPrimitive.content.toLong(),
-    )
+    ).copy(chapter = o["chapter"]?.jsonPrimitive?.intOrNull ?: 0, chapterTitle = o["chapterTitle"]?.jsonPrimitive?.contentOrNull.orEmpty())
 }
 
