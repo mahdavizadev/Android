@@ -465,8 +465,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     message?.let { AlertDialog(onDismissRequest = { message = null }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
-private fun hiddenText(value: String): String = HIDDEN_FACT_PATTERN.replace(value) { match -> " ".repeat(match.value.length) }
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReaderFactLine(
