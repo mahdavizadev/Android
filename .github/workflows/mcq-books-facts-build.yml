@@ -3,6 +3,7 @@ name: MCQ Books Facts branch build
 on:
   push:
     branches:
+      - 'mcq-books/**'
       - mcq-books/facts-fixes-2026-12-23
       - mcq-books/facts-rtl-chapters-2026-12-24
       - mcq-books/facts-reader-step1-2026-12-24
