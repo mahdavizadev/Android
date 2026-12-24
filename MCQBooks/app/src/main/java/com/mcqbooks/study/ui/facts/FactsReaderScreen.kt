@@ -33,7 +33,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val repo = remember { (context.applicationContext as McqApp).facts }
     val all by repo.facts.collectAsStateWithLifecycle(initialValue = emptyList())
     val active = remember(all) { all.filterNot { it.deleted }.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) }
-    val books = remember(active) { active.map { it.book }.distinct().sortedBy { it.lowercase() } }
+    val books = remember(active) { active.groupBy { it.book }.entries.sortedBy { entry -> entry.value.minOfOrNull { it.sortOrder } ?: Long.MAX_VALUE }.map { it.key } }
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("facts_reader", 0) }
     var round by remember { mutableIntStateOf(2) }
@@ -169,7 +169,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             TextButton(onClick = { book = name }) {
                                 Column(Modifier.fillMaxWidth()) {
                                     Text(name, fontWeight = FontWeight.SemiBold)
-                                    Text("$count facts  ·  $hard Hard  ·  ${estimateFinal70Pages(rows)} pages in 70", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("$count facts  ·  $hard Hard  ·  ${estimateFinal70Pages(rows)} pages in 70  ·  $completed/${bookChapters.size} done", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             HorizontalDivider()
@@ -299,14 +299,18 @@ private fun ReaderFactLine(
         val brace = Regex("\\{\\{(.*?)}}", RegexOption.DOT_MATCHES_ALL)
         if (brace.containsMatchIn(raw)) brace.replace(raw) { " ".repeat(it.value.length) } else " ".repeat(raw.length)
     } else raw.replace("{{", "").replace("}}", "")
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-        if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
-        Column(Modifier.weight(1f)) {
-            Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp)
-            if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        TextButton(onClick = { on70(!fact.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
-            Text("70", color = if (fact.displayFinal70()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+    val rtl = containsPersianArabic(shown)
+    CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+            if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
+            Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
+            Column(Modifier.weight(1f)) {
+                Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+                if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = { on70(!fact.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                Text("70", color = if (fact.displayFinal70()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
         }
     }
     DropdownMenu(menu, { menu = false }) {
