@@ -1,0 +1,75 @@
+package com.mcqbooks.study.ui.facts
+
+import com.mcqbooks.study.data.db.FactEntity
+import java.util.Locale
+
+/** One bounded item in the chapter reader. Table headings and each table row are separate lazy items. */
+internal data class ReaderLine(
+    val key: String,
+    val page: Int,
+    val topic: String,
+    val order: Long,
+    val fact: FactEntity? = null,
+    val tableTitle: String? = null,
+    val rowName: String? = null,
+    val table: List<FactEntity> = emptyList(),
+)
+
+/**
+ * Builds stable, unique LazyColumn items. Every table row is its own item so
+ * a large table cannot force the entire table into one Compose composition.
+ * Rows are deliberately allowed to have any number of cells.
+ */
+internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLine> {
+    if (chapterRows.isEmpty()) return emptyList()
+
+    val ordered = chapterRows.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id }))
+    val result = ArrayList<ReaderLine>(ordered.size)
+    val tables = LinkedHashMap<Pair<String, String>, MutableList<FactEntity>>()
+
+    ordered.forEach { fact ->
+        if (fact.tableName.isBlank()) {
+            result += ReaderLine(
+                key = "fact-${fact.id}",
+                page = fact.page,
+                topic = fact.topic,
+                order = fact.sortOrder,
+                fact = fact,
+            )
+        } else {
+            val tableKey = fact.tableName.trim().lowercase(Locale.ROOT) to fact.topic
+            tables.getOrPut(tableKey) { mutableListOf() }.add(fact)
+        }
+    }
+
+    tables.values.forEach { cells ->
+        val first = cells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@forEach
+        val titleKey = "table-title-${first.id}"
+        result += ReaderLine(
+            key = titleKey,
+            page = first.page,
+            topic = first.topic,
+            order = first.sortOrder,
+            tableTitle = first.tableName.trim(),
+            table = cells,
+        )
+
+        cells.groupBy { it.rowName }.values.forEach { rowCells ->
+            val rowFirst = rowCells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@forEach
+            result += ReaderLine(
+                key = "table-row-${rowFirst.id}",
+                page = rowFirst.page,
+                topic = rowFirst.topic,
+                order = rowFirst.sortOrder,
+                rowName = rowFirst.rowName,
+                table = rowCells.sortedWith(compareBy<FactEntity>({ it.sortOrder }, { it.id })),
+            )
+        }
+    }
+
+    return result.sortedWith(compareBy<ReaderLine>({ it.page }, { it.order }, { it.key }))
+}
+
+/** Clamp a saved scroll position to the current chapter's available lazy items. */
+internal fun safeReaderStartIndex(requested: Int, itemCount: Int): Int =
+    if (itemCount <= 0) 0 else requested.coerceIn(0, itemCount - 1)
