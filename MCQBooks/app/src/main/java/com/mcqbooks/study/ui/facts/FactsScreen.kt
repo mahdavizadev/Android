@@ -167,14 +167,6 @@ fun FactsScreen(onBack: () -> Unit) {
         }
     }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
-    val final70Picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) runCatching {
-            context.contentResolver.openOutputStream(uri, "wt")?.use {
-                it.write(buildFinal70ExportJson(allFacts).toByteArray(Charsets.UTF_8))
-            } ?: error("Could not write Final 70 export.")
-        }.onSuccess { status = "Final 70 JSON exported." }.onFailure { status = it.message ?: "Export failed." }
-    }
-
     val todayTopics = ranges.flatMap { range -> active.filter { it.book == range.book && it.page in range.from..range.to }.map { TopicKey(it.book, it.chapter, it.topic) } }
         .distinct().sortedWith(compareBy({ it.book.lowercase() }, { it.chapter }, { key -> active.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.topic.lowercase() }))
     val currentFacts = if (book != null && topic != null) active.filter {
@@ -455,7 +447,6 @@ fun FactsScreen(onBack: () -> Unit) {
                                 Text("${chosen.size} selected facts and table cells")
                                 Text("Estimated pages: $estimated of 70", style = MaterialTheme.typography.titleMedium)
                                 Text("Estimate: text characters + 400 per picture, divided by 3500 and rounded up.", style = MaterialTheme.typography.bodySmall)
-                                Button(onClick = { final70Picker.launch("MCQ-Books-Final-70.json") }, enabled = chosen.isNotEmpty()) { Text("Export Final 70") }
                             }
                         }
                         val finalTopics = chosen.groupBy { TopicKey(it.book, it.chapter, it.topic) }.keys.sortedWith(
