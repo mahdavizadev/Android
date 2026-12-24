@@ -163,7 +163,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             }
             when {
                 search -> {
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, label = { Text("Search facts") })
+                    ReaderField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), label = "Search facts", singleLine = true)
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("All", "Hard", "In 70", "Hard but not in 70").forEach { value ->
                             FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value) })
@@ -306,7 +306,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         var text by remember { mutableStateOf("") }
         var topic by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add fact") }, text = {
-            Column { OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }); OutlinedTextField(text, { text = it }, label = { Text("Fact") }) }
+            Column { ReaderField(topic, { topic = it }, label = "Topic", singleLine = true); ReaderField(text, { text = it }, label = "Fact", minLines = 3) }
         }, confirmButton = { TextButton(onClick = { scope.launch { runCatching { repo.addMine(book ?: "Personal", topic.ifBlank { chapterRows.firstOrNull()?.topic ?: "General" }, chapterRows.minOfOrNull { it.page } ?: 0, text, 1, "other", "", "", "", "", chapter.coerceAtLeast(0), currentChapter?.title.orEmpty()) }.onSuccess { adding = false }.onFailure { message = it.message } } }) { Text("Save") } }, dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
     }
 
@@ -317,10 +317,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         var cells by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { addingTableRow = false }, title = { Text("Add table row") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
-                OutlinedTextField(table, { table = it }, label = { Text("Table name") }, singleLine = true)
-                OutlinedTextField(row, { row = it }, label = { Text("Row name") }, singleLine = true)
-                OutlinedTextField(cells, { cells = it }, label = { Text("Column = value; Column = value") }, minLines = 2)
+                ReaderField(topic, { topic = it }, label = "Topic", singleLine = true)
+                ReaderField(table, { table = it }, label = "Table name", singleLine = true)
+                ReaderField(row, { row = it }, label = "Row name", singleLine = true)
+                ReaderField(cells, { cells = it }, label = "Column = value; Column = value", minLines = 2)
             }
         }, confirmButton = { TextButton(onClick = {
             val parsed = cells.split(";").mapNotNull { part -> part.split("=", limit = 2).takeIf { it.size == 2 && it[0].isNotBlank() && it[1].isNotBlank() }?.let { it[0].trim() to it[1].trim() } }
@@ -334,7 +334,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     editing?.let { f ->
         var text by remember(f.id) { mutableStateOf(f.displayText()) }
-        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit fact") }, text = { OutlinedTextField(text, { text = it }, minLines = 3) },
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit fact") }, text = { ReaderField(text, { text = it }, minLines = 3) },
             confirmButton = { TextButton(onClick = { scope.launch { repo.edit(f.id, text, f.displayStars(), f.displayType(), f.displayDrugs()); editing = null } }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
     }
@@ -386,18 +386,38 @@ private fun ReaderTableCell(
     modifier: Modifier = Modifier, onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Column(
-        modifier.combinedClickable(onClick = onTap, onLongClick = { menu = true }).padding(horizontal = 3.dp, vertical = 4.dp)
-    ) {
-        Text(fact.colName, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(if (hide) "••••" else fact.displayText().replace("{{", "").replace("}}", ""), fontSize = (textSize - 2).sp)
-        if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
-        if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var revealed by remember(fact.id) { mutableStateOf(false) }
+    val cellText = fact.displayText().replace("{{", "").replace("}}", "")
+    val rtl = containsPersianArabic(fact.colName + cellText)
+    CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        Column(
+            modifier.combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(horizontal = 3.dp, vertical = 4.dp)
+        ) {
+            Text(fact.colName, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (hide && !revealed) "••••" else cellText, fontSize = (textSize - 2).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+            if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
+            if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     DropdownMenu(menu, { menu = false }) {
         DropdownMenuItem(text = { Text("70") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+    }
+}
+
+@Composable
+private fun ReaderField(
+    value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier,
+    label: String? = null, singleLine: Boolean = false, minLines: Int = 1,
+) {
+    val rtl = containsPersianArabic(value)
+    CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        OutlinedTextField(
+            value, onValueChange, modifier = modifier, singleLine = singleLine, minLines = minLines,
+            label = label?.let { { Text(it) } },
+            textStyle = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr),
+        )
     }
 }
 
