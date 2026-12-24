@@ -50,16 +50,6 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
-      - name: Run Android regex regression test on an x86_64 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          script: gradle -p MCQBooks :facts-regex-test:connectedDebugAndroidTest --stacktrace
-
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
 
@@ -82,3 +72,14 @@ jobs:
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Run Android regex regression test on an x86_64 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: gradle -p MCQBooks :facts-regex-test:connectedDebugAndroidTest --stacktrace
+
