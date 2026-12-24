@@ -111,8 +111,9 @@ class FactsImportParserTest {
         val saved = LastFactsReview(
             "Book B", "Topic 2", 10, 20,
             ranges = listOf(LastFactsRange("Book A", 1, 5), LastFactsRange("Book B", 10, 20)),
-            topics = listOf(LastFactsTopic("Book A", "Topic 1"), LastFactsTopic("Book B", "Topic 2"), LastFactsTopic("Book B", "Topic 3")),
+            topics = listOf(LastFactsTopic("Book A", "Topic 1"), LastFactsTopic("Book B", "Topic 2", 8), LastFactsTopic("Book B", "Topic 3", 9)),
             topicIndex = 1,
+            chapter = 8,
         )
         val restored = decodeLastFactsReview(encodeLastFactsReview(saved))!!
         assertEquals(saved, restored)
