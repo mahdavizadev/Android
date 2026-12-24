@@ -475,7 +475,8 @@ private fun ReaderFactLine(
     var revealed by remember(fact.id) { mutableStateOf(false) }
     val raw = fact.displayText()
     val shown = readerFactText(raw, hide && !revealed)
-    val rtl = containsPersianArabic(shown)
+    // Detect direction from the original text so hiding it does not move the number to the left.
+    val rtl = containsPersianArabic(raw)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
             Text(marker, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 5.dp, top = 3.dp))
