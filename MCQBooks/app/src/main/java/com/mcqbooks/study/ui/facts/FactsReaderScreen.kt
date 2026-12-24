@@ -139,8 +139,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val currentChapter = chapters.firstOrNull { it.number == chapter }
     val chapterRows = currentChapter?.facts.orEmpty()
     val lines = remember(chapterRows) { buildFactsReaderLines(chapterRows) }
-    val factNumbers = remember(chapterRows) {
-        chapterRows.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id }))
+    val factNumbers = remember(lines) {
+        lines.flatMap { line ->
+            when {
+                line.fact != null -> listOf(line.fact)
+                line.rowName != null -> line.table
+                else -> emptyList()
+            }
+        }.distinctBy { it.id }
             .mapIndexed { index, fact -> fact.id to (index + 1) }.toMap()
     }
     LaunchedEffect(book, chapter, lines.size) {
