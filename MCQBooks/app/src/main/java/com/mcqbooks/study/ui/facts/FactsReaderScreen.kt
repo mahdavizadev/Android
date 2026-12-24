@@ -146,7 +146,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             val requestedIndex = if (restoreReaderPosition) prefs.getInt("scroll_index", 0) else 0
             val safeIndex = safeReaderStartIndex(requestedIndex, lines.size)
             val offset = if (safeIndex == requestedIndex) prefs.getInt("scroll_offset", 0).coerceAtLeast(0) else 0
-            readerState.scrollToItem(safeIndex, offset)
+            if (lines.isNotEmpty()) readerState.scrollToItem(safeIndex, offset)
             readerScrollReady = true
             restoreReaderPosition = false
         } else {
