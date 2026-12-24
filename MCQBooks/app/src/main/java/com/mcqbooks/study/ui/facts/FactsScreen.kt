@@ -212,7 +212,13 @@ fun FactsScreen(onBack: () -> Unit) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 14.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(topic ?: if (tab == "Books" && selectedChapter != null) "فصل $selectedChapter" else "Facts", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Column {
+                    Text(topic ?: if (tab == "Books" && selectedChapter != null) "فصل $selectedChapter" else "Facts", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    if (topic != null && selectedChapter != null && selectedChapter!! > 0) {
+                        val chapterTitle = active.firstOrNull { it.book == book && it.chapter == selectedChapter && it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
+                        Text("فصل $selectedChapter${chapterTitle.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 TextButton(onClick = { if (topic != null) { topic = null; book = null; selectedChapter = null } else if (tab == "Books" && selectedChapter != null) selectedChapter = null else if (tab == "Books" && book != null) book = null else onBack() }) { Text(if (topic != null || (tab == "Books" && (book != null || selectedChapter != null))) "Back" else "Close") }
             }
             if (topic == null) {
