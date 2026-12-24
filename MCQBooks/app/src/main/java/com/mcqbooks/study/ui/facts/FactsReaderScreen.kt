@@ -228,7 +228,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             }
                             if (line.fact != null) item(line.key) {
                                 val f = line.fact
-                                ReaderFactLine(f, hide, textSize, f.id in currentHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                                ReaderFactLine(f, hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                             } else item(line.key) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                                     Text(line.table.firstOrNull()?.tableName.orEmpty(), fontWeight = FontWeight.Medium, fontSize = (textSize - 1).sp)
