@@ -131,6 +131,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.LTGRAY
             strokeWidth = 0.6f
+            style = Paint.Style.STROKE
         }
 
         private fun startPage() {
