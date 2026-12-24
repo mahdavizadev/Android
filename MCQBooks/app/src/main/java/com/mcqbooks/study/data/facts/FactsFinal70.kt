@@ -58,4 +58,4 @@ internal fun final70PdfFacts(facts: List<FactEntity>): List<FactEntity> = final7
 
 /** Remove answer delimiters before PDF layout; the edit/source record remains unchanged. */
 internal fun final70PdfText(value: String): String =
-    Regex("\\\\{\\\\{.*?}}", RegexOption.DOT_MATCHES_ALL).replace(value, "").trim()
+    Regex("\\{\\{.*?}}", RegexOption.DOT_MATCHES_ALL).replace(value, "").trim()
