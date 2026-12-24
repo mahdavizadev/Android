@@ -258,3 +258,14 @@
 - Added regression tests for empty chapters, variable cell counts, unusual IDs/table names, large text, a 1,500-row table, unique lazy keys, scroll clamping, and crash-report formatting.
 - No Room schema, imported Facts, MCQ books, stars, or study-progress records are changed. App ID remains `com.mcqbooks.study`, version remains 1.2 / versionCode 10, and the fixed signing certificate is unchanged.
 - Exact-commit CI build, unit tests, APK identity/signature checks, and phone acceptance testing are pending. The precise original crash cause remains unconfirmed until a report is captured.
+
+
+## Facts reader Android regex and display update — 1.2.2 (2026-12-24)
+- Branch: `mcq-books/facts-regex-rtl-2026-12-24`, based on the verified 1.2.1 branch `mcq-books/facts-chapter-crash-fix-2026-12-24`.
+- Fixed the crash in the shared Facts reader hidden-text matcher. One top-level private pattern is used by the reader and PDF renderer: `Regex("""\\{\\{(.*?)\\}\\}""", RegexOption.DOT_MATCHES_ALL)`. The comment explicitly warns not to remove the backslashes.
+- Searched all Kotlin and Java files under `MCQBooks/` (main, test, and Android-test source trees) for regex construction and Java Pattern compilation. Found and fixed a second unsafe literal-brace regex in `FactsFinal70Pdf.kt` by routing it through the shared safe helper. Other regexes found use escaped quantifier braces, character classes, or no literal braces and were left unchanged.
+- Reader display: existing sequential fact numbering, table cell borders, and Persian/Arabic text-direction handling were retained. Added the visible `■` end marker and more breathing room between standalone facts; search results now use numbers rather than bullets.
+- Tables: existing per-cell borders already drew outer edges and row/column separators. Added horizontal scrolling for wide tables, fixed minimum cell widths, and applied RTL layout to the full table row so Persian row labels/cells flow right-to-left. Each table fact cell also shows its number and end marker.
+- Added Android instrumentation tests that invoke the actual reader text function and run under Android's runtime regex engine. The Facts build workflow now runs `:app:connectedDebugAndroidTest` on an ARM64 Android emulator before assembling the APK.
+- Version bumped to `1.2.2` / versionCode `12`; application ID remains `com.mcqbooks.study`. The existing fixed debug keystore configuration and certificate check remain unchanged. No database schema, saved fact content, stars, or progress records are changed.
+- Verification pending: exact-branch Android emulator instrumentation test, Android unit tests, APK build, and package/signature verification. Real-phone chapter/table visual testing is not possible in CI and remains pending.
