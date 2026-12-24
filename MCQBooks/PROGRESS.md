@@ -232,3 +232,15 @@
 - App identity remains `com.mcqbooks.study`; version name remains `1.2`; version code is now `9`. The fixed repository debug keystore is unchanged. The Facts branch workflow now verifies the APK's SHA-256 signing-certificate fingerprint against the previously verified certificate (`D6:76:06:72:9D:29:2D:B4:A6:F3:D3:68:7E:7F:34:EB:5E:B0:0E:00:98:27:84:BE:C5:95:54:AD:38:4C:10:C6`) before publishing an APK.
 - Added unit tests for Persian detection after English text, old/new chapter import, stable-ID re-import, topic-split completion mapping, Final 70 export fields, and chapter-aware backup/legacy restore.
 - Pending: exact-commit GitHub Actions build and unit-test results, APK artifact/signature verification, and on-device acceptance checks. Do not install until the workflow is green and the pre-install backup steps are provided.
+
+
+## Facts — Step 2: combined Final 70 PDF (2026-12-24)
+
+- Added one **Print / Save PDF** action to the active Facts reader menu. It creates one A4 document containing selected, non-deleted Final 70 facts from all books; it does not create per-book exports, a separate Final book, or a large-draft export.
+- PDF text size is selectable at 10, 11, or 12 pt (default 11). The document uses narrow margins, book and chapter headings, topic/page labels, continuous book flow without forced book page breaks, and page numbers.
+- Tables are rendered from selected cells only, so unselected rows and columns are omitted. Attached images are included for facts and table cells. Current Hard facts receive a small black ▲ marker for monochrome printing.
+- Persian/Arabic-script text uses the Facts reader's RTL detection rule; English-only text remains LTR. Answer braces are removed while retaining the answer text.
+- The on-screen page counter and the saved PDF share the same PdfDocument/StaticLayout renderer. Page totals and per-book/per-chapter counts are therefore measured using the actual print layout, not the old character estimate. The calculation runs in the background and updates when Final 70 or Hard selections change.
+- Removed the legacy Final 70 JSON export action. Backup all remains available for safety.
+- No database migration or Facts/MCQ data rewrite was introduced. App ID remains com.mcqbooks.study, version remains 1.2 / versionCode 10, and the build workflow checks the existing fixed signing certificate before uploading MCQ-Books-Facts-Step-2-PDF-APK.
+- Added unit tests for selected-fact ordering and answer-brace cleanup. Exact-commit extractor tests, Android unit tests, APK build, package/version/signing verification, and artifact upload are pending. PDF appearance and save/share behavior still require phone acceptance testing.
