@@ -2,6 +2,7 @@ package com.mcqbooks.study.ui.facts
 
 import android.net.Uri
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -122,6 +123,15 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     val currentChapter = chapters.firstOrNull { it.number == chapter }
     val chapterRows = currentChapter?.facts.orEmpty()
+
+    BackHandler(enabled = search || deletedView || chapter >= 0 || book != null) {
+        when {
+            search -> { search = false; query = "" }
+            deletedView -> deletedView = false
+            chapter >= 0 -> chapter = -1
+            book != null -> book = null
+        }
+    }
     val currentHard = active.filter { isFactHardNow(it, hardMarks, chapterDone, round) }.map { it.id }.toSet()
     val wasHard = active.filter { wasFactHard(it, hardMarks, chapterDone, round) }.map { it.id }.toSet()
     val allMarked = hardMarks.groupBy { it.factId }.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() }
