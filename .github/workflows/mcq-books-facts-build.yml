@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - mcq-books/facts-fixes-2026-12-23
+      - mcq-books/facts-rtl-chapters-2026-12-24
     paths:
       - "MCQBooks/**"
       - ".github/workflows/mcq-books-facts-build.yml"
@@ -58,9 +59,13 @@ jobs:
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='8' versionName='1.2'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='9' versionName='1.2'"
           test -s MCQBooks/debug.keystore.base64
-          echo "Application ID, version, and preserved signing-key source verified."
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/mcq-apk-cert.txt
+          ACTUAL_CERT="$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT="d67606729d292db4a6f3d3687e7f34eb5eb00e00982784bec59554ad384c10c6"
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+          echo "Application ID, version, and fixed signing certificate verified: $ACTUAL_CERT"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
