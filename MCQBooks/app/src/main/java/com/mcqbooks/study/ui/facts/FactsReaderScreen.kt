@@ -57,6 +57,9 @@ internal fun readerFactText(raw: String, hide: Boolean): String {
     val blank = " ".repeat(raw.length)
     return if (raw.contains("⚠")) "⚠ $blank" else blank
 }
+internal fun stripHiddenFactMarkup(value: String): String =
+    HIDDEN_FACT_PATTERN.replace(value, "").trim()
+
 
 @Composable
 fun FactsReaderScreen(onBack: () -> Unit) {
