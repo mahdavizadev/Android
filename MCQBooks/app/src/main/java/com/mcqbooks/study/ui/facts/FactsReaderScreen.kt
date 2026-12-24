@@ -102,7 +102,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     val currentChapter = chapters.firstOrNull { it.number == chapter }
     val chapterRows = currentChapter?.facts.orEmpty()
-    val currentHard = active.filter { isFactHardNow(it, hardMarks, chapterDone) }.map { it.id }.toSet()\n    val wasHard = active.filter { wasFactHard(it, hardMarks, chapterDone) }.map { it.id }.toSet()
+    val currentHard = active.filter { isFactHardNow(it, hardMarks, chapterDone) }.map { it.id }.toSet()
+    val wasHard = active.filter { wasFactHard(it, hardMarks, chapterDone) }.map { it.id }.toSet()
     val allMarked = hardMarks.groupBy { it.factId }.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() }
     val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
 
