@@ -77,4 +77,8 @@ class FactsFinal70Test {
         assertEquals("Respiratory", row.getValue("chapterTitle").jsonPrimitive.content)
     }
 
+    @Test fun hideAnswerDelimitersDoNotCountTowardPageEstimate() {
+        assertEquals(1, estimateFinal70Pages(listOf(fact("braced", "{{" + "x".repeat(3499) + "}}"))))
+    }
+
 }
