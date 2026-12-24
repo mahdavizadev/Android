@@ -6,6 +6,8 @@ import com.mcqbooks.study.data.db.AppDatabase
 import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.db.FactForgotEntity
 import com.mcqbooks.study.data.db.FactsMetaEntity
+import com.mcqbooks.study.data.db.FactHardEntity
+import com.mcqbooks.study.data.db.FactsChapterStateEntity
 import com.mcqbooks.study.data.db.FactsRoundEntity
 import com.mcqbooks.study.data.db.FactsTopicStateEntity
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,7 @@ import kotlinx.serialization.json.int
 
 class FactsRepository(context: Context, private val db: AppDatabase) {
     private val dao = db.factsDao()
+    private val readerDao = db.factsReaderDao()
     private val prefs = context.getSharedPreferences("facts_ui", Context.MODE_PRIVATE)
     val facts: Flow<List<FactEntity>> = dao.observeAllFacts()
 
@@ -136,6 +139,19 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         dao.upsertTopicState(FactsTopicStateEntity(round, book, topic, done, System.currentTimeMillis(), chapter))
     }
 
+    suspend fun allHardMarks(): List<FactHardEntity> = readerDao.allHardMarks()
+    suspend fun isHard(factId: String, round: Int): Boolean = readerDao.hardMark(factId, round) != null
+    suspend fun toggleHard(factId: String, round: Int) {
+        if (readerDao.hardMark(factId, round) != null) readerDao.clearHardMark(factId, round)
+        else readerDao.upsertHardMark(FactHardEntity(factId, round, System.currentTimeMillis()))
+    }
+    suspend fun allChapterStates(): List<FactsChapterStateEntity> = readerDao.allChapterStates()
+    suspend fun chapterDone(round: Int, book: String, chapter: Int): Boolean =
+        readerDao.chapterState(round, book, chapter)?.done == true
+    suspend fun setChapterDone(round: Int, book: String, chapter: Int, done: Boolean) {
+        readerDao.upsertChapterState(FactsChapterStateEntity(round, book, chapter, done, System.currentTimeMillis()))
+    }
+
     fun hideMode(): Boolean = prefs.getBoolean("hide_mode", false)
     fun setHideMode(value: Boolean) { prefs.edit().putBoolean("hide_mode", value).apply() }
     fun saveLastReview(review: LastFactsReview) {
@@ -157,12 +173,16 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         val states = dao.allTopicStates()
         val forgot = dao.allForgot()
         val meta = dao.allMeta()
+        val hardMarks = readerDao.allHardMarks()
+        val chapterStates = readerDao.allChapterStates()
         buildJsonObject {
             put("format", JsonPrimitive("mcqbooks-facts-backup")); put("version", JsonPrimitive(1))
             put("facts", buildJsonArray { factsRows.forEach { add(factToBackupJson(it)) } })
             put("rounds", buildJsonArray { rounds.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("startedAt", JsonPrimitive(it.startedAt)) }) } })
             put("topicStates", buildJsonArray { states.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("topic", JsonPrimitive(it.topic)); put("chapter", JsonPrimitive(it.chapter)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } })
             put("forgot", buildJsonArray { forgot.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) } })
+            put("hardMarks", buildJsonArray { hardMarks.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("roundNumber", JsonPrimitive(it.roundNumber)); put("markedAt", JsonPrimitive(it.markedAt)) }) } })
+            put("chapterStates", buildJsonArray { chapterStates.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("chapter", JsonPrimitive(it.chapter)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } })
             put("meta", buildJsonArray { meta.forEach { add(buildJsonObject { put("key", JsonPrimitive(it.key)); put("value", JsonPrimitive(it.value)) }) } })
         }.toString()
     }
@@ -176,13 +196,17 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         val states = arr("topicStates").map { e -> e.jsonObject.let { FactsTopicStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong(), it["chapter"]?.jsonPrimitive?.intOrNull ?: 0) } }
         val forgot = arr("forgot").map { e -> e.jsonObject.let { FactForgotEntity(it.getValue("factId").jsonPrimitive.content, it.getValue("markedAt").jsonPrimitive.content.toLong()) } }
         val meta = arr("meta").map { e -> e.jsonObject.let { FactsMetaEntity(it.getValue("key").jsonPrimitive.content, it.getValue("value").jsonPrimitive.content) } }
+        val hardMarks = (root["hardMarks"] as? JsonArray)?.map { e -> e.jsonObject.let { FactHardEntity(it.getValue("factId").jsonPrimitive.content, it.getValue("roundNumber").jsonPrimitive.int, it.getValue("markedAt").jsonPrimitive.content.toLong()) } } ?: forgot.map { FactHardEntity(it.factId, 1, it.markedAt) }
+        val chapterStates = (root["chapterStates"] as? JsonArray)?.map { e -> e.jsonObject.let { FactsChapterStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("chapter").jsonPrimitive.int, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong()) } } ?: emptyList()
         db.withTransaction {
-            dao.clearFacts(); dao.clearFactsRounds(); dao.clearTopicStates(); dao.clearAllForgot(); dao.clearMeta()
+            dao.clearFacts(); dao.clearFactsRounds(); dao.clearTopicStates(); dao.clearAllForgot(); dao.clearMeta(); readerDao.clearHardMarks(); readerDao.clearChapterStates()
             if (factsRows.isNotEmpty()) dao.upsertFacts(factsRows)
             rounds.forEach { dao.upsertFactsRound(it) }
             states.forEach { dao.upsertTopicState(it) }
             forgot.forEach { dao.upsertForgot(it) }
             meta.forEach { dao.upsertMeta(it) }
+            hardMarks.forEach { readerDao.upsertHardMark(it) }
+            chapterStates.forEach { readerDao.upsertChapterState(it) }
         }
         factsRows.size
     }
