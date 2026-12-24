@@ -307,7 +307,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         var topic by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add fact") }, text = {
             Column { OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }); OutlinedTextField(text, { text = it }, label = { Text("Fact") }) }
-        }, confirmButton = { TextButton(onClick = { scope.launch { runCatching { repo.addMine(book ?: "Personal", topic.ifBlank { "General" }, 0, text, 1, "other", "", "", "", "") }.onSuccess { adding = false }.onFailure { message = it.message } } }) { Text("Save") } }, dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+        }, confirmButton = { TextButton(onClick = { scope.launch { runCatching { repo.addMine(book ?: "Personal", topic.ifBlank { chapterRows.firstOrNull()?.topic ?: "General" }, chapterRows.minOfOrNull { it.page } ?: 0, text, 1, "other", "", "", "", "", chapter.coerceAtLeast(0), currentChapter?.title.orEmpty()) }.onSuccess { adding = false }.onFailure { message = it.message } } }) { Text("Save") } }, dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
     }
 
     if (addingTableRow) {
