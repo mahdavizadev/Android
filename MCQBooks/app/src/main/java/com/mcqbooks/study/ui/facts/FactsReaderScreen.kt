@@ -1,6 +1,7 @@
 package com.mcqbooks.study.ui.facts
 
 import android.net.Uri
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -19,6 +20,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +39,8 @@ private data class ReaderLine(val key: String, val page: Int, val topic: String,
 @Composable
 fun FactsReaderScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val activity = context as? Activity
     val repo = remember { (context.applicationContext as McqApp).facts }
     val all by repo.facts.collectAsStateWithLifecycle(initialValue = emptyList())
     val active = remember(all) { all.filterNot { it.deleted }.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) }
@@ -58,7 +64,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var importSummary by remember { mutableStateOf<String?>(null) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }\n    var showToolbar by remember { mutableStateOf(true) }
     val readerState = rememberLazyListState(prefs.getInt("scroll_index", 0), prefs.getInt("scroll_offset", 0))
 
     LaunchedEffect(Unit) {
@@ -70,6 +76,22 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         snapshotFlow { readerState.firstVisibleItemIndex to readerState.firstVisibleItemScrollOffset }.collect { (i, off) ->
             prefs.edit().putInt("scroll_index", i).putInt("scroll_offset", off).apply()
         }
+    }
+
+    LaunchedEffect(readerState) {
+        var previous = readerState.firstVisibleItemIndex to readerState.firstVisibleItemScrollOffset
+        snapshotFlow { readerState.firstVisibleItemIndex to readerState.firstVisibleItemScrollOffset }.collect { current ->
+            showToolbar = !(current.first > previous.first || (current.first == previous.first && current.second > previous.second))
+            previous = current
+        }
+    }
+    DisposableEffect(activity, view, chapter) {
+        val controller = activity?.window?.let { WindowInsetsControllerCompat(it, view) }
+        if (chapter >= 0) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -123,7 +145,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (chapter < 0 || showToolbar || search || deletedView) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { if (search) { search = false; query = "" } else if (deletedView) { deletedView = false } else if (chapter >= 0) chapter = -1 else if (book != null) book = null else onBack() }) {
                     Text(if (search || deletedView || chapter >= 0 || book != null) "‹ Back" else "Close")
                 }
