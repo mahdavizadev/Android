@@ -69,4 +69,12 @@ class FactsFinal70Test {
             fact("unselected", "x".repeat(9000), final70 = false),
         )))
     }
+    @Test fun exportRetainsChapterNumberAndTitle() {
+        val chapterFact = fact("chapter-8", "fact").copy(chapter = 8, chapterTitle = "Respiratory")
+        val row = Json.parseToJsonElement(buildFinal70ExportJson(listOf(chapterFact)))
+            .jsonObject.getValue("facts").jsonArray.single().jsonObject
+        assertEquals(8, row.getValue("chapter").jsonPrimitive.content.toInt())
+        assertEquals("Respiratory", row.getValue("chapterTitle").jsonPrimitive.content)
+    }
+
 }
