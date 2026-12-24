@@ -117,7 +117,7 @@ class FactsImportParserTest {
         )
         val restored = decodeLastFactsReview(encodeLastFactsReview(saved))!!
         assertEquals(saved, restored)
-        assertEquals(saved.topics[restored.topicIndex], LastFactsTopic(restored.book, restored.topic))
+        assertEquals(saved.topics[restored.topicIndex], LastFactsTopic(restored.book, restored.topic, restored.chapter))
     }
 
     @Test fun oldTodayReviewPreferencesKeepAllRangesAndTopicOrder() {
