@@ -13,6 +13,7 @@ internal data class ReaderLine(
     val tableTitle: String? = null,
     val rowName: String? = null,
     val table: List<FactEntity> = emptyList(),
+    val tableColumns: List<String> = emptyList(),
 )
 
 /**
@@ -43,6 +44,9 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
     }
 
     tables.values.forEach tableLoop@ { cells ->
+        val columns = cells.distinctBy { it.colName.trim() }
+            .sortedWith(compareBy<FactEntity>({ it.sortOrder }, { it.id }))
+            .map { it.colName.trim() }
         val first = cells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@tableLoop
         val titleKey = "table-title-${first.id}"
         result += ReaderLine(
@@ -63,6 +67,7 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
                 order = rowFirst.sortOrder,
                 rowName = rowFirst.rowName,
                 table = rowCells.sortedWith(compareBy<FactEntity>({ it.sortOrder }, { it.id })),
+                tableColumns = columns,
             )
         }
     }
