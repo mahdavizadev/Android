@@ -105,7 +105,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
     private fun clean(value: String): String =
         Regex("\\{\\{.*?}}", RegexOption.DOT_MATCHES_ALL).replace(value, "").trim()
 
-    private inner class PdfCursor(private val document: PdfDocument, private val bodySize: Int) {
+    private class PdfCursor(private val document: PdfDocument, private val bodySize: Int) {
         companion object {
             private const val PAGE_WIDTH = 595
             private const val PAGE_HEIGHT = 842
@@ -246,7 +246,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
                 val rowCells = cells.filter { it.rowName == rowName }.associateBy { it.colName }
                 val values = listOf(rowName) + columns.map { col ->
                     rowCells[col]?.let { cell ->
-                        (if (cell.id in hardIds) "▲ " else "") + clean(cell.displayText())
+                        (if (cell.id in hardIds) "▲ " else "") + final70PdfText(cell.displayText())
                     }.orEmpty()
                 }
                 val layouts = values.mapIndexed { index, value -> makeCellLayout(value, widths[index], size, index == 0) }
