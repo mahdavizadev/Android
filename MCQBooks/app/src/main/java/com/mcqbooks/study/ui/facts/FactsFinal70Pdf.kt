@@ -102,8 +102,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
         cursor.image(bitmap, book)
     }
 
-    private fun clean(value: String): String =
-        Regex("\\{\\{.*?}}", RegexOption.DOT_MATCHES_ALL).replace(value, "").trim()
+    private fun clean(value: String): String = stripHiddenFactMarkup(value)
 
     private class PdfCursor(private val document: PdfDocument, private val bodySize: Int) {
         companion object {
