@@ -33,6 +33,8 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     private val readerDao = db.factsReaderDao()
     private val prefs = context.getSharedPreferences("facts_ui", Context.MODE_PRIVATE)
     val facts: Flow<List<FactEntity>> = dao.observeAllFacts()
+    val readerFacts: Flow<List<FactEntity>> = readerDao.observeReaderFacts()
+    suspend fun allFactsForPdf(): List<FactEntity> = dao.allFacts()
 
     suspend fun importFiles(contents: List<String>): FactsImportSummary = withContext(Dispatchers.IO) {
         val batch = FactsImportParser.parse(contents) // validate every file before touching the database
