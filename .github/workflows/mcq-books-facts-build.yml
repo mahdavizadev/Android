@@ -7,6 +7,7 @@ on:
       - mcq-books/facts-rtl-chapters-2026-12-24
       - mcq-books/facts-reader-step1-2026-12-24
       - mcq-books/facts-print-pdf-2026-12-24
+      - mcq-books/facts-crash-fix-2026-12-24
     paths:
       - "MCQBooks/**"
       - ".github/workflows/mcq-books-facts-build.yml"
