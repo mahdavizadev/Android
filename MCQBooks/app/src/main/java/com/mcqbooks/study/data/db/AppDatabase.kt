@@ -21,8 +21,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FactsTopicStateEntity::class,
         FactForgotEntity::class,
         FactsMetaEntity::class,
+        FactHardEntity::class,
+        FactsChapterStateEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,11 +34,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chapterMetaDao(): ChapterMetaDao
     abstract fun studyRoundDao(): StudyRoundDao
     abstract fun factsDao(): FactsDao
+    abstract fun factsReaderDao(): FactsReaderDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "mcq.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
 
         /** M1 to M2. Keeps all books, stars and progress. */
@@ -123,6 +126,20 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("INSERT OR REPLACE INTO facts_topic_state_new (roundNumber, book, topic, done, updatedAt, chapter) SELECT s.roundNumber, s.book, s.topic, s.done, s.updatedAt, COALESCE(f.chapter, 0) FROM facts_topic_state s LEFT JOIN (SELECT DISTINCT book, topic, chapter FROM facts) f ON f.book = s.book AND f.topic = s.topic")
                 db.execSQL("DROP TABLE facts_topic_state")
                 db.execSQL("ALTER TABLE facts_topic_state_new RENAME TO facts_topic_state")
+            }
+        }
+
+
+        /** M7 to M8. Adds independent per-round hard marks and chapter completion. */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS facts_hard (factId TEXT NOT NULL, roundNumber INTEGER NOT NULL, markedAt INTEGER NOT NULL, PRIMARY KEY(factId, roundNumber))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_facts_hard_roundNumber ON facts_hard (roundNumber)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS facts_chapter_state (roundNumber INTEGER NOT NULL, book TEXT NOT NULL, chapter INTEGER NOT NULL, done INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(roundNumber, book, chapter))")
+                // Preserve legacy Forgot marks as round-one Hard marks.
+                db.execSQL("INSERT OR IGNORE INTO facts_hard (factId, roundNumber, markedAt) SELECT factId, 1, markedAt FROM facts_forgot")
+                // Carry old topic-level Done ticks into the corresponding chapter(s).
+                db.execSQL("INSERT OR REPLACE INTO facts_chapter_state (roundNumber, book, chapter, done, updatedAt) SELECT s.roundNumber, s.book, COALESCE(f.chapter, 0), s.done, s.updatedAt FROM facts_topic_state s LEFT JOIN (SELECT DISTINCT book, chapter, topic FROM facts) f ON f.book = s.book AND f.topic = s.topic WHERE s.done = 1")
             }
         }
 
