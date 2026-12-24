@@ -64,7 +64,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var importSummary by remember { mutableStateOf<String?>(null) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }\n    var showToolbar by remember { mutableStateOf(true) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var showToolbar by remember { mutableStateOf(true) }
     val readerState = rememberLazyListState(prefs.getInt("scroll_index", 0), prefs.getInt("scroll_offset", 0))
 
     LaunchedEffect(Unit) {
