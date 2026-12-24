@@ -17,7 +17,7 @@ fun final70Facts(facts: List<FactEntity>): List<FactEntity> =
 /** Text contributes its character count; each attached image contributes 400 characters. */
 fun estimateFinal70Pages(facts: List<FactEntity>): Int {
     val chosen = final70Facts(facts)
-    val characters = chosen.sumOf { it.displayText().length + if (it.image.isNullOrBlank()) 0 else 400 }
+    val characters = chosen.sumOf { it.displayText().replace("{{", "").replace("}}", "").length + if (it.image.isNullOrBlank()) 0 else 400 }
     return if (characters == 0) 0 else (characters + FINAL_70_CHARS_PER_PAGE - 1) / FINAL_70_CHARS_PER_PAGE
 }
 
