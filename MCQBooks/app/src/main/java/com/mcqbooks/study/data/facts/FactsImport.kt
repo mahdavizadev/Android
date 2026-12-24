@@ -165,6 +165,17 @@ fun normalizedFactOverrides(existing: FactEntity, text: String, stars: Int, type
     return JsonObject(overrides).toString()
 }
 
+/** Chapters represented by re-imported IDs that previously belonged to this topic. */
+fun importedChaptersForTopic(
+    existing: Map<String, FactEntity>,
+    incoming: List<ImportedFact>,
+    book: String,
+    topic: String,
+): Set<Int> = incoming.asSequence().filter { row ->
+    val old = existing[row.id]
+    old != null && old.book == book && old.topic == topic && row.book == book && row.topic == topic
+}.map { it.chapter }.toSet()
+
 fun mergeImportedFact(existing: FactEntity?, incoming: ImportedFact, nextOrder: Long, now: Long): FactMergeResult {
     if (existing == null) return FactMergeResult(incoming.toEntity(nextOrder, now), FactMergeKind.NEW, false)
     if (existing.mine) return FactMergeResult(existing, FactMergeKind.UNCHANGED, existing.hasUserChanges())
