@@ -61,7 +61,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
     var editing by remember { mutableStateOf<FactEntity?>(null) }
     var deleting by remember { mutableStateOf<FactEntity?>(null) }
-    var adding by remember { mutableStateOf(false) }\n    var addingTableRow by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var addingTableRow by remember { mutableStateOf(false) }
     var importSummary by remember { mutableStateOf<String?>(null) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -293,7 +294,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }
                         "Deleted" -> deletedView = true
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
-                        "Add fact" -> adding = true\n                        "Add table row" -> addingTableRow = true
+                        "Add fact" -> adding = true
+                        "Add table row" -> addingTableRow = true
                     }
                 }) { Text(action) }
             }
