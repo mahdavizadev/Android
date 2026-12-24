@@ -16,12 +16,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: mcq-books-facts-${{ github.ref }}
-  cancel-in-progress: true
+  group: mcq-books-facts-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
