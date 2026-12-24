@@ -11,10 +11,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +44,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 
 private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
+
+// Keep this as one shared Android-compatible pattern. The backslashes must not be removed:
+// Android's regex engine requires literal opening AND closing braces to be escaped.
+private val HIDDEN_FACT_PATTERN = Regex("""\{\{(.*?)\}\}""", RegexOption.DOT_MATCHES_ALL)
+
+internal fun readerFactText(raw: String, hide: Boolean): String {
+    if (!hide) return raw.replace("{{", "").replace("}}", "")
+    if (HIDDEN_FACT_PATTERN.containsMatchIn(raw)) {
+        return HIDDEN_FACT_PATTERN.replace(raw) { " ".repeat(it.value.length) }
+    }
+    val blank = " ".repeat(raw.length)
+    return if (raw.contains("⚠")) "⚠ $blank" else blank
+}
 
 @Composable
 fun FactsReaderScreen(onBack: () -> Unit) {
@@ -314,16 +329,19 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     }
                                 }
                                 else -> item(line.key) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                                        Text(line.rowName.orEmpty(), Modifier.weight(0.8f).border(1.dp, MaterialTheme.colorScheme.outlineVariant).padding(4.dp), fontSize = (textSize - 1).sp, fontWeight = FontWeight.Medium)
-                                        line.table.forEach { cell ->
-                                            ReaderTableCell(
-                                                cell, factNumbers[cell.id] ?: 0, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
-                                                Modifier.weight(1f).border(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
-                                                on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
-                                                onEdit = { editing = cell }, onDelete = { deleting = cell }
-                                            )
+                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Top) {
+                                        val rowRtl = containsPersianArabic(line.rowName.orEmpty() + line.table.joinToString(" ") { it.displayText() })
+                                        CompositionLocalProvider(LocalLayoutDirection provides if (rowRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                                            Text(line.rowName.orEmpty(), Modifier.width(120.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant).padding(4.dp), fontSize = (textSize - 1).sp, fontWeight = FontWeight.Medium, textAlign = if (rowRtl) TextAlign.Right else TextAlign.Left)
+                                            line.table.forEach { cell ->
+                                                ReaderTableCell(
+                                                    cell, factNumbers[cell.id] ?: 0, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
+                                                    Modifier.width(160.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                    onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
+                                                    on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
+                                                    onEdit = { editing = cell }, onDelete = { deleting = cell }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -460,7 +478,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     message?.let { AlertDialog(onDismissRequest = { message = null }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
-private fun hiddenText(value: String): String = Regex("\\{\\{.*?}}", RegexOption.DOT_MATCHES_ALL).replace(value) { match -> " ".repeat(match.value.length) }
+private fun hiddenText(value: String): String = HIDDEN_FACT_PATTERN.replace(value) { match -> " ".repeat(match.value.length) }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -471,18 +489,15 @@ private fun ReaderFactLine(
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
     val raw = fact.displayText()
-    val shown = if (hide && !revealed) {
-        val brace = Regex("\\{\\{(.*?)}}", RegexOption.DOT_MATCHES_ALL)
-        if (brace.containsMatchIn(raw)) brace.replace(raw) { " ".repeat(it.value.length) } else " ".repeat(raw.length).let { blank -> if (raw.contains("⚠")) "⚠ $blank" else blank }
-    } else raw.replace("{{", "").replace("}}", "")
+    val shown = readerFactText(raw, hide && !revealed)
     val rtl = containsPersianArabic(shown)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
             Text(marker, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.padding(end = 5.dp, top = 3.dp))
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
             Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
             Column(Modifier.weight(1f)) {
-                Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+                Text("$shown ■", fontSize = textSize.sp, lineHeight = (textSize + 5).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
                 if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = { on70(!fact.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
@@ -511,9 +526,9 @@ private fun ReaderTableCell(
         Column(
             modifier.combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(horizontal = 3.dp, vertical = 4.dp)
         ) {
-            Text(marker.toString(), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(fact.colName, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (hide && !revealed) (if (cellText.contains("⚠")) "⚠ ••••" else "••••") else cellText, fontSize = (textSize - 2).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+            Text(marker.toString(), modifier = Modifier.fillMaxWidth(), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = if (rtl) TextAlign.Right else TextAlign.Left)
+            Text(fact.colName, modifier = Modifier.fillMaxWidth(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = if (rtl) TextAlign.Right else TextAlign.Left)
+            Text((if (hide && !revealed) (if (cellText.contains("⚠")) "⚠ ••••" else "••••") else cellText) + " ■", modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp, style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
             if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
