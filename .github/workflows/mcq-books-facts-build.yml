@@ -9,6 +9,7 @@ on:
       - mcq-books/facts-print-pdf-2026-12-24
       - mcq-books/facts-crash-fix-2026-12-24
       - mcq-books/facts-chapter-crash-fix-2026-12-24
+      - mcq-books/facts-regex-rtl-2026-12-24
     paths:
       - "MCQBooks/**"
       - ".github/workflows/mcq-books-facts-build.yml"
@@ -23,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +58,16 @@ jobs:
       - name: Run all Android unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
 
+      - name: Run Android regex regression test on an ARM64 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_6
+          disable-animations: true
+          script: gradle -p MCQBooks :app:connectedDebugAndroidTest --stacktrace
+
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
 
@@ -64,7 +75,7 @@ jobs:
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='11' versionName='1.2.1'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='12' versionName='1.2.2'"
           test -s MCQBooks/debug.keystore.base64
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/mcq-apk-cert.txt
           ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
@@ -75,7 +86,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-Facts-Step-2-PDF-APK
+          name: MCQ-Books-1.2.2-Facts-APK
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
