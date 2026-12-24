@@ -49,7 +49,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val view = LocalView.current
     val activity = context as? Activity
     val repo = remember { (context.applicationContext as McqApp).facts }
-    val all by repo.facts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val all by repo.readerFacts.collectAsStateWithLifecycle(initialValue = emptyList())
     val active = remember(all) { all.filterNot { it.deleted }.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) }
     val books = remember(active) { active.groupBy { it.book }.entries.sortedBy { entry -> entry.value.minOfOrNull { it.sortOrder } ?: Long.MAX_VALUE }.map { it.key } }
     val scope = rememberCoroutineScope()
@@ -69,6 +69,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var pdfTextSize by rememberSaveable { mutableIntStateOf(11) }
     var printOptions by remember { mutableStateOf(false) }
     var printSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
+    var pdfFacts by remember { mutableStateOf<List<FactEntity>?>(null) }
     var editing by remember { mutableStateOf<FactEntity?>(null) }
     var deleting by remember { mutableStateOf<FactEntity?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -169,14 +170,18 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     // embedded images made this eager background calculation an avoidable crash risk.
     // The exact page count is calculated only when the user opens Print / Save PDF.
     val printPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) scope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
-                output.use { FactsFinal70PdfRenderer(pdfTextSize).write(active, currentHard, it) }
-            }
-            withContext(Dispatchers.Main) {
-                result.onSuccess { saved -> message = "Final 70 PDF saved. ${saved.totalPages} pages." }
-                result.onFailure { error -> message = error.message ?: "PDF creation failed." }
+        if (uri != null) {
+            val sourceFacts = pdfFacts ?: active
+            scope.launch(Dispatchers.IO) {
+                val result = runCatching {
+                    val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
+                    output.use { FactsFinal70PdfRenderer(pdfTextSize).write(sourceFacts, currentHard, it) }
+                }
+                withContext(Dispatchers.Main) {
+                    pdfFacts = null
+                    result.onSuccess { saved -> message = "Final 70 PDF saved. ${saved.totalPages} pages." }
+                    result.onFailure { error -> message = error.message ?: "PDF creation failed." }
+                }
             }
         }
     }
@@ -356,12 +361,16 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             printOptions = true
                             scope.launch {
                                 val result = runCatching {
+                                    val fullFacts = withContext(Dispatchers.IO) {
+                                        repo.allFactsForPdf().filterNot { it.deleted }
+                                    }
+                                    pdfFacts = fullFacts
                                     withContext(Dispatchers.Default) {
-                                        FactsFinal70PdfRenderer(pdfTextSize).measure(active, currentHard)
+                                        FactsFinal70PdfRenderer(pdfTextSize).measure(fullFacts, currentHard)
                                     }
                                 }
                                 result.onSuccess { printSummary = it }
-                                    .onFailure { message = it.message ?: "Could not calculate the PDF page count." }
+                                    .onFailure { pdfFacts = null; message = it.message ?: "Could not calculate the PDF page count." }
                             }
                         }
                         "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }
@@ -376,7 +385,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }, confirmButton = { TextButton(onClick = { menu = false }) { Text("Close") } })
 
     if (printOptions) AlertDialog(
-        onDismissRequest = { printOptions = false },
+        onDismissRequest = { printOptions = false; pdfFacts = null },
         title = { Text("Print / Save PDF") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -396,11 +405,13 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 printOptions = false
-                if (printSummary.totalPages == 0) message = "No facts are selected for the Final 70 yet."
-                else printPicker.launch("MCQ-Books-Final-70.pdf")
+                if (printSummary.totalPages == 0) {
+                    pdfFacts = null
+                    message = "No facts are selected for the Final 70 yet."
+                } else printPicker.launch("MCQ-Books-Final-70.pdf")
             }) { Text("Save PDF") }
         },
-        dismissButton = { TextButton(onClick = { printOptions = false }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { printOptions = false; pdfFacts = null }) { Text("Cancel") } },
     )
 
     if (adding) {
