@@ -183,6 +183,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     result.onFailure { error -> message = error.message ?: "PDF creation failed." }
                 }
             }
+        } else {
+            pdfFacts = null
         }
     }
     val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
