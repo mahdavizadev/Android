@@ -18,11 +18,12 @@ data class ImportedFact(
     val id: String, val book: String, val topic: String, val page: Int, val text: String,
     val stars: Int, val type: String, val drugs: String, val table: String, val row: String,
     val col: String, val final70: Boolean, val mine: Boolean, val q: Int?, val image: String?,
+    val chapter: Int = 0, val chapterTitle: String = "",
 ) {
     fun toEntity(sortOrder: Long, now: Long): FactEntity = FactEntity(
         id, book, topic, page, text, stars, type, drugs, table, row, col,
         final70, mine, q, image, "{}", false, sortOrder, now,
-    )
+    ).copy(chapter = chapter, chapterTitle = chapterTitle)
 }
 
 data class FactsImportBatch(val facts: List<ImportedFact>, val removeIds: Set<String>)
@@ -86,6 +87,9 @@ object FactsImportParser {
                     val mine = bool("mine")
                     val q = integer("q", 0)
                     if (page < 0 || q < 0) throw IllegalArgumentException("'page' and 'q' cannot be negative.")
+                    val chapter = integer("chapter", 0)
+                    if (chapter < 0) throw IllegalArgumentException("chapter cannot be negative.")
+                    val chapterTitle = str("chapterTitle")
                     val image = str("image").takeIf { it.isNotBlank() }
                     if (image != null) {
                         val bytes = try { java.util.Base64.getMimeDecoder().decode(image) }
@@ -95,7 +99,7 @@ object FactsImportParser {
                             throw IllegalArgumentException("'image' must be a complete JPEG encoded as base64.")
                         }
                     }
-                    all += ImportedFact(id, book, topic, page, factText, stars, type, drugs, table, row, col, final70, mine, q, image)
+                    all += ImportedFact(id, book, topic, page, factText, stars, type, drugs, table, row, col, final70, mine, q, image, chapter, chapterTitle)
                 } catch (e: IllegalArgumentException) {
                     throw IllegalArgumentException("$label: ${e.message ?: "invalid record"}")
                 } catch (e: Exception) {
@@ -178,7 +182,7 @@ fun shouldKeepFactOnImportRemoval(existing: FactEntity): Boolean = existing.mine
 
 
 data class LastFactsRange(val book: String, val fromPage: Int, val toPage: Int)
-data class LastFactsTopic(val book: String, val topic: String)
+data class LastFactsTopic(val book: String, val topic: String, val chapter: Int = 0)
 data class LastFactsReview(
     val book: String,
     val topic: String,
@@ -187,11 +191,13 @@ data class LastFactsReview(
     val ranges: List<LastFactsRange> = listOf(LastFactsRange(book, fromPage, toPage)),
     val topics: List<LastFactsTopic> = listOf(LastFactsTopic(book, topic)),
     val topicIndex: Int = 0,
+    val chapter: Int = 0,
 )
 
 fun encodeLastFactsReview(review: LastFactsReview): String = kotlinx.serialization.json.buildJsonObject {
     put("book", kotlinx.serialization.json.JsonPrimitive(review.book))
     put("topic", kotlinx.serialization.json.JsonPrimitive(review.topic))
+    put("chapter", kotlinx.serialization.json.JsonPrimitive(review.chapter))
     put("fromPage", kotlinx.serialization.json.JsonPrimitive(review.fromPage))
     put("toPage", kotlinx.serialization.json.JsonPrimitive(review.toPage))
     put("topicIndex", kotlinx.serialization.json.JsonPrimitive(review.topicIndex))
@@ -206,6 +212,7 @@ fun encodeLastFactsReview(review: LastFactsReview): String = kotlinx.serializati
         review.topics.forEach { add(kotlinx.serialization.json.buildJsonObject {
             put("book", kotlinx.serialization.json.JsonPrimitive(it.book))
             put("topic", kotlinx.serialization.json.JsonPrimitive(it.topic))
+            put("chapter", kotlinx.serialization.json.JsonPrimitive(it.chapter))
         }) }
     })
 }.toString()
@@ -220,7 +227,7 @@ fun decodeLastFactsReview(raw: String): LastFactsReview? = runCatching {
         )
     } }.orEmpty()
     val topics = (obj["topics"] as? JsonArray)?.map { it.jsonObject.let {
-        LastFactsTopic(it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content)
+        LastFactsTopic(it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content, it["chapter"]?.jsonPrimitive?.intOrNull ?: 0)
     } }.orEmpty()
     val index = (obj["topicIndex"] ?: obj["index"])?.jsonPrimitive?.intOrNull ?: 0
     val selectedTopic = topics.getOrNull(index.coerceIn(0, (topics.size - 1).coerceAtLeast(0)))
@@ -231,5 +238,5 @@ fun decodeLastFactsReview(raw: String): LastFactsReview? = runCatching {
     val to = obj["toPage"]?.jsonPrimitive?.intOrNull ?: currentRange?.toPage ?: 0
     val safeRanges = ranges.ifEmpty { listOf(LastFactsRange(book, from, to)) }
     val safeTopics = topics.ifEmpty { listOf(LastFactsTopic(book, topic)) }
-    LastFactsReview(book, topic, from, to, safeRanges, safeTopics, index.coerceIn(0, (safeTopics.size - 1).coerceAtLeast(0)))
+    LastFactsReview(book, topic, from, to, safeRanges, safeTopics, index.coerceIn(0, (safeTopics.size - 1).coerceAtLeast(0)), obj["chapter"]?.jsonPrimitive?.intOrNull ?: selectedTopic?.chapter ?: 0)
 }.getOrNull()
