@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: mcq-books-facts-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: mcq-books-facts-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
