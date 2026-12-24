@@ -245,7 +245,7 @@ fun FactsScreen(onBack: () -> Unit) {
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     FactOutlinedTextField(from, { from = it.filter(Char::isDigit) }, label = { Text("From") }, modifier = Modifier.weight(1f), singleLine = true)
-                                    OutlinedTextField(to, { to = it.filter(Char::isDigit) }, label = { Text("To") }, modifier = Modifier.weight(1f), singleLine = true)
+                                    FactOutlinedTextField(to, { to = it.filter(Char::isDigit) }, label = { Text("To") }, modifier = Modifier.weight(1f), singleLine = true)
                                 }
                                 Button(onClick = {
                                     val a = from.toIntOrNull(); val b = to.toIntOrNull()
@@ -335,7 +335,7 @@ fun FactsScreen(onBack: () -> Unit) {
                     "By drug" -> {
                         val drugNames = active.flatMap { it.displayDrugs().split(";") }
                             .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
-                        OutlinedTextField(drugSearch, { drugSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Find a drug") }, singleLine = true)
+                        FactOutlinedTextField(drugSearch, { drugSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Find a drug") }, singleLine = true)
                         if (selectedDrug == null) {
                             val matchingDrugs = drugNames.filter { it.contains(drugSearch, true) }
                             matchingDrugs.drop(drugListPage * 20).take(20).forEach { name ->
@@ -371,7 +371,7 @@ fun FactsScreen(onBack: () -> Unit) {
                         }
                     }
                     "All tables" -> {
-                        OutlinedTextField(tableSearch, { tableSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search table names") }, singleLine = true)
+                        FactOutlinedTextField(tableSearch, { tableSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search table names") }, singleLine = true)
                         val tableGroups = active.filter { it.tableName.isNotBlank() }.groupBy { tableKey(it.tableName) }
                         val names = tableGroups.values.map { cells -> cells.minBy { it.sortOrder }.tableName }
                             .filter { name ->
@@ -399,7 +399,7 @@ fun FactsScreen(onBack: () -> Unit) {
                         }
                     }
                     "Search" -> {
-                        OutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth(),
+                        FactOutlinedTextField(searchText, { searchText = it }, modifier = Modifier.fillMaxWidth(),
                             label = { Text("Search facts, drugs, books, topics and tables") }, singleLine = true)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box {
@@ -513,12 +513,12 @@ fun FactsScreen(onBack: () -> Unit) {
             .onSuccess { editing = null; status = null; onResult(null) }
             .onFailure { onResult(it.message ?: "Could not save fact.") } }
     } }
-    if (showAdd) AddFactDialog(addDefaults, { showAdd = false }) { b, t, p, txt, stars, type, drugs, table, row, col, onResult ->
-        scope.launch { runCatching { repo.addMine(b, t, p, txt, stars, type, drugs, table, row, col) }
+    if (showAdd) AddFactDialog(addDefaults, { showAdd = false }) { b, t, p, txt, stars, type, drugs, table, row, col, chapter, chapterTitle, onResult ->
+        scope.launch { runCatching { repo.addMine(b, t, p, txt, stars, type, drugs, table, row, col, chapter, chapterTitle) }
             .onSuccess { showAdd = false; onResult(null) }
             .onFailure { onResult(it.message ?: "Could not add fact.") } }
     }
-    if (showAddRow) AddTableRowDialog(addDefaults, { showAddRow = false }) { b, t, p, stars, type, drugs, table, row, cells, onResult ->
+    if (showAddRow) AddTableRowDialog(addDefaults, { showAddRow = false }) { b, t, p, stars, type, drugs, table, row, cells, chapter, chapterTitle, onResult ->
         scope.launch {
             runCatching {
                 val parsed = cells.split(";").mapNotNull { part ->
@@ -526,7 +526,7 @@ fun FactsScreen(onBack: () -> Unit) {
                     if (pieces.size == 2 && pieces[0].isNotBlank() && pieces[1].isNotBlank()) pieces[0].trim() to pieces[1].trim() else null
                 }
                 require(parsed.isNotEmpty()) { "Enter at least one Column = value pair, separated by semicolons." }
-                parsed.forEach { (col, value) -> repo.addMine(b, t, p, value, stars, type, drugs, table, row, col) }
+                parsed.forEach { (col, value) -> repo.addMine(b, t, p, value, stars, type, drugs, table, row, col, chapter, chapterTitle) }
             }.onSuccess { showAddRow = false; onResult(null) }
                 .onFailure { onResult(it.message ?: "Could not add table row.") }
         }
@@ -672,7 +672,7 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
                 Text(title, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { val value = !cells.all { it.displayFinal70() }; cells.forEach { on70(it, value) } }) { Text("70 all") }
             }
-            if (rows.size > 15) OutlinedTextField(query, { query = it; rowPage = 0 }, label = { Text("Find row") }, singleLine = true)
+            if (rows.size > 15) FactOutlinedTextField(query, { query = it; rowPage = 0 }, label = { Text("Find row") }, singleLine = true)
             val firstColumnWidth = 88.dp
             val valueColumnWidth = 132.dp
             Column {
@@ -766,10 +766,10 @@ private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String
     var error by remember(f.id) { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Edit fact") }, text = { Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall)
-        OutlinedTextField(text, { text = it }, label = { Text("Text") })
+        FactOutlinedTextField(text, { text = it }, label = { Text("Text") })
         Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
         FactTypePicker(type, { type = it })
-        OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
+        FactOutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     } }, confirmButton = { TextButton(onClick = {
         error = when { text.isBlank() -> "Fact text is required."; type !in FACT_TYPE_OPTIONS -> "Choose a valid type."; stars !in 1..3 -> "Choose a valid star rating."; else -> null }
@@ -778,51 +778,58 @@ private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String
 }
 
 @Composable
-private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: () -> Unit, onSave: (String, String, Int, String, Int, String, String, String, String, String, (String?) -> Unit) -> Unit) {
+private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: () -> Unit, onSave: (String, String, Int, String, Int, String, String, String, String, String, Int, String, (String?) -> Unit) -> Unit) {
     var book by remember { mutableStateOf(defaults.first) }; var topic by remember { mutableStateOf(defaults.second) }; var page by remember { mutableStateOf("0") }
     var text by remember { mutableStateOf("") }; var stars by remember { mutableIntStateOf(2) }; var type by remember { mutableStateOf("other") }; var drugs by remember { mutableStateOf("") }
     var table by remember { mutableStateOf("") }; var row by remember { mutableStateOf("") }; var col by remember { mutableStateOf("") }
+    var chapter by remember { mutableStateOf("0") }; var chapterTitle by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add my fact / table cell") }, text = { Column(Modifier.height(450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        OutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true); OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
-        OutlinedTextField(page, { page = it.filter(Char::isDigit) }, label = { Text("Page") }, singleLine = true); OutlinedTextField(text, { text = it }, label = { Text("Fact / cell text") })
+        FactOutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true); FactOutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
+        FactOutlinedTextField(page, { page = it.filter(Char::isDigit) }, label = { Text("Page") }, singleLine = true); FactOutlinedTextField(text, { text = it }, label = { Text("Fact / cell text") })
         Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
-        FactTypePicker(type, { type = it }); OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
-        Text("Optional table cell", fontWeight = FontWeight.SemiBold); OutlinedTextField(table, { table = it }, label = { Text("Table") }, singleLine = true)
-        OutlinedTextField(row, { row = it }, label = { Text("Row") }, singleLine = true); OutlinedTextField(col, { col = it }, label = { Text("Column") }, singleLine = true)
+        FactTypePicker(type, { type = it }); FactOutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
+        FactOutlinedTextField(chapter, { chapter = it.filter(Char::isDigit) }, label = { Text("Chapter number (0 = none)") }, singleLine = true)
+        FactOutlinedTextField(chapterTitle, { chapterTitle = it }, label = { Text("Chapter title") }, singleLine = true)
+        Text("Optional table cell", fontWeight = FontWeight.SemiBold); FactOutlinedTextField(table, { table = it }, label = { Text("Table") }, singleLine = true)
+        FactOutlinedTextField(row, { row = it }, label = { Text("Row") }, singleLine = true); FactOutlinedTextField(col, { col = it }, label = { Text("Column") }, singleLine = true)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     } }, confirmButton = { TextButton(onClick = {
         error = when {
             book.isBlank() || topic.isBlank() || text.isBlank() -> "Book, topic and fact text are required."
             type !in FACT_TYPE_OPTIONS -> "Choose a valid type."
+            chapter.toIntOrNull() == null -> "Chapter must be a non-negative number."
             listOf(table, row, col).count { it.isNotBlank() } !in listOf(0, 3) -> "Table, row and column must all be filled or all be empty."
             else -> null
         }
-        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, text, stars, type, drugs, table, row, col) { error = it }
+        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, text, stars, type, drugs, table, row, col, chapter.toIntOrNull() ?: 0, chapterTitle) { error = it }
     }) { Text("Add") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
 private fun AddTableRowDialog(
     defaults: Triple<String, String, String>, onDismiss: () -> Unit,
-    onSave: (String, String, Int, Int, String, String, String, String, String, (String?) -> Unit) -> Unit,
+    onSave: (String, String, Int, Int, String, String, String, String, String, Int, String, (String?) -> Unit) -> Unit,
 ) {
     var book by remember { mutableStateOf(defaults.first) }; var topic by remember { mutableStateOf(defaults.second) }; var page by remember { mutableStateOf("0") }
     var stars by remember { mutableIntStateOf(2) }; var type by remember { mutableStateOf("other") }; var drugs by remember { mutableStateOf("") }
     var table by remember { mutableStateOf("") }; var row by remember { mutableStateOf("") }
+    var chapter by remember { mutableStateOf("0") }; var chapterTitle by remember { mutableStateOf("") }
     var cells by remember { mutableStateOf("Volume = Normal; Urine sodium = High; Treatment = Fluid restriction") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add my table row") }, text = {
         Column(Modifier.height(450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            OutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true)
-            OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
-            OutlinedTextField(page, { page = it.filter(Char::isDigit) }, label = { Text("Page") }, singleLine = true)
-            OutlinedTextField(table, { table = it }, label = { Text("Table name") }, singleLine = true)
-            OutlinedTextField(row, { row = it }, label = { Text("Row name") }, singleLine = true)
-            OutlinedTextField(cells, { cells = it }, label = { Text("Cells: Column = value; Column = value") }, minLines = 3)
+            FactOutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true)
+            FactOutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
+            FactOutlinedTextField(page, { page = it.filter(Char::isDigit) }, label = { Text("Page") }, singleLine = true)
+            FactOutlinedTextField(table, { table = it }, label = { Text("Table name") }, singleLine = true)
+            FactOutlinedTextField(row, { row = it }, label = { Text("Row name") }, singleLine = true)
+            FactOutlinedTextField(cells, { cells = it }, label = { Text("Cells: Column = value; Column = value") }, minLines = 3)
             Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
             FactTypePicker(type, { type = it })
-            OutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
+            FactOutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
+            FactOutlinedTextField(chapter, { chapter = it.filter(Char::isDigit) }, label = { Text("Chapter number (0 = none)") }, singleLine = true)
+            FactOutlinedTextField(chapterTitle, { chapterTitle = it }, label = { Text("Chapter title") }, singleLine = true)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }, confirmButton = { TextButton(onClick = {
@@ -830,10 +837,11 @@ private fun AddTableRowDialog(
         error = when {
             book.isBlank() || topic.isBlank() || table.isBlank() || row.isBlank() -> "Book, topic, table and row are required."
             type !in FACT_TYPE_OPTIONS -> "Choose a valid type."
+            chapter.toIntOrNull() == null -> "Chapter must be a non-negative number."
             !hasCell -> "Enter at least one Column = value pair, separated by semicolons."
             else -> null
         }
-        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, stars, type, drugs, table, row, cells) { error = it }
+        if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, stars, type, drugs, table, row, cells, chapter.toIntOrNull() ?: 0, chapterTitle) { error = it }
     }) { Text("Add row") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
