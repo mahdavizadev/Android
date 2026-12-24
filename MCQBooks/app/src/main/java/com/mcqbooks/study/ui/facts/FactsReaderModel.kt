@@ -56,6 +56,7 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
             order = first.sortOrder,
             tableTitle = first.tableName.trim(),
             table = cells,
+            tableColumns = columns,
         )
 
         cells.groupBy { it.rowName }.values.forEach rowLoop@ { rowCells ->
