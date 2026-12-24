@@ -15,8 +15,6 @@ val debugKeystore = rootProject.file(".gradle/mcq-debug.keystore").apply {
 }
 
 android {
-    sourceSets["main"].java.srcDir("../facts-regex-shared/src/main/java")
-
     namespace = "com.mcqbooks.study"
     compileSdk {
         version = release(37) {
@@ -72,6 +70,7 @@ chaquopy {
 }
 
 dependencies {
+    implementation(project(":facts-regex-shared"))
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
     implementation(libs.compose.ui)
