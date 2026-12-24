@@ -52,4 +52,12 @@ class FactsReaderRulesTest {
         assertTrue(isFactHardNow(f, marks, emptyList(), throughRound = 4))
     }
 
+    @Test fun legacyTopicDoneExpandsToAllMatchingChapters() {
+        val state = com.mcqbooks.study.data.db.FactsTopicStateEntity(2, "Book", "Renamed topic", true, 50L, 0)
+        val rows = listOf(fact("a", "Book", 1), fact("b", "Book", 2), fact("c", "Other", 3))
+        val migrated = legacyDoneChapterStates(listOf(state), rows)
+        assertEquals(setOf(1, 2), migrated.map { it.chapter }.toSet())
+        assertTrue(migrated.all { it.roundNumber == 2 && it.book == "Book" && it.done })
+    }
+
 }
