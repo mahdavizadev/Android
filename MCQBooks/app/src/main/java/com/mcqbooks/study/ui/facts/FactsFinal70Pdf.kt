@@ -175,7 +175,7 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
             }
             val layout = StaticLayout.Builder.obtain(value, 0, value.length, paint, CONTENT_WIDTH)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setTextDirection(if (containsPersianArabic(value)) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                .setTextDirection(if (containsPersianArabic(value)) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
                 .setIncludePad(false)
                 .setLineSpacing(0f, 1f)
                 .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
