@@ -303,8 +303,8 @@ interface FactsDao {
     @Query("SELECT * FROM facts_topic_state ORDER BY roundNumber, book, topic")
     suspend fun allTopicStates(): List<FactsTopicStateEntity>
 
-    @Query("SELECT * FROM facts_topic_state WHERE roundNumber = :round AND book = :book AND topic = :topic LIMIT 1")
-    suspend fun topicState(round: Int, book: String, topic: String): FactsTopicStateEntity?
+    @Query("SELECT * FROM facts_topic_state WHERE roundNumber = :round AND book = :book AND chapter = :chapter AND topic = :topic LIMIT 1")
+    suspend fun topicState(round: Int, book: String, chapter: Int, topic: String): FactsTopicStateEntity?
 
     @Upsert
     suspend fun upsertTopicState(row: FactsTopicStateEntity)
