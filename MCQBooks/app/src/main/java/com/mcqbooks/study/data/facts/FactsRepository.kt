@@ -35,6 +35,12 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     val facts: Flow<List<FactEntity>> = dao.observeAllFacts()
     val readerFacts: Flow<List<FactEntity>> = readerDao.observeReaderFacts()
     suspend fun allFactsForPdf(): List<FactEntity> = dao.allFacts()
+    suspend fun readerImages(ids: List<String>): Map<String, String> {
+        if (ids.isEmpty()) return emptyMap()
+        return readerDao.visibleFactsWithImages(ids).mapNotNull { fact ->
+            fact.image?.takeIf { it.isNotBlank() }?.let { fact.id to it }
+        }.toMap()
+    }
 
     suspend fun importFiles(contents: List<String>): FactsImportSummary = withContext(Dispatchers.IO) {
         val batch = FactsImportParser.parse(contents) // validate every file before touching the database
