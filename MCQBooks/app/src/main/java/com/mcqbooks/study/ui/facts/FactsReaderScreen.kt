@@ -298,7 +298,16 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
                     TextButton(onClick = { search = true }) { Text("Search") }
                 } else TextButton(onClick = { search = true }) { Text("Search") }
-                if (chapter >= 0) TextButton(onClick = { printOptions = true }) { Text(if (!printCounted) "70: tap to count" else "70: ${printSummary.final70Pages}/70") }
+                if (chapter >= 0) TextButton(onClick = {
+                    printOptions = true
+                    if (!printCounted) scope.launch {
+                        val source = withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+                        pdfFacts = source
+                        val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(source, currentHard) } }
+                        result.onSuccess { printSummary = it; printCounted = true }
+                            .onFailure { message = it.message ?: "Could not count pages." }
+                    }
+                }) { Text(if (!printCounted) "70: tap to count" else "70: ${printSummary.final70Pages}/70") }
                 TextButton(onClick = { menu = true }) { Text("Menu") }
             }
             when {
@@ -557,7 +566,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 printOptions = false
                 if (printSummary.totalPages == 0) {
                     pdfFacts = null
-                    message = "No facts are selected for the Final 70 yet."
+                    message = "There are no selected items to print in this choice."
                 } else printPicker.launch(when (printSelection) { FactsPrintSelection.FINAL_70 -> "MCQ-Books-Final-70.pdf"; FactsPrintSelection.TABLES -> "MCQ-Books-Tables.pdf"; FactsPrintSelection.BOTH -> "MCQ-Books-Final-70-and-Tables.pdf" })
             }) { Text("Save PDF") }
         },
