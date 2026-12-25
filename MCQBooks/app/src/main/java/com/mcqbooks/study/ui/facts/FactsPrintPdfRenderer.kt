@@ -160,6 +160,7 @@ internal class FactsPrintPdfRenderer(
         }
         fun bookPages() = books.mapValues { it.value.size }
         fun chapterPages() = chapters.mapValues { it.value.size }
+        fun chapter(book: String, chapter: Int) { activeChapter = factsPdfChapterKey(book, chapter) }
 
         private fun styled(raw: String): CharSequence {
             val rtl = containsPersianArabic(raw)
@@ -267,7 +268,7 @@ internal class FactsPrintPdfRenderer(
             val titleH = layout(styled(title), FULL, bodySize + 1f, true, containsPersianArabic(title)).height
             val firstRowH = rows.firstOrNull()?.let { row ->
                 val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
-                (listOf(row) + columns.map { rowCells[it]?.displayText().orEmpty() }).mapIndexed { i, v ->
+                (listOf(row, "1") + columns.map { rowCells[it]?.displayText().orEmpty() }).mapIndexed { i, v ->
                     layout(styled(v), widths[i] - 8f, bodySize.toFloat(), i == 0, containsPersianArabic(v)).height
                 }.maxOrNull() ?: 16
             } ?: 16
