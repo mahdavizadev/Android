@@ -1,6 +1,8 @@
 package com.mcqbooks.study.ui.facts
 
 import android.net.Uri
+import android.graphics.BitmapFactory
+import java.util.Base64
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -9,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsCompat
@@ -113,6 +117,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var showToolbar by remember { mutableStateOf(true) }
     var readerScrollReady by remember { mutableStateOf(false) }
     var restoreReaderPosition by remember { mutableStateOf(false) }
+    var readerImages by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var requestedReaderImages by remember { mutableStateOf<Set<String>>(emptySet()) }
     val readerState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
@@ -187,6 +193,26 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
     val tableScrolls = remember(book, chapter) { HashMap<String, ScrollState>() }
+
+    // The main reader query intentionally omits image blobs. Fetch only image data
+    // belonging to visible fact lines or visible table rows, and cache each lookup.
+    LaunchedEffect(book, chapter, lines, readerState) {
+        snapshotFlow {
+            readerState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet()
+        }.collect { visibleKeys ->
+            val ids = lines.asSequence()
+                .filter { it.key in visibleKeys && it.tableTitle == null }
+                .flatMap { line -> (line.fact?.let { listOf(it.id) } ?: line.table.map { it.id }).asSequence() }
+                .filterNot { it in requestedReaderImages }
+                .distinct()
+                .toList()
+            if (ids.isNotEmpty()) {
+                requestedReaderImages = requestedReaderImages + ids
+                val loaded = withContext(Dispatchers.IO) { repo.readerImages(ids) }
+                if (loaded.isNotEmpty()) readerImages = readerImages + loaded
+            }
+        }
+    }
 
     LaunchedEffect(book, chapter, lines.size) {
         if (chapter >= 0) {
@@ -284,7 +310,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         items(searchResults, key = { "search-${it.id}" }) { f ->
-                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                         }
                     }
                 }
@@ -359,7 +385,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             when {
                                 line.fact != null -> item(line.key) {
                                     val f = line.fact
-                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                                 }
                                 line.tableTitle != null -> item(line.key) {
                                     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
@@ -424,7 +450,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                                                         onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
                                                         on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
-                                                        onEdit = { editing = cell }, onDelete = { deleting = cell }
+                                                        onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id]
                                                     )
                                                 }
                                             }
@@ -600,6 +626,7 @@ private fun tableColumnWidth(name: String): androidx.compose.ui.unit.Dp =
 private fun ReaderFactLine(
     fact: FactEntity, marker: String, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+    image: String? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -620,6 +647,7 @@ private fun ReaderFactLine(
             Column(Modifier.weight(1f)) {
                 Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
                     style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+                image?.let { ReaderFactImage(it, 190.dp) }
                 if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -636,6 +664,7 @@ private fun ReaderFactLine(
 private fun ReaderTableCell(
     fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     modifier: Modifier = Modifier, onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+    image: String? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -651,6 +680,7 @@ private fun ReaderTableCell(
             Text(cellText, modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp,
                 style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                     textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+            image?.let { ReaderFactImage(it, 96.dp) }
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
             if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -659,6 +689,19 @@ private fun ReaderTableCell(
         DropdownMenuItem(text = { Text("Tables") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+    }
+}
+
+@Composable
+private fun ReaderFactImage(encoded: String, maxHeight: androidx.compose.ui.unit.Dp) {
+    val bitmap = remember(encoded) {
+        runCatching {
+            val bytes = Base64.getMimeDecoder().decode(encoded)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
+    bitmap?.let {
+        Image(it, "Fact illustration", Modifier.fillMaxWidth().heightIn(max = maxHeight))
     }
 }
 
