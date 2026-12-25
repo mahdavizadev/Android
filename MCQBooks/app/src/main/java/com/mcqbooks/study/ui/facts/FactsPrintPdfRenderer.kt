@@ -163,6 +163,9 @@ internal class FactsPrintPdfRenderer(
 
         private fun styled(raw: String): CharSequence {
             val rtl = containsPersianArabic(raw)
+            // This is the same cleanup function used by the original PDF printer.
+            // It must remove only the braces, never the answer between them.
+            val cleaned = stripHiddenFactMarkup(raw)
             val out = SpannableStringBuilder()
             var from = 0
             while (from < raw.length) {
@@ -177,7 +180,7 @@ internal class FactsPrintPdfRenderer(
                 if (answer.isNotEmpty()) out.setSpan(StyleSpan(Typeface.BOLD), at, out.length, 0)
                 from = close + 2
             }
-            return out
+            return if (out.toString().trim() == cleaned) out else SpannableStringBuilder(readerBidiText(cleaned, rtl))
         }
 
         private fun layout(value: CharSequence, width: Float, size: Float, bold: Boolean, rtl: Boolean): StaticLayout {
