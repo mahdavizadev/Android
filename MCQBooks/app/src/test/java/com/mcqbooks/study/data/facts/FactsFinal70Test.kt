@@ -20,8 +20,9 @@ class FactsFinal70Test {
         book: String = "Book",
         page: Int = 1,
         overrides: String = "{}",
+        table: String = "", row: String = "", col: String = "",
     ) = FactEntity(
-        id, book, "Topic", page, text, 2, "other", "", "", "", "",
+        id, book, "Topic", page, text, 2, "other", "", table, row, col,
         final70, mine, null, image, overrides, deleted, page.toLong(), 1L,
     )
 
@@ -89,6 +90,15 @@ class FactsFinal70Test {
             fact("early", "early", book = "A", page = 1),
         )
         assertEquals(listOf("early", "late"), final70PdfFacts(rows).map { it.id })
+    }
+
+    @Test fun markedLinesAndTableCellsAreCountedSeparately() {
+        val lines = (1..10).map { fact("line-$it", "line $it") }
+        val cells = (1..4).map { fact("cell-$it", "cell $it", table = "Comparison", row = "Row $it", col = "Column") }
+        assertEquals(10, final70Facts(lines + cells).size)
+        assertEquals(4, final70TableCells(lines + cells).size)
+        assertEquals(10, final70PdfFacts(lines + cells).size)
+        assertEquals(4, final70PdfTableCells(lines + cells).size)
     }
 
     @Test fun pdfRemovesAnswerBracesWithoutChangingTheStoredFact() {
