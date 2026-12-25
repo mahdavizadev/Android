@@ -113,6 +113,7 @@ fun FactsScreen(onBack: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var importSummary by remember { mutableStateOf<FactsImportSummary?>(null) }
     var resolvedImportIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var keptImportIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var restored by remember { mutableStateOf<Int?>(null) }
     var addDefaults by remember { mutableStateOf(Triple("", "", "")) }
     var reviewScopeIds by remember { mutableStateOf<Set<String>?>(null) }
@@ -156,7 +157,7 @@ fun FactsScreen(onBack: () -> Unit) {
             runCatching {
                 val texts = uris.map { uri -> context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read selected file.") }
                 repo.importFiles(texts)
-            }.onSuccess { importSummary = it; resolvedImportIds = emptySet(); status = null }.onFailure { status = it.message ?: "Import failed." }
+            }.onSuccess { importSummary = it; resolvedImportIds = emptySet(); keptImportIds = emptySet(); status = null }.onFailure { status = it.message ?: "Import failed." }
         }
     }
     val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -504,14 +505,20 @@ fun FactsScreen(onBack: () -> Unit) {
                             Text("File version: ${if (conflict.fileRemoved) "remove" else conflict.fileText}", style = MaterialTheme.typography.bodySmall)
                             if (!conflict.fileRemoved) Text("File Final 70: ${if (conflict.fileFinal70) "Yes" else "No"}", style = MaterialTheme.typography.bodySmall)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (resolved) "File version applied" else "Keep mine (default)", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                                TextButton(enabled = !resolved, onClick = {
-                                    scope.launch {
-                                        runCatching { repo.useImportedConflict(conflict) }
-                                            .onSuccess { resolvedImportIds = resolvedImportIds + conflict.id }
-                                            .onFailure { status = it.message ?: "Could not apply imported fact." }
-                                    }
-                                }) { Text("Use the file's") }
+                                Text(
+                                    when { resolved -> "File version applied"; conflict.id in keptImportIds -> "Keeping mine"; else -> "Default: keep mine" },
+                                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium
+                                )
+                                Row {
+                                    TextButton(enabled = !resolved, onClick = { keptImportIds = keptImportIds + conflict.id }) { Text("Keep mine") }
+                                    TextButton(enabled = !resolved, onClick = {
+                                        scope.launch {
+                                            runCatching { repo.useImportedConflict(conflict) }
+                                                .onSuccess { resolvedImportIds = resolvedImportIds + conflict.id }
+                                                .onFailure { status = it.message ?: "Could not apply imported fact." }
+                                        }
+                                    }) { Text("Use the file's") }
+                                }
                             }
                         }
                     }
