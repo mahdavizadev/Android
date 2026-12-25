@@ -26,8 +26,8 @@ android {
         applicationId = "com.mcqbooks.study"
         minSdk = 26
         targetSdk = 37
-        versionCode = 16
-        versionName = "1.2.6"
+        versionCode = 17
+        versionName = "1.2.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Phones only: keeps the Python runtime, numpy and OpenCV to one CPU type.

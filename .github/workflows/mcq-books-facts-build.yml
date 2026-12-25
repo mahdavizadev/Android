@@ -1,6 +1,12 @@
 name: MCQ Books Facts branch build
 
 on:
+  pull_request:
+    branches:
+      - mcq-books/print-tests-x86-ci-2026-12-25
+    paths:
+      - "MCQBooks/**"
+      - ".github/workflows/mcq-books-facts-build.yml"
   push:
     branches:
       - 'mcq-books/**'
@@ -59,7 +65,7 @@ jobs:
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='16' versionName='1.2.6'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='17' versionName='1.2.7'"
           test -s MCQBooks/debug.keystore.base64
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/mcq-apk-cert.txt
           ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
@@ -70,7 +76,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.2.6-Facts-APK
+          name: MCQ-Books-1.2.7-Facts-APK
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -93,7 +99,18 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
+          script: |
+            gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
+            adb exec-out run-as com.mcqbooks.study cat files/facts-print-test-page.png > ./facts-print-test-page.png
+            test -s ./facts-print-test-page.png
+
+      - name: Upload visual Facts PDF test page
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-1.2.7-Facts-print-test-page
+          path: facts-print-test-page.png
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Report unit and instrumentation test totals
         if: always()

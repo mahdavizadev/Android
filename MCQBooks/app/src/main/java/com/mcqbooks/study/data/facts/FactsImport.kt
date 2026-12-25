@@ -27,7 +27,25 @@ data class ImportedFact(
 }
 
 data class FactsImportBatch(val facts: List<ImportedFact>, val removeIds: Set<String>)
-data class FactsImportSummary(val new: Int, val updated: Int, val unchanged: Int, val keptWithChanges: Int, val removed: Int, val editedRemoved: Int, val keptOnRemoveIds: List<String> = emptyList())
+data class FactsImportConflict(
+    val id: String,
+    val mineText: String,
+    val mineFinal70: Boolean,
+    val fileText: String,
+    val fileFinal70: Boolean,
+    val fileRemoved: Boolean = false,
+    val incoming: ImportedFact? = null,
+)
+data class FactsImportSummary(
+    val new: Int,
+    val updated: Int,
+    val unchanged: Int,
+    val keptWithChanges: Int,
+    val removed: Int,
+    val editedRemoved: Int,
+    val keptOnRemoveIds: List<String> = emptyList(),
+    val conflicts: List<FactsImportConflict> = emptyList(),
+)
 
 object FactsImportParser {
     fun parse(files: List<String>): FactsImportBatch {
@@ -187,6 +205,23 @@ fun mergeImportedFact(existing: FactEntity?, incoming: ImportedFact, nextOrder: 
     return FactMergeResult(candidate, if (oldBase == newBase) FactMergeKind.UNCHANGED else FactMergeKind.UPDATED, existing.hasUserChanges())
 }
 
+
+/** Returns a review choice when a saved text/Final 70 edit conflicts with the incoming file. */
+fun factsImportConflict(existing: FactEntity, incoming: ImportedFact?): FactsImportConflict? {
+    if (!existing.hasUserChanges()) return null
+    if (incoming == null) {
+        if (!shouldKeepFactOnImportRemoval(existing)) return null
+        return FactsImportConflict(
+            id = existing.id, mineText = existing.displayText(), mineFinal70 = existing.displayFinal70(),
+            fileText = "remove", fileFinal70 = false, fileRemoved = true,
+        )
+    }
+    if (existing.displayText() == incoming.text && existing.displayFinal70() == incoming.final70) return null
+    return FactsImportConflict(
+        id = existing.id, mineText = existing.displayText(), mineFinal70 = existing.displayFinal70(),
+        fileText = incoming.text, fileFinal70 = incoming.final70, incoming = incoming,
+    )
+}
 
 /** A user-created or user-edited fact must never be removed by an import directive. */
 fun shouldKeepFactOnImportRemoval(existing: FactEntity): Boolean = existing.mine || existing.hasUserChanges()

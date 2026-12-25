@@ -51,8 +51,17 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         var removed = 0
         var editedRemoved = 0
         val keptOnRemove = linkedSetOf<String>()
+        val conflicts = linkedMapOf<String, FactsImportConflict>()
         db.withTransaction {
             val oldRows = dao.allFacts().associateBy { it.id }
+            batch.facts.forEach { incoming ->
+                val old = oldRows[incoming.id] ?: return@forEach
+                factsImportConflict(old, incoming)?.let { conflicts[incoming.id] = it }
+            }
+            batch.removeIds.forEach { id ->
+                val old = oldRows[id] ?: return@forEach
+                if (!old.deleted) factsImportConflict(old, null)?.let { conflicts[id] = it }
+            }
             var nextOrder = (oldRows.values.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
             val now = System.currentTimeMillis()
             val previousTopicStates = dao.allTopicStates()
@@ -87,7 +96,29 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
                 }
             }
         }
-        FactsImportSummary(newCount, updated, unchanged, keptChanges, removed, editedRemoved, keptOnRemove.toList())
+        FactsImportSummary(newCount, updated, unchanged, keptChanges, removed, editedRemoved, keptOnRemove.toList(), conflicts.values.toList())
+    }
+
+    /** Apply one explicitly selected incoming text/Final 70 value; Keep mine is the default no-op. */
+    suspend fun useImportedConflict(conflict: FactsImportConflict) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val old = dao.findFact(conflict.id) ?: return@withTransaction
+            if (conflict.fileRemoved) {
+                dao.upsertFact(old.copy(deleted = true))
+            } else {
+                val incoming = conflict.incoming ?: return@withTransaction
+                val overrides = runCatching { Json.parseToJsonElement(old.overridesJson).jsonObject.toMutableMap() }
+                    .getOrDefault(mutableMapOf())
+                overrides.remove("text")
+                overrides.remove("final70")
+                dao.upsertFact(old.copy(
+                    text = incoming.text,
+                    final70 = incoming.final70,
+                    overridesJson = JsonObject(overrides).toString(),
+                    deleted = false,
+                ))
+            }
+        }
     }
 
     suspend fun addMine(

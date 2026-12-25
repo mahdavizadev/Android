@@ -65,7 +65,7 @@ internal class FactsPrintPdfRenderer(
                     var number = 1
                     chapterFacts.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).forEach { fact ->
                         if (topic != fact.topic) {
-                            cursor.columnText("${fact.topic}   p.${fact.page}", book, 9f, true, 2f)
+                            cursor.topicHeading(fact.topic, fact.page, book, 9f, 2f)
                             topic = fact.topic
                         }
                         val prefix = (if (fact.id in hardIds) "▲ " else "") + "★".repeat(fact.displayStars().coerceIn(1, 3)) + "  "
@@ -167,18 +167,18 @@ internal class FactsPrintPdfRenderer(
 
         private fun styled(raw: String): CharSequence {
             val rtl = containsPersianArabic(raw)
-            // This is the same cleanup function used by the original PDF printer.
-            // It must remove only the braces, never the answer between them.
-            val cleaned = stripHiddenFactMarkup(raw)
+            // Arrow reversal is display-only; stored fact text is never modified.
+            val display = pdfDisplayText(raw)
+            val cleaned = stripHiddenFactMarkup(display)
             val out = SpannableStringBuilder()
             var from = 0
-            while (from < raw.length) {
-                val start = raw.indexOf("{{", from)
-                if (start < 0) { out.append(readerBidiText(raw.substring(from), rtl)); break }
-                out.append(readerBidiText(raw.substring(from, start), rtl))
-                val close = raw.indexOf("}}", start + 2)
-                if (close < 0) { out.append(readerBidiText(raw.substring(start + 2), rtl)); break }
-                val answer = readerBidiText(raw.substring(start + 2, close), rtl)
+            while (from < display.length) {
+                val start = display.indexOf("{{", from)
+                if (start < 0) { out.append(readerBidiText(display.substring(from), rtl)); break }
+                out.append(readerBidiText(display.substring(from, start), rtl))
+                val close = display.indexOf("}}", start + 2)
+                if (close < 0) { out.append(readerBidiText(display.substring(start + 2), rtl)); break }
+                val answer = readerBidiText(display.substring(start + 2, close), rtl)
                 val at = out.length
                 out.append(answer)
                 if (answer.isNotEmpty()) out.setSpan(StyleSpan(Typeface.BOLD), at, out.length, 0)
@@ -219,6 +219,36 @@ internal class FactsPrintPdfRenderer(
             draw(styled(value), x(), y, COL - 22f, size, bold)
             mark(book)
             y += h + gap
+        }
+
+        /** Draw topic title on the right and its page label separately on the left. */
+        fun topicHeading(title: String, pageNumber: Int, book: String, size: Float, gap: Float) {
+            ensure()
+            val pageLabel = "p.$pageNumber"
+            val pagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = size
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            val pageWidth = pagePaint.measureText(pageLabel) + 8f
+            val titleWidth = COL - 22f - pageWidth
+            val titleLayout = layout(styled(title), titleWidth, size, true, containsPersianArabic(title))
+            val pageLayout = layout(pageLabel, pageWidth, size, true, false)
+            val height = max(titleLayout.height, pageLayout.height).toFloat()
+            if (y + height + gap > BOTTOM) switchColumn()
+            val left = x()
+            canvas!!.save()
+            canvas!!.clipRect(left + pageWidth, y, left + COL - 22f, BOTTOM)
+            canvas!!.translate(left + pageWidth, y)
+            titleLayout.draw(canvas!!)
+            canvas!!.restore()
+            canvas!!.save()
+            canvas!!.clipRect(left, y, left + pageWidth, BOTTOM)
+            canvas!!.translate(left, y)
+            pageLayout.draw(canvas!!)
+            canvas!!.restore()
+            mark(book)
+            y += height + gap
         }
 
         fun fact(number: Int, raw: String, book: String) {
@@ -320,3 +350,8 @@ internal class FactsPrintPdfRenderer(
         }
     }
 }
+
+
+/** Display-only arrow direction correction for Persian RTL print paragraphs. */
+internal fun pdfDisplayText(value: String): String =
+    if (containsPersianArabic(value)) value.replace("→", "←").replace("⇒", "⇐") else value

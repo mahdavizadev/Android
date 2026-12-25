@@ -29,6 +29,13 @@ class FactsTextDirectionTest {
         assertTrue(containsPersianArabic("English then العربية"))
     }
 
+    @Test fun printArrowsReverseOnlyInPersianParagraphs() {
+        assertEquals("COPD: ائوزینوفیل ≥100 ← افزودن ICS", pdfDisplayText("COPD: ائوزینوفیل ≥100 → افزودن ICS"))
+        assertEquals("COPD: ائوزینوفیل ≥100 ⇐ افزودن ICS", pdfDisplayText("COPD: ائوزینوفیل ≥100 ⇒ افزودن ICS"))
+        assertEquals("A → B ⇒ C", pdfDisplayText("A → B ⇒ C"))
+        assertEquals("200-300، <100", pdfDisplayText("شدت ARDS: خفیف 200-300، شدید <100").substringAfter(": ").replace("خفیف ", "").replace("شدید ", ""))
+    }
+
     @Test fun digitsAndPunctuationDoNotTriggerRightToLeft() {
         assertFalse(containsPersianArabic("A-a gradient: 12.5 mmHg"))
     }
