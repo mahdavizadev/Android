@@ -123,4 +123,33 @@ class FactsFinal70Test {
         assertEquals(original, fact("braces", original).text)
     }
 
+    @Test fun exportIncludesMarkedLinesAndCellsWithEditsButNeverDeletedFacts() {
+        val markedLine = fact("marked-line", "line")
+        val markedCell = fact("marked-cell", "cell", table = "Table A", row = "Row 1", col = "Column 1")
+        val edited = fact(
+            "edited", "original",
+            overrides = """{"text":"my edit","stars":3,"type":"drug","drugs":"drug A","final70":true}"""
+        )
+        val deleted = fact("deleted-final70", "deleted", deleted = true)
+        val root = Json.parseToJsonElement(
+            buildFinal70ExportJson(listOf(markedLine, markedCell, edited, deleted))
+        ).jsonObject
+        assertEquals("mcqbooks-facts", root.getValue("format").jsonPrimitive.content)
+        assertEquals(1, root.getValue("version").jsonPrimitive.content.toInt())
+        val rows = root.getValue("facts").jsonArray.map { it.jsonObject }
+        assertEquals(setOf("marked-line", "marked-cell", "edited"), rows.map {
+            it.getValue("id").jsonPrimitive.content
+        }.toSet())
+        val cell = rows.single { it.getValue("id").jsonPrimitive.content == "marked-cell" }
+        assertEquals("Table A", cell.getValue("table").jsonPrimitive.content)
+        assertEquals("Row 1", cell.getValue("row").jsonPrimitive.content)
+        assertEquals("Column 1", cell.getValue("col").jsonPrimitive.content)
+        val editedRow = rows.single { it.getValue("id").jsonPrimitive.content == "edited" }
+        assertEquals("my edit", editedRow.getValue("text").jsonPrimitive.content)
+        assertEquals(3, editedRow.getValue("stars").jsonPrimitive.content.toInt())
+        assertEquals("drug", editedRow.getValue("type").jsonPrimitive.content)
+        assertEquals("drug A", editedRow.getValue("drugs").jsonPrimitive.content)
+        assertEquals(true, editedRow.getValue("final70").jsonPrimitive.content.toBoolean())
+    }
+
 }
