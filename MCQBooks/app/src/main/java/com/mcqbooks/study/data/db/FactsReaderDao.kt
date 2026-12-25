@@ -18,6 +18,10 @@ interface FactsReaderDao {
         """,
     )
     fun observeReaderFacts(): kotlinx.coroutines.flow.Flow<List<FactEntity>>
+
+    /** Fetch image payloads only for reader rows that are currently visible. */
+    @Query("SELECT * FROM facts WHERE id IN (:ids)")
+    suspend fun visibleFactsWithImages(ids: List<String>): List<FactEntity>
     @Query("SELECT * FROM facts_hard")
     suspend fun allHardMarks(): List<FactHardEntity>
 
