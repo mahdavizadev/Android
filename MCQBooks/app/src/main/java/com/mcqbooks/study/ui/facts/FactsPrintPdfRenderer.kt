@@ -233,7 +233,7 @@ internal class FactsPrintPdfRenderer(
         fun image(bitmap: android.graphics.Bitmap, book: String, table: Boolean) {
             ensure()
             val maxWidth = if (table) FULL else COL
-            val scale = min(1f, maxWidth / bitmap.width.toFloat())
+            val scale = min(min(1f, maxWidth / bitmap.width.toFloat()), (BOTTOM - TOP) / bitmap.height.toFloat())
             val w = bitmap.width * scale
             val h = bitmap.height * scale
             if (y + h > BOTTOM) { if (table) startNewPage() else switchColumn() }
