@@ -52,6 +52,7 @@ internal class FactsPrintPdfRenderer(
 
         if (selection != FactsPrintSelection.TABLES) {
             lines.groupBy { it.book }.forEach { (book, bookFacts) ->
+                cursor.clearChapter()
                 cursor.columnText(embeddedBidiText(book), book, 15f, true, 7f)
                 val chapters = bookFacts.groupBy { it.chapter }.entries.sortedWith(
                     compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
@@ -81,6 +82,7 @@ internal class FactsPrintPdfRenderer(
         if (selection != FactsPrintSelection.FINAL_70 && cells.isNotEmpty()) {
             cursor.startNewPage()
             cells.groupBy { it.book }.forEach { (book, bookCells) ->
+                cursor.clearChapter()
                 cursor.tableText(embeddedBidiText(book), book, 15f, true, 6f)
                 val chapters = bookCells.groupBy { it.chapter }.entries.sortedWith(
                     compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
@@ -160,6 +162,7 @@ internal class FactsPrintPdfRenderer(
         }
         fun bookPages() = books.mapValues { it.value.size }
         fun chapterPages() = chapters.mapValues { it.value.size }
+        fun clearChapter() { activeChapter = null }
         fun chapter(book: String, chapter: Int) { activeChapter = factsPdfChapterKey(book, chapter) }
 
         private fun styled(raw: String): CharSequence {
