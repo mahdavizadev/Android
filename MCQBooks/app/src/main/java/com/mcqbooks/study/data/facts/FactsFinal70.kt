@@ -7,10 +7,23 @@ import kotlinx.serialization.json.buildJsonObject
 
 const val FINAL_70_CHARS_PER_PAGE = 3500
 
-/** Active facts selected for the final review, in stable book/page/import order. */
+/** A line has no table coordinates. */
+fun FactEntity.isFactsLine(): Boolean = tableName.isBlank() && rowName.isBlank() && colName.isBlank()
+
+/** A table cell has all three table coordinates. */
+fun FactEntity.isFactsTableCell(): Boolean = tableName.isNotBlank() && rowName.isNotBlank() && colName.isNotBlank()
+
+/** Active marked lines only; table cells are deliberately extra to the Final 70. */
 fun final70Facts(facts: List<FactEntity>): List<FactEntity> =
     facts.asSequence()
-        .filter { !it.deleted && it.displayFinal70() }
+        .filter { !it.deleted && it.displayFinal70() && it.isFactsLine() }
+        .sortedWith(compareBy<FactEntity>({ it.book.lowercase() }, { it.page }, { it.sortOrder }, { it.id }))
+        .toList()
+
+/** Active marked table cells only, in stable book/page/import order. */
+fun final70TableCells(facts: List<FactEntity>): List<FactEntity> =
+    facts.asSequence()
+        .filter { !it.deleted && it.displayFinal70() && it.isFactsTableCell() }
         .sortedWith(compareBy<FactEntity>({ it.book.lowercase() }, { it.page }, { it.sortOrder }, { it.id }))
         .toList()
 
@@ -21,7 +34,7 @@ fun estimateFinal70Pages(facts: List<FactEntity>): Int {
     return if (characters == 0) 0 else (characters + FINAL_70_CHARS_PER_PAGE - 1) / FINAL_70_CHARS_PER_PAGE
 }
 
-/** Standard import-compatible JSON: only selected active facts, with every user override applied. */
+/** Standard import-compatible JSON: selected Final 70 lines only. */
 fun buildFinal70ExportJson(facts: List<FactEntity>): String {
     val chosen = final70Facts(facts)
     return buildJsonObject {
@@ -53,9 +66,10 @@ fun buildFinal70ExportJson(facts: List<FactEntity>): String {
     }.toString()
 }
 
-/** Exact selected facts used by the Final 70 PDF, in the established book/page/import order. */
+/** Exact selected lines used by the Final 70 PDF, in established book/page/import order. */
 internal fun final70PdfFacts(facts: List<FactEntity>): List<FactEntity> = final70Facts(facts)
+internal fun final70PdfTableCells(facts: List<FactEntity>): List<FactEntity> = final70TableCells(facts)
 
-/** Remove answer delimiters before PDF layout; the edit/source record remains unchanged. */
+/** Remove delimiters but never remove the answer text. */
 internal fun final70PdfText(value: String): String =
     value.replace("{{", "").replace("}}", "").trim()
