@@ -73,11 +73,9 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
                 val emittedTables = mutableSetOf<String>()
                 var lastTopic: String? = null
                 ordered.forEach { fact ->
-                    val topicPageKey = "${fact.topic}\u0000${fact.page}"
-                    if (lastTopic != topicPageKey) {
-                        cursor.text(fact.topic, book, 11f, bold = true, gap = 1f)
-                        cursor.text("p.${fact.page}", book, 9f, gap = 3f)
-                        lastTopic = topicPageKey
+                    if (lastTopic != fact.topic) {
+                        cursor.text("${fact.topic}   p.${fact.page}", book, 11f, bold = true, gap = 3f)
+                        lastTopic = fact.topic
                     }
                     if (fact.tableName.isBlank()) {
                         val stars = "★".repeat(fact.displayStars().coerceIn(1, 3))
@@ -176,10 +174,9 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
                 textSize = size
                 typeface = if (bold) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             }
-            val displayValue = factsPdfDisplayText(value)
-            val layout = StaticLayout.Builder.obtain(displayValue, 0, displayValue.length, paint, CONTENT_WIDTH)
+            val layout = StaticLayout.Builder.obtain(value, 0, value.length, paint, CONTENT_WIDTH)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setTextDirection(if (containsPersianArabic(displayValue)) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+                .setTextDirection(if (containsPersianArabic(value)) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
                 .setIncludePad(false)
                 .setLineSpacing(0f, 1f)
                 .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
@@ -260,15 +257,14 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
         }
 
         private fun makeCellLayout(value: String, width: Float, size: Float, bold: Boolean): StaticLayout {
-            val displayValue = factsPdfDisplayText(value)
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 textSize = size.coerceAtLeast(8f)
                 typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             }
-            return StaticLayout.Builder.obtain(displayValue, 0, displayValue.length, paint, width.toInt().coerceAtLeast(20))
+            return StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt().coerceAtLeast(20))
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setTextDirection(if (containsPersianArabic(displayValue)) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                .setTextDirection(if (containsPersianArabic(value)) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR)
                 .setIncludePad(false)
                 .setLineSpacing(0f, 1f)
                 .build()
@@ -296,11 +292,3 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
 }
 
 internal fun factsPdfChapterKey(book: String, chapter: Int): String = book + "\u0000" + chapter
-
-
-/** Presentation-only arrow correction for Persian PDF text; stored fact text is never changed. */
-internal fun factsPdfDisplayText(value: String): String {
-    val rtl = containsPersianArabic(value)
-    val arrowsCorrected = if (rtl) value.replace("→", "←").replace("⇒", "⇐") else value
-    return readerBidiText(arrowsCorrected, rtl)
-}
