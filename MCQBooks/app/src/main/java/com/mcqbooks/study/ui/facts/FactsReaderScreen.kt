@@ -1,6 +1,8 @@
 package com.mcqbooks.study.ui.facts
 
 import android.net.Uri
+import android.graphics.BitmapFactory
+import java.util.Base64
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -9,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -23,9 +26,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsCompat
@@ -44,6 +52,31 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 
 private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
+
+private fun readerAnnotatedFactText(raw: String, hide: Boolean): AnnotatedString {
+    val rtl = containsPersianArabic(raw)
+    if (hide) return AnnotatedString(readerFactText(raw, true))
+    return buildAnnotatedString {
+        var from = 0
+        while (from < raw.length) {
+            val start = raw.indexOf("{{", from)
+            if (start < 0) {
+                append(readerBidiText(raw.substring(from), rtl))
+                break
+            }
+            append(readerBidiText(raw.substring(from, start), rtl))
+            val close = raw.indexOf("}}", start + 2)
+            if (close < 0) {
+                append(readerBidiText(raw.substring(start + 2), rtl))
+                break
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                append(readerBidiText(raw.substring(start + 2, close), rtl))
+            }
+            from = close + 2
+        }
+    }
+}
 
 @Composable
 fun FactsReaderScreen(onBack: () -> Unit) {
@@ -68,7 +101,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var deletedView by rememberSaveable { mutableStateOf(false) }
     var hide by remember { mutableStateOf(repo.hideMode()) }
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
-    var pdfTextSize by rememberSaveable { mutableIntStateOf(11) }
+    var pdfTextSize by rememberSaveable { mutableIntStateOf(10) }
+    var printSelection by rememberSaveable { mutableStateOf(FactsPrintSelection.FINAL_70) }
+    var printCounted by rememberSaveable { mutableStateOf(false) }
     var printOptions by remember { mutableStateOf(false) }
     var printSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
     var pdfFacts by remember { mutableStateOf<List<FactEntity>?>(null) }
@@ -82,7 +117,15 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var showToolbar by remember { mutableStateOf(true) }
     var readerScrollReady by remember { mutableStateOf(false) }
     var restoreReaderPosition by remember { mutableStateOf(false) }
+    var readerImages by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var noReaderImage by remember { mutableStateOf<Set<String>>(emptySet()) }
     val readerState = rememberLazyListState()
+
+    LaunchedEffect(active) {
+        printCounted = false
+        printSummary = FactsFinal70PdfSummary(0, emptyMap(), emptyMap())
+        pdfFacts = null
+    }
 
     LaunchedEffect(Unit) {
         round = prefs.getInt("round", 2).coerceIn(2, 4)
@@ -157,6 +200,27 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     val tableScrolls = remember(book, chapter) { HashMap<String, ScrollState>() }
 
+    // The main reader query intentionally omits image blobs. Fetch only image data
+    // belonging to visible fact lines or visible table rows, and cache each lookup.
+    LaunchedEffect(book, chapter, lines, readerState) {
+        snapshotFlow {
+            readerState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet()
+        }.collect { visibleKeys ->
+            val visibleIds = lines.asSequence()
+                .filter { it.key in visibleKeys && it.tableTitle == null }
+                .flatMap { line -> (line.fact?.let { listOf(it.id) } ?: line.table.map { it.id }).asSequence() }
+                .distinct()
+                .toSet()
+            readerImages = readerImages.filterKeys { it in visibleIds }
+            val missing = visibleIds.filterNot { it in noReaderImage || it in readerImages }
+            if (missing.isNotEmpty()) {
+                val loaded = withContext(Dispatchers.IO) { repo.readerImages(missing) }
+                noReaderImage = noReaderImage + (missing - loaded.keys)
+                readerImages = readerImages + loaded
+            }
+        }
+    }
+
     LaunchedEffect(book, chapter, lines.size) {
         if (chapter >= 0) {
             readerScrollReady = false
@@ -191,11 +255,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             scope.launch(Dispatchers.IO) {
                 val result = runCatching {
                     val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
-                    output.use { FactsFinal70PdfRenderer(pdfTextSize).write(sourceFacts, currentHard, it) }
+                    output.use { FactsPrintPdfRenderer(pdfTextSize, printSelection).write(sourceFacts, currentHard, it) }
                 }
                 withContext(Dispatchers.Main) {
                     pdfFacts = null
-                    result.onSuccess { saved -> message = "Final 70 PDF saved. ${saved.totalPages} pages." }
+                    result.onSuccess { saved -> message = "PDF saved. Final 70: ${saved.final70Pages} pages; tables: ${saved.tablePages} pages." }
                     result.onFailure { error -> message = error.message ?: "PDF creation failed." }
                 }
             }
@@ -240,7 +304,16 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
                     TextButton(onClick = { search = true }) { Text("Search") }
                 } else TextButton(onClick = { search = true }) { Text("Search") }
-                if (chapter >= 0) Text("70: ${printSummary.totalPages}/70 p · ${if (printSummary.pagesRemaining >= 0) "${printSummary.pagesRemaining} left" else "${-printSummary.pagesRemaining} over"}", style = MaterialTheme.typography.labelSmall)
+                if (chapter >= 0) TextButton(onClick = {
+                    printOptions = true
+                    if (!printCounted) scope.launch {
+                        val source = withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+                        pdfFacts = source
+                        val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(source, currentHard) } }
+                        result.onSuccess { printSummary = it; printCounted = true }
+                            .onFailure { message = it.message ?: "Could not count pages." }
+                    }
+                }) { Text(if (!printCounted) "70: tap to count" else "70: ${printSummary.final70Pages}/70") }
                 TextButton(onClick = { menu = true }) { Text("Menu") }
             }
             when {
@@ -253,7 +326,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         items(searchResults, key = { "search-${it.id}" }) { f ->
-                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                         }
                     }
                 }
@@ -328,7 +401,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             when {
                                 line.fact != null -> item(line.key) {
                                     val f = line.fact
-                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                                 }
                                 line.tableTitle != null -> item(line.key) {
                                     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
@@ -338,7 +411,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                 fontWeight = FontWeight.SemiBold, fontSize = (textSize - 1).sp,
                                                 textAlign = if (titleRtl) TextAlign.Right else TextAlign.Left,
                                                 style = LocalTextStyle.current.copy(textDirection = if (titleRtl) TextDirection.Rtl else TextDirection.Ltr))
-                                            TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("70 all") }
+                                            TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("Tables all") }
                                         }
                                         val rtlColumns = line.table.any { containsPersianArabic(it.rowName + it.colName) }
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -372,7 +445,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                         val next = !rowIn70
                                                         scope.launch { line.table.forEach { repo.setFinal70(it.id, next) } }
                                                     }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
-                                                        Text("70", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text("Tables", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                 }
                                                 val nameRtl = containsPersianArabic(line.rowName.orEmpty())
@@ -393,7 +466,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                                                         onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
                                                         on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
-                                                        onEdit = { editing = cell }, onDelete = { deleting = cell }
+                                                        onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id]
                                                     )
                                                 }
                                             }
@@ -441,10 +514,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     }
                                     pdfFacts = fullFacts
                                     withContext(Dispatchers.Default) {
-                                        FactsFinal70PdfRenderer(pdfTextSize).measure(fullFacts, currentHard)
+                                        FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(fullFacts, currentHard)
                                     }
                                 }
-                                result.onSuccess { printSummary = it }
+                                result.onSuccess { printSummary = it; printCounted = true }
                                     .onFailure { pdfFacts = null; message = it.message ?: "Could not calculate the PDF page count." }
                             }
                         }
@@ -464,14 +537,41 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         title = { Text("Print / Save PDF") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("One A4 document with every selected Final 70 fact, across all books.")
+                Text("Choose what to print. Tables are extra and do not count toward the 70 pages.")
                 Text("PDF text size")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(10, 11, 12).forEach { size ->
-                        FilterChip(selected = pdfTextSize == size, onClick = { pdfTextSize = size }, label = { Text("$size pt") })
+                    listOf(9, 10, 11).forEach { size ->
+                        FilterChip(selected = pdfTextSize == size, onClick = {
+                            pdfTextSize = size
+                            printCounted = false
+                            scope.launch {
+                                val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+                                pdfFacts = source
+                                val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(size, printSelection).measure(source, currentHard) } }
+                                result.onSuccess { printSummary = it; printCounted = true }
+                                    .onFailure { message = it.message ?: "Could not count pages." }
+                            }
+                        }, label = { Text("$size pt") })
                     }
                 }
-                Text("Estimated from the actual PDF layout: ${printSummary.totalPages} pages · ${if (printSummary.pagesRemaining >= 0) "${printSummary.pagesRemaining} pages left" else "${-printSummary.pagesRemaining} pages over 70"}.")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(FactsPrintSelection.FINAL_70 to "Final 70", FactsPrintSelection.TABLES to "Tables", FactsPrintSelection.BOTH to "Both").forEach { (value, label) ->
+                        FilterChip(selected = printSelection == value, onClick = {
+                            printSelection = value
+                            printCounted = false
+                            scope.launch {
+                                val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+                                pdfFacts = source
+                                val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(source, currentHard) } }
+                                result.onSuccess { printSummary = it; printCounted = true }
+                                    .onFailure { message = it.message ?: "Could not count pages." }
+                            }
+                        }, label = { Text(label) })
+                    }
+                }
+                Text("Final 70: ${printSummary.final70Pages} pages")
+                Text("Tables: ${printSummary.tablePages} pages")
+                Text("Total PDF: ${printSummary.totalPages} pages")
                 printSummary.pagesByBook.toSortedMap().forEach { (name, pages) ->
                     Text("$name: $pages pages", style = MaterialTheme.typography.bodySmall)
                 }
@@ -482,8 +582,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 printOptions = false
                 if (printSummary.totalPages == 0) {
                     pdfFacts = null
-                    message = "No facts are selected for the Final 70 yet."
-                } else printPicker.launch("MCQ-Books-Final-70.pdf")
+                    message = "There are no selected items to print in this choice."
+                } else printPicker.launch(when (printSelection) { FactsPrintSelection.FINAL_70 -> "MCQ-Books-Final-70.pdf"; FactsPrintSelection.TABLES -> "MCQ-Books-Tables.pdf"; FactsPrintSelection.BOTH -> "MCQ-Books-Final-70-and-Tables.pdf" })
             }) { Text("Save PDF") }
         },
         dismissButton = { TextButton(onClick = { printOptions = false; pdfFacts = null }) { Text("Cancel") } },
@@ -552,11 +652,12 @@ private fun tableColumnWidth(name: String): androidx.compose.ui.unit.Dp =
 private fun ReaderFactLine(
     fact: FactEntity, marker: String, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+    image: String? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
     val raw = fact.displayText()
-    val shown = readerFactText(raw, hide && !revealed)
+    val shown = readerAnnotatedFactText(raw, hide && !revealed)
     // Detect direction from the original text so hiding it does not move the number to the left.
     val rtl = containsPersianArabic(raw)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -570,8 +671,9 @@ private fun ReaderFactLine(
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
             Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
             Column(Modifier.weight(1f)) {
-                Text(readerBidiText(shown, rtl), fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
+                Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
                     style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+                image?.let { ReaderFactImage(it, 190.dp) }
                 if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -588,28 +690,54 @@ private fun ReaderFactLine(
 private fun ReaderTableCell(
     fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     modifier: Modifier = Modifier, onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+    image: String? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
-    val cellText = readerFactText(fact.displayText(), hide && !revealed)
-    val rtl = containsPersianArabic(cellText)
+    val rawCellText = fact.displayText()
+    val cellText = readerAnnotatedFactText(rawCellText, hide && !revealed)
+    val rtl = containsPersianArabic(rawCellText)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Column(
             modifier.combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true })
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(readerBidiText(cellText, rtl), modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp,
+            Text(cellText, modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp,
                 style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                     textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+            image?.let { ReaderFactImage(it, 96.dp) }
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
             if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     DropdownMenu(menu, { menu = false }) {
-        DropdownMenuItem(text = { Text("70") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
+        DropdownMenuItem(text = { Text("Tables") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+    }
+}
+
+@Composable
+private fun ReaderFactImage(encoded: String, maxHeight: androidx.compose.ui.unit.Dp) {
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, encoded) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = Base64.getMimeDecoder().decode(encoded)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    bitmap?.let {
+        Image(it, "Fact illustration", Modifier.fillMaxWidth().heightIn(max = maxHeight))
     }
 }
 

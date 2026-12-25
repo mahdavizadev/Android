@@ -13,5 +13,6 @@ fun readerFactText(raw: String, hide: Boolean): String {
     return if (raw.contains("⚠")) "⚠ $blank" else blank
 }
 
+/** Remove only the delimiters. Answer text remains visible for printing. */
 fun stripHiddenFactMarkup(value: String): String =
-    HIDDEN_FACT_PATTERN.replace(value, "").trim()
+    value.replace("{{", "").replace("}}", "").trim()

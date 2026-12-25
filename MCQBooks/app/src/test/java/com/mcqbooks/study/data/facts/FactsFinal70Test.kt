@@ -20,8 +20,9 @@ class FactsFinal70Test {
         book: String = "Book",
         page: Int = 1,
         overrides: String = "{}",
+        table: String = "", row: String = "", col: String = "",
     ) = FactEntity(
-        id, book, "Topic", page, text, 2, "other", "", "", "", "",
+        id, book, "Topic", page, text, 2, "other", "", table, row, col,
         final70, mine, null, image, overrides, deleted, page.toLong(), 1L,
     )
 
@@ -89,6 +90,31 @@ class FactsFinal70Test {
             fact("early", "early", book = "A", page = 1),
         )
         assertEquals(listOf("early", "late"), final70PdfFacts(rows).map { it.id })
+    }
+
+    @Test fun markedLinesAndTableCellsAreCountedSeparately() {
+        val lines = (1..10).map { fact("line-$it", "line $it") }
+        val cells = (1..4).map { fact("cell-$it", "cell $it", table = "Comparison", row = "Row $it", col = "Column") }
+        assertEquals(10, final70Facts(lines + cells).size)
+        assertEquals(4, final70TableCells(lines + cells).size)
+        assertEquals(10, final70PdfFacts(lines + cells).size)
+        assertEquals(4, final70PdfTableCells(lines + cells).size)
+    }
+
+    @Test fun syntheticPrintFixtureSeparatesPersianLinesAndFourColumnTable() {
+        val picture = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0CiiigD//2Q=="
+        val sample = listOf(
+            fact("short-fa", "تشخیص DVT (deep vein thrombosis) است؛ پاسخ {{آمبولی ریه}}"),
+            fact("long-fa", ("در بررسی hypoxemia و A-a gradient، پاسخ {{افزایش گرادیان}} است. ").repeat(8)),
+            fact("cell-1", "Mechanism", image = picture, table = "Four-column comparison", row = "Row A", col = "Mechanism"),
+            fact("cell-2", "Low", table = "Four-column comparison", row = "Row A", col = "PaCO2"),
+            fact("cell-3", "High", table = "Four-column comparison", row = "Row A", col = "A-a gradient"),
+            fact("cell-4", "Normal", table = "Four-column comparison", row = "Row A", col = "Oxygen response"),
+        )
+        assertEquals(2, final70Facts(sample).size)
+        assertEquals(4, final70TableCells(sample).size)
+        assertTrue(final70TableCells(sample).first().image!!.isNotBlank())
+        assertEquals("Before the answer after", final70PdfText("Before {{the answer}} after"))
     }
 
     @Test fun pdfRemovesAnswerBracesWithoutChangingTheStoredFact() {

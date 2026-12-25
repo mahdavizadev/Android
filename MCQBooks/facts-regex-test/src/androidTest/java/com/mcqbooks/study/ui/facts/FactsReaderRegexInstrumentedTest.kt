@@ -27,6 +27,11 @@ class FactsReaderRegexInstrumentedTest {
     }
 
     @Test
+    fun printerCleanupKeepsTheAnswerText() {
+        assertEquals("Before the answer after", stripHiddenFactMarkup("Before {{the answer}} after"))
+    }
+
+    @Test
     fun unmatchedOpeningBraceDoesNotCrashAndroidRuntime() {
         val raw = "Visible {{unfinished"
         val result = readerFactText(raw, hide = true)

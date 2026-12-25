@@ -668,7 +668,7 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
         Column(Modifier.padding(7.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { val value = !cells.all { it.displayFinal70() }; cells.forEach { on70(it, value) } }) { Text("70 all") }
+                TextButton(onClick = { val value = !cells.all { it.displayFinal70() }; cells.forEach { on70(it, value) } }) { Text("Tables all") }
             }
             if (rows.size > 15) FactOutlinedTextField(query, { query = it; rowPage = 0 }, label = { Text("Find row") }, singleLine = true)
             val firstColumnWidth = 88.dp
@@ -692,7 +692,7 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
                                 val rowFacts = cells.filter { tableKey(it.rowName) == tableKey(row) }
                                 val selected = !rowFacts.all { it.displayFinal70() }
                                 rowFacts.forEach { on70(it, selected) }
-                            }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)) { Text("70 row", style = MaterialTheme.typography.labelSmall) }
+                            }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)) { Text("Tables row", style = MaterialTheme.typography.labelSmall) }
                         }
                         Row(Modifier.weight(1f).horizontalScroll(horizontalState), verticalAlignment = Alignment.Top) {
                             cols.forEach { col ->
@@ -715,13 +715,13 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
                                         }
                                         Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Text(if (f.displayFinal70()) "70 ✓" else "70", style = MaterialTheme.typography.labelSmall)
+                                            Text(if (f.displayFinal70()) "Tables ✓" else "Tables", style = MaterialTheme.typography.labelSmall)
                                             Text(if (f.id in forgot) "Forgot ✓" else "Forgot", style = MaterialTheme.typography.labelSmall)
                                         }
                                         if (actionsOpen) Row {
                                             TextButton(onClick = { onEdit(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Edit") }
                                             TextButton(onClick = { onDelete(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Delete") }
-                                            TextButton(onClick = { on70(f, !f.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("70") }
+                                            TextButton(onClick = { on70(f, !f.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Tables") }
                                             TextButton(onClick = { onForgot(f.id) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Forgot") }
                                         }
                                         Spacer(Modifier.height(6.dp))
