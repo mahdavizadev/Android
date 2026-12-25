@@ -34,9 +34,11 @@ fun estimateFinal70Pages(facts: List<FactEntity>): Int {
     return if (characters == 0) 0 else (characters + FINAL_70_CHARS_PER_PAGE - 1) / FINAL_70_CHARS_PER_PAGE
 }
 
-/** Standard import-compatible JSON: selected Final 70 lines only. */
+/** Standard import-compatible JSON: every selected active line and complete table cell. */
 fun buildFinal70ExportJson(facts: List<FactEntity>): String {
-    val chosen = final70Facts(facts)
+    val chosen = (final70Facts(facts) + final70TableCells(facts))
+        .distinctBy { it.id }
+        .sortedWith(compareBy<FactEntity>({ it.book.lowercase() }, { it.page }, { it.sortOrder }, { it.id }))
     return buildJsonObject {
         put("format", JsonPrimitive("mcqbooks-facts"))
         put("version", JsonPrimitive(1))
