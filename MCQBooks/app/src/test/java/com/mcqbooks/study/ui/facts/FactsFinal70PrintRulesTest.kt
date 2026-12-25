@@ -42,9 +42,9 @@ class FactsFinal70PrintRulesTest {
         assertEquals(stored, storedFact.text)
         assertEquals("A → B ⇒ C", factsPdfDisplayText("A → B ⇒ C"))
         val signedNumbers = factsPdfDisplayText("متن 200-300 و <100")
-            .replace("\\u2066", "").replace("\\u2069", "")
+            .replace("\u2066", "").replace("\u2069", "")
         assertEquals("متن 200-300 و <100", signedNumbers)
-        assertTrue(factsPdfDisplayText("متن 200-300 و <100").contains("\\u2066"))
+        assertTrue(factsPdfDisplayText("متن 200-300 و <100").contains("\u2066"))
 
     }
 
