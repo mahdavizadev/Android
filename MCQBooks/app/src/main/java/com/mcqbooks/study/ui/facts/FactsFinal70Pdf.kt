@@ -73,10 +73,11 @@ internal class FactsFinal70PdfRenderer(private val textSizePt: Int = 11) {
                 val emittedTables = mutableSetOf<String>()
                 var lastTopic: String? = null
                 ordered.forEach { fact ->
-                    if (lastTopic != fact.topic) {
+                    val topicPageKey = "${fact.topic}\u0000${fact.page}"
+                    if (lastTopic != topicPageKey) {
                         cursor.text(fact.topic, book, 11f, bold = true, gap = 1f)
                         cursor.text("p.${fact.page}", book, 9f, gap = 3f)
-                        lastTopic = fact.topic
+                        lastTopic = topicPageKey
                     }
                     if (fact.tableName.isBlank()) {
                         val stars = "★".repeat(fact.displayStars().coerceIn(1, 3))
