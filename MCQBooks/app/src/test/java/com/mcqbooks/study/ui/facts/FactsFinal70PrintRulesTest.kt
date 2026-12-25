@@ -5,7 +5,6 @@ import com.mcqbooks.study.data.facts.final70PdfFacts
 import com.mcqbooks.study.data.facts.final70PdfTableCells
 import com.mcqbooks.study.data.facts.final70PdfText
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FactsFinal70PrintRulesTest {
@@ -35,17 +34,16 @@ class FactsFinal70PrintRulesTest {
         assertEquals("A note with important text.", final70PdfText(partialCoordinates.text))
     }
     @Test
-    fun persianPdfArrowsAreReversedForDisplayWithoutChangingStoredTextOrEnglishArrows() {
-        val stored = "جهت جریان → و نتیجه ⇒"
-        assertEquals("جهت جریان ← و نتیجه ⇐", factsPdfDisplayText(stored))
-        val storedFact = fact("arrows", stored, 7)
-        assertEquals(stored, storedFact.text)
-        assertEquals("A → B ⇒ C", factsPdfDisplayText("A → B ⇒ C"))
-        val signedNumbers = factsPdfDisplayText("متن 200-300 و <100")
-            .replace("\u2066", "").replace("\u2069", "")
-        assertEquals("متن 200-300 و <100", signedNumbers)
-        assertTrue(factsPdfDisplayText("متن 200-300 و <100").contains("\u2066"))
+    fun activePrintRendererKeepsPersianArrowsAndIsolatesSignedNumberRuns() {
+        val stored = "COPD: ائوزینوفیل ≥100 → افزودن ICS"
+        assertEquals("COPD: ائوزینوفیل ≥100 ← افزودن ICS", pdfDisplayText(stored))
+        assertEquals(stored, fact("stored", stored, 8).text)
 
+        val numeric = "شدت ARDS: خفیف 200-300، شدید <100"
+        val bidi = readerBidiText(numeric, true)
+        assertTrue(bidi.contains("\u2066" + "200-300" + "\u2069"))
+        assertTrue(bidi.contains("\u2066" + "<100" + "\u2069"))
+        assertEquals(numeric, bidi.replace("\u2066", "").replace("\u2069", ""))
     }
 
 }
