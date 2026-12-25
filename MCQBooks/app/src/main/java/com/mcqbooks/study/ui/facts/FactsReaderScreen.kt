@@ -118,7 +118,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var readerScrollReady by remember { mutableStateOf(false) }
     var restoreReaderPosition by remember { mutableStateOf(false) }
     var readerImages by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var requestedReaderImages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var noReaderImage by remember { mutableStateOf<Set<String>>(emptySet()) }
     val readerState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
@@ -200,16 +200,17 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         snapshotFlow {
             readerState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet()
         }.collect { visibleKeys ->
-            val ids = lines.asSequence()
+            val visibleIds = lines.asSequence()
                 .filter { it.key in visibleKeys && it.tableTitle == null }
                 .flatMap { line -> (line.fact?.let { listOf(it.id) } ?: line.table.map { it.id }).asSequence() }
-                .filterNot { it in requestedReaderImages }
                 .distinct()
-                .toList()
-            if (ids.isNotEmpty()) {
-                requestedReaderImages = requestedReaderImages + ids
-                val loaded = withContext(Dispatchers.IO) { repo.readerImages(ids) }
-                if (loaded.isNotEmpty()) readerImages = readerImages + loaded
+                .toSet()
+            readerImages = readerImages.filterKeys { it in visibleIds }
+            val missing = visibleIds.filterNot { it in noReaderImage || it in readerImages }
+            if (missing.isNotEmpty()) {
+                val loaded = withContext(Dispatchers.IO) { repo.readerImages(missing) }
+                noReaderImage = noReaderImage + (missing - loaded.keys)
+                readerImages = readerImages + loaded
             }
         }
     }
