@@ -5,6 +5,7 @@ import com.mcqbooks.study.data.facts.final70PdfFacts
 import com.mcqbooks.study.data.facts.final70PdfTableCells
 import com.mcqbooks.study.data.facts.final70PdfText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FactsFinal70PrintRulesTest {
@@ -40,7 +41,11 @@ class FactsFinal70PrintRulesTest {
         val storedFact = fact("arrows", stored, 7)
         assertEquals(stored, storedFact.text)
         assertEquals("A → B ⇒ C", factsPdfDisplayText("A → B ⇒ C"))
-        assertEquals("متن 200-300 و <100", factsPdfDisplayText("متن 200-300 و <100"))
+        val signedNumbers = factsPdfDisplayText("متن 200-300 و <100")
+            .replace("\\u2066", "").replace("\\u2069", "")
+        assertEquals("متن 200-300 و <100", signedNumbers)
+        assertTrue(factsPdfDisplayText("متن 200-300 و <100").contains("\\u2066"))
+
     }
 
 }
