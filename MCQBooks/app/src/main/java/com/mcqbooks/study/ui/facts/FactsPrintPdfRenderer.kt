@@ -258,7 +258,7 @@ internal class FactsPrintPdfRenderer(
             val columns = source.sortedBy { it.sortOrder }.map { it.colName }.distinct()
             val rows = source.map { it.rowName }.distinct()
             val rowWidth = min(112f, FULL * .22f)
-            val widths = listOf(22f, rowWidth - 22f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
+            val widths = listOf(rowWidth - 22f, 22f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
             val titleH = layout(styled(title), FULL, bodySize + 1f, true, containsPersianArabic(title)).height
             val firstRowH = rows.firstOrNull()?.let { row ->
                 val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
@@ -269,26 +269,29 @@ internal class FactsPrintPdfRenderer(
             if (y + titleH + bodySize + 14 + firstRowH + 10 > BOTTOM) startNewPage()
             val actualTitleH = draw(styled(title), M, y, FULL, bodySize + 1f, true)
             y += actualTitleH + 4f
-            val header = listOf("№", "Row") + columns
+            val header = listOf("Row", "№") + columns
             drawTableRow(header, widths, book, true)
             rows.forEachIndexed { index, row ->
                 val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
-                val values = listOf((index + 1).toString(), row) + columns.map { col ->
+                val values = listOf(row, (index + 1).toString()) + columns.map { col ->
                     rowCells[col]?.let { cell ->
                         (if (cell.id in hardIds) "▲ " else "") + cell.displayText()
                     }.orEmpty()
                 }
-                drawTableRow(values, widths, book, false)
+                drawTableRow(values, widths, book, false, header)
             }
             y += 6f
         }
 
-        private fun drawTableRow(values: List<String>, widths: List<Float>, book: String, header: Boolean) {
+        private fun drawTableRow(values: List<String>, widths: List<Float>, book: String, header: Boolean, repeatHeader: List<String>? = null) {
             val layouts = values.mapIndexed { i, v ->
                 layout(styled(v), widths[i] - 8f, if (header) bodySize - 1f else bodySize.toFloat(), header || i == 1, containsPersianArabic(v))
             }
             val height = max(18f, (layouts.maxOfOrNull { it.height } ?: 14).toFloat()) + 8f
-            if (y + height > BOTTOM) startNewPage()
+            if (y + height > BOTTOM) {
+                startNewPage()
+                if (repeatHeader != null) drawTableRow(repeatHeader, widths, book, true)
+            }
             var right = W - M
             values.indices.forEach { i ->
                 val width = widths[i]
