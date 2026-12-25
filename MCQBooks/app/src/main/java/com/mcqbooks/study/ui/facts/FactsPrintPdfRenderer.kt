@@ -246,7 +246,7 @@ internal class FactsPrintPdfRenderer(
 
         fun tableText(value: String, book: String, size: Float, bold: Boolean, gap: Float) {
             ensure()
-            if (column != 0 || y > TOP + 1f) startNewPage()
+            if (column != 0) startNewPage()
             val h = draw(styled(value), M, y, FULL, size, bold)
             y += h + gap
             mark(book)
@@ -254,7 +254,7 @@ internal class FactsPrintPdfRenderer(
 
         fun table(title: String, source: List<FactEntity>, hardIds: Set<String>, book: String) {
             if (source.isEmpty()) return
-            if (page == null || column != 0 || y > TOP + 1f) startNewPage()
+            if (page == null || column != 0) { if (page != null) startNewPage() else ensure() }
             val columns = source.sortedBy { it.sortOrder }.map { it.colName }.distinct()
             val rows = source.map { it.rowName }.distinct()
             val rowWidth = min(112f, FULL * .22f)
