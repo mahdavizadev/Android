@@ -52,14 +52,14 @@ internal class FactsPrintPdfRenderer(
 
         if (selection != FactsPrintSelection.TABLES) {
             lines.groupBy { it.book }.forEach { (book, bookFacts) ->
-                cursor.columnText(book, book, 15f, true, 7f)
+                cursor.columnText(embeddedBidiText(book), book, 15f, true, 7f)
                 val chapters = bookFacts.groupBy { it.chapter }.entries.sortedWith(
                     compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
                 )
                 chapters.forEach { (chapter, chapterFacts) ->
                     cursor.chapter(book, chapter)
                     val title = chapterFacts.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
-                    cursor.columnText(if (chapter == 0) "Facts" else if (title.isBlank()) "Chapter $chapter" else "Chapter $chapter: $title", book, 12f, true, 5f)
+                    cursor.columnText(embeddedBidiText(if (chapter == 0) "Facts" else if (title.isBlank()) "Chapter $chapter" else "Chapter $chapter: $title"), book, 12f, true, 5f)
                     var topic: String? = null
                     var number = 1
                     chapterFacts.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).forEach { fact ->
@@ -81,14 +81,14 @@ internal class FactsPrintPdfRenderer(
         if (selection != FactsPrintSelection.FINAL_70 && cells.isNotEmpty()) {
             cursor.startNewPage()
             cells.groupBy { it.book }.forEach { (book, bookCells) ->
-                cursor.tableText(book, book, 15f, true, 6f)
+                cursor.tableText(embeddedBidiText(book), book, 15f, true, 6f)
                 val chapters = bookCells.groupBy { it.chapter }.entries.sortedWith(
                     compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
                 )
                 chapters.forEach { (chapter, chapterCells) ->
                     cursor.chapter(book, chapter)
                     val chapterTitle = chapterCells.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
-                    cursor.tableText(if (chapter == 0) "Tables" else if (chapterTitle.isBlank()) "Chapter $chapter" else "Chapter $chapter: $chapterTitle", book, 12f, true, 4f)
+                    cursor.tableText(embeddedBidiText(if (chapter == 0) "Tables" else if (chapterTitle.isBlank()) "Chapter $chapter" else "Chapter $chapter: $chapterTitle"), book, 12f, true, 4f)
                     chapterCells.groupBy { it.tableName.trim() }.forEach { (name, tableCells) ->
                         val chosenCells = tableCells.filter { !it.deleted && it.displayFinal70() }
                         cursor.table(name, chosenCells, hardIds, book)
@@ -278,7 +278,7 @@ internal class FactsPrintPdfRenderer(
             drawTableRow(header, widths, book, true)
             rows.forEachIndexed { index, row ->
                 val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
-                val values = listOf(row, (index + 1).toString()) + columns.map { col ->
+                val values = listOf(row, isolateLtr((index + 1).toString())) + columns.map { col ->
                     rowCells[col]?.let { cell ->
                         (if (cell.id in hardIds) "▲ " else "") + cell.displayText()
                     }.orEmpty()
