@@ -101,7 +101,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
-            PNG_PATH="$(adb shell find /sdcard/Android/data -name facts-print-test-page.png -print -quit | tr -d '\r')"
+            PNG_PATH="$(adb shell find /sdcard/Android/data -name facts-print-test-page.png -print | head -n 1 | tr -d '\r')"
             test -n "$PNG_PATH"
             adb pull "$PNG_PATH" ./facts-print-test-page.png
             python3 - <<'PY'
