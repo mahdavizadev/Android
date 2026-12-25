@@ -36,6 +36,15 @@ class FactsReaderModelTest {
         assertEquals(2, tableRows.size)
     }
 
+    @Test fun headerAndRowsOfOneTableShareOneScrollKey() {
+        val lines = buildFactsReaderLines(listOf(
+            fact("a", sort = 1, table = "T", row = "r1", col = "c"),
+            fact("b", sort = 2, table = "t", row = "r2", col = "c"),
+        ))
+        assertEquals(3, lines.size)
+        assertEquals(1, lines.map { it.tableKey }.distinct().size)
+    }
+
     @Test fun emptyChapterProducesNoItems() {
         assertTrue(buildFactsReaderLines(emptyList()).isEmpty())
     }
