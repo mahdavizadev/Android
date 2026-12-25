@@ -76,7 +76,7 @@ jobs:
           retention-days: 30
 
       - name: Run Facts unit tests
-        run: gradle -p MCQBooks :app:testDebugUnitTest --tests 'com.mcqbooks.study.ui.facts.*' --stacktrace
+        run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
 
       - name: Run Android regex regression test on an x86_64 emulator
         uses: reactivecircus/android-emulator-runner@v2
