@@ -289,3 +289,5 @@
 - Import: detect edited text / Final 70 conflicts and edited facts listed in remove. The import summary shows the user's saved version and the file's proposed value. Keep mine is the default; Use the file's applies only to the selected fact.
 - Tests: add exact Persian/English arrow checks, edited-fact conflict tests, and an emulator test that renders a visual PDF acceptance page for artifact upload.
 - APK version: 1.2.7 (versionCode 17). Fixed application ID and signing certificate are unchanged.
+
+- CI validation requested for commit 3bb748d; build and emulator tests must pass before distributing the APK.
