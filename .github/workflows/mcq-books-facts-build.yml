@@ -78,14 +78,19 @@ jobs:
       - name: Run Facts unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
 
-      - name: Run PDF and regex instrumentation tests on an arm64 emulator
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run PDF and regex instrumentation tests on an x86_64 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           target: google_apis
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
-
