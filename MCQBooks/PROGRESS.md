@@ -291,3 +291,10 @@
 - APK version: 1.2.7 (versionCode 17). Fixed application ID and signing certificate are unchanged.
 
 - CI validation requested for commit 3bb748d; build and emulator tests must pass before distributing the APK.
+
+
+## Facts PDF visual-artifact export correction (2026-12-25)
+- The emulator test now writes its rendered PDF preview to the app's external-files directory, which is readable by the emulator host without relying on Android's `run-as` package lookup.
+- CI locates the generated PNG under `/sdcard/Android/data`, pulls it from the emulator, and validates the PNG signature and minimum file size before uploading. A shell error message can no longer be mistaken for a successful image artifact.
+- The PDF content and app behavior are unchanged; this only repairs test-artifact export.
+- Pending: exact-commit emulator run, all 173 tests, and visual inspection of the exported page.
