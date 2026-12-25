@@ -264,7 +264,7 @@ internal class FactsPrintPdfRenderer(
             val columns = source.sortedBy { it.sortOrder }.map { it.colName }.distinct()
             val rows = source.map { it.rowName }.distinct()
             val rowWidth = min(112f, FULL * .22f)
-            val widths = listOf(rowWidth - 22f, 22f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
+            val widths = listOf(rowWidth - 30f, 30f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
             val titleH = layout(styled(title), FULL, bodySize + 1f, true, containsPersianArabic(title)).height
             val firstRowH = rows.firstOrNull()?.let { row ->
                 val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
