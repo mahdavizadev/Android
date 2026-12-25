@@ -68,7 +68,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var deletedView by rememberSaveable { mutableStateOf(false) }
     var hide by remember { mutableStateOf(repo.hideMode()) }
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
-    var pdfTextSize by rememberSaveable { mutableIntStateOf(11) }
+    var pdfTextSize by rememberSaveable { mutableIntStateOf(10) }
+    var printSelection by rememberSaveable { mutableStateOf(FactsPrintSelection.FINAL_70) }
+    var printCounted by rememberSaveable { mutableStateOf(false) }
     var printOptions by remember { mutableStateOf(false) }
     var printSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
     var pdfFacts by remember { mutableStateOf<List<FactEntity>?>(null) }
@@ -191,11 +193,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             scope.launch(Dispatchers.IO) {
                 val result = runCatching {
                     val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
-                    output.use { FactsFinal70PdfRenderer(pdfTextSize).write(sourceFacts, currentHard, it) }
+                    output.use { FactsPrintPdfRenderer(pdfTextSize, printSelection).write(sourceFacts, currentHard, it) }
                 }
                 withContext(Dispatchers.Main) {
                     pdfFacts = null
-                    result.onSuccess { saved -> message = "Final 70 PDF saved. ${saved.totalPages} pages." }
+                    result.onSuccess { saved -> message = "PDF saved. Final 70: ${saved.final70Pages} pages; tables: ${saved.tablePages} pages." }
                     result.onFailure { error -> message = error.message ?: "PDF creation failed." }
                 }
             }
@@ -240,7 +242,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
                     TextButton(onClick = { search = true }) { Text("Search") }
                 } else TextButton(onClick = { search = true }) { Text("Search") }
-                if (chapter >= 0) Text("70: ${printSummary.totalPages}/70 p · ${if (printSummary.pagesRemaining >= 0) "${printSummary.pagesRemaining} left" else "${-printSummary.pagesRemaining} over"}", style = MaterialTheme.typography.labelSmall)
+                if (chapter >= 0) TextButton(onClick = { printOptions = true }) { Text(if (!printCounted) "70: tap to count" else "70: ${printSummary.final70Pages}/70") }
                 TextButton(onClick = { menu = true }) { Text("Menu") }
             }
             when {
@@ -338,7 +340,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                 fontWeight = FontWeight.SemiBold, fontSize = (textSize - 1).sp,
                                                 textAlign = if (titleRtl) TextAlign.Right else TextAlign.Left,
                                                 style = LocalTextStyle.current.copy(textDirection = if (titleRtl) TextDirection.Rtl else TextDirection.Ltr))
-                                            TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("70 all") }
+                                            TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("Tables all") }
                                         }
                                         val rtlColumns = line.table.any { containsPersianArabic(it.rowName + it.colName) }
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -372,7 +374,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                         val next = !rowIn70
                                                         scope.launch { line.table.forEach { repo.setFinal70(it.id, next) } }
                                                     }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
-                                                        Text("70", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text("Tables", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                 }
                                                 val nameRtl = containsPersianArabic(line.rowName.orEmpty())
@@ -441,10 +443,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     }
                                     pdfFacts = fullFacts
                                     withContext(Dispatchers.Default) {
-                                        FactsFinal70PdfRenderer(pdfTextSize).measure(fullFacts, currentHard)
+                                        FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(fullFacts, currentHard)
                                     }
                                 }
-                                result.onSuccess { printSummary = it }
+                                result.onSuccess { printSummary = it; printCounted = true }
                                     .onFailure { pdfFacts = null; message = it.message ?: "Could not calculate the PDF page count." }
                             }
                         }
@@ -464,14 +466,31 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         title = { Text("Print / Save PDF") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("One A4 document with every selected Final 70 fact, across all books.")
+                Text("Choose what to print. Tables are extra and do not count toward the 70 pages.")
                 Text("PDF text size")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(10, 11, 12).forEach { size ->
+                    listOf(9, 10, 11).forEach { size ->
                         FilterChip(selected = pdfTextSize == size, onClick = { pdfTextSize = size }, label = { Text("$size pt") })
                     }
                 }
-                Text("Estimated from the actual PDF layout: ${printSummary.totalPages} pages · ${if (printSummary.pagesRemaining >= 0) "${printSummary.pagesRemaining} pages left" else "${-printSummary.pagesRemaining} pages over 70"}.")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(FactsPrintSelection.FINAL_70 to "Final 70", FactsPrintSelection.TABLES to "Tables", FactsPrintSelection.BOTH to "Both").forEach { (value, label) ->
+                        FilterChip(selected = printSelection == value, onClick = {
+                            printSelection = value
+                            printCounted = false
+                            scope.launch {
+                                val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+                                pdfFacts = source
+                                val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(source, currentHard) } }
+                                result.onSuccess { printSummary = it; printCounted = true }
+                                    .onFailure { message = it.message ?: "Could not count pages." }
+                            }
+                        }, label = { Text(label) })
+                    }
+                }
+                Text("Final 70: ${printSummary.final70Pages} pages")
+                Text("Tables: ${printSummary.tablePages} pages")
+                Text("Total PDF: ${printSummary.totalPages} pages")
                 printSummary.pagesByBook.toSortedMap().forEach { (name, pages) ->
                     Text("$name: $pages pages", style = MaterialTheme.typography.bodySmall)
                 }
@@ -483,7 +502,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 if (printSummary.totalPages == 0) {
                     pdfFacts = null
                     message = "No facts are selected for the Final 70 yet."
-                } else printPicker.launch("MCQ-Books-Final-70.pdf")
+                } else printPicker.launch(when (printSelection) { FactsPrintSelection.FINAL_70 -> "MCQ-Books-Final-70.pdf"; FactsPrintSelection.TABLES -> "MCQ-Books-Tables.pdf"; FactsPrintSelection.BOTH -> "MCQ-Books-Final-70-and-Tables.pdf" })
             }) { Text("Save PDF") }
         },
         dismissButton = { TextButton(onClick = { printOptions = false; pdfFacts = null }) { Text("Cancel") } },
@@ -607,7 +626,7 @@ private fun ReaderTableCell(
         }
     }
     DropdownMenu(menu, { menu = false }) {
-        DropdownMenuItem(text = { Text("70") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
+        DropdownMenuItem(text = { Text("Tables") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
     }
