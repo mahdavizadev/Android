@@ -41,8 +41,7 @@ class FactsPrintPdfRendererInstrumentedTest {
         )
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pdfFile = File(context.filesDir, "facts-print-test-page.pdf")
-        val imageDirectory = context.getExternalFilesDir(null) ?: context.filesDir
-        val imageFile = File(imageDirectory, "facts-print-test-page.png")
+        val imageFile = File(context.filesDir, "facts-print-test-page.png")
         pdfFile.outputStream().use { output -> FactsPrintPdfRenderer(10, FactsPrintSelection.FINAL_70).write(sample, emptySet(), output) }
         ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
             PdfRenderer(descriptor).use { renderer ->
