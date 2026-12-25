@@ -86,11 +86,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val repo = remember { (context.applicationContext as McqApp).facts }
     val all by repo.readerFacts.collectAsStateWithLifecycle(initialValue = emptyList())
     val active = remember(all) { all.filterNot { it.deleted }.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) }
-    LaunchedEffect(active) {
-        printCounted = false
-        printSummary = FactsFinal70PdfSummary(0, emptyMap(), emptyMap())
-        pdfFacts = null
-    }
     val books = remember(active) { active.groupBy { it.book }.entries.sortedBy { entry -> entry.value.minOfOrNull { it.sortOrder } ?: Long.MAX_VALUE }.map { it.key } }
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("facts_reader", 0) }
@@ -125,6 +120,12 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var readerImages by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var noReaderImage by remember { mutableStateOf<Set<String>>(emptySet()) }
     val readerState = rememberLazyListState()
+
+    LaunchedEffect(active) {
+        printCounted = false
+        printSummary = FactsFinal70PdfSummary(0, emptyMap(), emptyMap())
+        pdfFacts = null
+    }
 
     LaunchedEffect(Unit) {
         round = prefs.getInt("round", 2).coerceIn(2, 4)
