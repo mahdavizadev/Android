@@ -535,7 +535,17 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 Text("PDF text size")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(9, 10, 11).forEach { size ->
-                        FilterChip(selected = pdfTextSize == size, onClick = { pdfTextSize = size }, label = { Text("$size pt") })
+                        FilterChip(selected = pdfTextSize == size, onClick = {
+                            pdfTextSize = size
+                            printCounted = false
+                            scope.launch {
+                                val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+                                pdfFacts = source
+                                val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(size, printSelection).measure(source, currentHard) } }
+                                result.onSuccess { printSummary = it; printCounted = true }
+                                    .onFailure { message = it.message ?: "Could not count pages." }
+                            }
+                        }, label = { Text("$size pt") })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
