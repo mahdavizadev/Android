@@ -78,7 +78,7 @@ jobs:
       - name: Run Facts unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
 
-      - name: Run Android regex regression test on an x86_64 emulator
+      - name: Run PDF and regex instrumentation tests on an arm64 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
