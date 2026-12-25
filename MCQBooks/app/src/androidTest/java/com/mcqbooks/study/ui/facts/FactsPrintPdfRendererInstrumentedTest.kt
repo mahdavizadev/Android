@@ -40,7 +40,7 @@ class FactsPrintPdfRendererInstrumentedTest {
 
     @Test
     fun syntheticPersianLongLineFourColumnTableAndPictureRenderSeparately() {
-        val picture = "$jpeg"
+        val picture = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
         val sample = listOf(
             fact("short-fa", "تشخیص DVT (deep vein thrombosis) است؛ پاسخ {{آمبولی ریه}}", 1),
             fact("long-fa", ("در بررسی hypoxemia و A-a gradient، پاسخ {{افزایش گرادیان}} است. ").repeat(8), 2),
