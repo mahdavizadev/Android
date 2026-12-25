@@ -101,7 +101,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
-            adb pull /sdcard/Android/data/com.mcqbooks.study/files/facts-print-test-page.png ./facts-print-test-page.png
+            adb exec-out run-as com.mcqbooks.study cat files/facts-print-test-page.png > ./facts-print-test-page.png
+test -s ./facts-print-test-page.png
 
       - name: Upload visual Facts PDF test page
         uses: actions/upload-artifact@v4
