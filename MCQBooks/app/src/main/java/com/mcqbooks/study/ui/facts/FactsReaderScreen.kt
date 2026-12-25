@@ -714,11 +714,21 @@ private fun ReaderTableCell(
 
 @Composable
 private fun ReaderFactImage(encoded: String, maxHeight: androidx.compose.ui.unit.Dp) {
-    val bitmap = remember(encoded) {
-        runCatching {
-            val bytes = Base64.getMimeDecoder().decode(encoded)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        }.getOrNull()
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, encoded) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = Base64.getMimeDecoder().decode(encoded)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+            }.getOrNull()
+        }
     }
     bitmap?.let {
         Image(it, "Fact illustration", Modifier.fillMaxWidth().heightIn(max = maxHeight))
