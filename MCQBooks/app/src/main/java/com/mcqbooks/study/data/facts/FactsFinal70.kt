@@ -7,8 +7,8 @@ import kotlinx.serialization.json.buildJsonObject
 
 const val FINAL_70_CHARS_PER_PAGE = 3500
 
-/** A line has no table coordinates. */
-fun FactEntity.isFactsLine(): Boolean = tableName.isBlank() && rowName.isBlank() && colName.isBlank()
+/** A line is anything that is not a complete table cell. */
+fun FactEntity.isFactsLine(): Boolean = !isFactsTableCell()
 
 /** A table cell has all three table coordinates. */
 fun FactEntity.isFactsTableCell(): Boolean = tableName.isNotBlank() && rowName.isNotBlank() && colName.isNotBlank()
