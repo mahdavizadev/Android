@@ -1,6 +1,12 @@
 name: MCQ Books Facts branch build
 
 on:
+  pull_request:
+    branches:
+      - mcq-books/print-tests-x86-ci-2026-12-25
+    paths:
+      - "MCQBooks/**"
+      - ".github/workflows/mcq-books-facts-build.yml"
   push:
     branches:
       - 'mcq-books/**'
