@@ -86,7 +86,7 @@ private fun isolateSegment(s: String, lineStart: Boolean): String {
                 return isolateSegment(s.substring(0, i), lineStart) + s[i] +
                     isolateSegment(s.substring(i + 1), false)
             }
-            if (partner < start) { start = partner; i = start; continue }
+            // A bracket opened before the first Latin character belongs to the RTL sentence.
             if (partner >= end) end = partner + 1
         }
         i++
