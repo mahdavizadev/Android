@@ -6,6 +6,7 @@ import java.util.Locale
 /** One bounded item in the chapter reader. Table headings and each table row are separate lazy items. */
 internal data class ReaderLine(
     val key: String,
+    val tableKey: String = "",
     val page: Int,
     val topic: String,
     val order: Long,
@@ -48,9 +49,11 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
             .sortedWith(compareBy<FactEntity>({ it.sortOrder }, { it.id }))
             .map { it.colName.trim() }
         val first = cells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@tableLoop
+        val tableId = "${first.tableName.trim().lowercase(Locale.ROOT)}|${first.topic}"
         val titleKey = "table-title-${first.id}"
         result += ReaderLine(
             key = titleKey,
+            tableKey = tableId,
             page = first.page,
             topic = first.topic,
             order = first.sortOrder,
@@ -63,6 +66,7 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
             val rowFirst = rowCells.minWithOrNull(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) ?: return@rowLoop
             result += ReaderLine(
                 key = "table-row-${rowFirst.id}",
+                tableKey = tableId,
                 page = rowFirst.page,
                 topic = rowFirst.topic,
                 order = rowFirst.sortOrder,
