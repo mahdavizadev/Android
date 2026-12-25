@@ -23,6 +23,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.Modifier
@@ -44,6 +48,31 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 
 private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
+
+private fun readerAnnotatedFactText(raw: String, hide: Boolean): AnnotatedString {
+    val rtl = containsPersianArabic(raw)
+    if (hide) return AnnotatedString(readerFactText(raw, true))
+    return buildAnnotatedString {
+        var from = 0
+        while (from < raw.length) {
+            val start = raw.indexOf("{{", from)
+            if (start < 0) {
+                append(readerBidiText(raw.substring(from), rtl))
+                break
+            }
+            append(readerBidiText(raw.substring(from, start), rtl))
+            val close = raw.indexOf("}}", start + 2)
+            if (close < 0) {
+                append(readerBidiText(raw.substring(start + 2), rtl))
+                break
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                append(readerBidiText(raw.substring(start + 2, close), rtl))
+            }
+            from = close + 2
+        }
+    }
+}
 
 @Composable
 fun FactsReaderScreen(onBack: () -> Unit) {
@@ -575,7 +604,7 @@ private fun ReaderFactLine(
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
     val raw = fact.displayText()
-    val shown = readerFactText(raw, hide && !revealed)
+    val shown = readerAnnotatedFactText(raw, hide && !revealed)
     // Detect direction from the original text so hiding it does not move the number to the left.
     val rtl = containsPersianArabic(raw)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -589,7 +618,7 @@ private fun ReaderFactLine(
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
             Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
             Column(Modifier.weight(1f)) {
-                Text(readerBidiText(shown, rtl), fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
+                Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
                     style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
                 if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -610,15 +639,16 @@ private fun ReaderTableCell(
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
-    val cellText = readerFactText(fact.displayText(), hide && !revealed)
-    val rtl = containsPersianArabic(cellText)
+    val rawCellText = fact.displayText()
+    val cellText = readerAnnotatedFactText(rawCellText, hide && !revealed)
+    val rtl = containsPersianArabic(rawCellText)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Column(
             modifier.combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true })
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(readerBidiText(cellText, rtl), modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp,
+            Text(cellText, modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp,
                 style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                     textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
