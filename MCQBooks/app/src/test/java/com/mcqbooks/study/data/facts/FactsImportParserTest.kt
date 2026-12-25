@@ -106,6 +106,31 @@ class FactsImportParserTest {
         assertEquals("true", json.getValue("final70").jsonPrimitive.content)
     }
 
+    @Test fun editedFactGetsAChoiceWhenTheFileChangesTextOrFinal70() {
+        val imported = ImportedFact("edited-1", "Book", "Topic", 1, "new source text", 2, "other", "", "", "", "", true, false, null, null)
+        val mine = imported.toEntity(1, 1).copy(
+            overridesJson = """{"text":"my saved wording","final70":false}"""
+        )
+        val conflict = factsImportConflict(mine, imported)!!
+        assertEquals("my saved wording", conflict.mineText)
+        assertFalse(conflict.mineFinal70)
+        assertEquals("new source text", conflict.fileText)
+        assertTrue(conflict.fileFinal70)
+        assertFalse(conflict.fileRemoved)
+        assertEquals("edited-1", conflict.id)
+    }
+
+    @Test fun editedFactListedForRemovalGetsAChoiceAndDefaultsToKeepingMine() {
+        val base = ImportedFact("edited-remove", "Book", "Topic", 1, "source", 2, "other", "", "", "", "", false, false, null, null)
+            .toEntity(1, 1)
+        val mine = base.copy(overridesJson = """{"text":"my wording"}""")
+        assertNull(factsImportConflict(base, null))
+        val conflict = factsImportConflict(mine, null)!!
+        assertEquals("my wording", conflict.mineText)
+        assertEquals("remove", conflict.fileText)
+        assertTrue(conflict.fileRemoved)
+    }
+
 
     @Test fun lastTodayReviewRoundTripsAllRangesTopicOrderAndCurrentPosition() {
         val saved = LastFactsReview(

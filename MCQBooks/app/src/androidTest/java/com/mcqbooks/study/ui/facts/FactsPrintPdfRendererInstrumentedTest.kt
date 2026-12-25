@@ -1,6 +1,11 @@
 package com.mcqbooks.study.ui.facts
 
 import com.mcqbooks.study.data.db.FactEntity
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,10 +22,41 @@ class FactsPrintPdfRendererInstrumentedTest {
         row: String = "",
         col: String = "",
         image: String? = null,
+        topic: String = "Test topic",
+        page: Int = 1,
     ) = FactEntity(
-        id, "Test book", "Test topic", 1, text, 2, "other", "",
+        id, "Test book", topic, page, text, 2, "other", "",
         table, row, col, true, false, null, image, "{}", false, order, 1L,
     ).copy(chapter = 1, chapterTitle = "Respiratory")
+
+
+    @Test
+    fun createsVisualPdfPageForPersianBidiAcceptanceExamples() {
+        val sample = listOf(
+            fact("aep", "پنومونی ائوزینوفیلیک حاد (AEP)", 1, topic = "پنومونی ائوزینوفیلیک حاد (AEP)", page = 121),
+            fact("ards", "شدت ARDS: خفیف 200-300، شدید <100", 2, topic = "پنومونی ائوزینوفیلیک حاد (AEP)", page = 121),
+            fact("three-lines", "خط اول برای بررسی عملکرد ریه\\nخط دوم شامل hypoxemia و PaCO2\\nخط سوم پایان متن", 3, topic = "پنومونی ائوزینوفیلیک حاد (AEP)", page = 121),
+            fact("d-dimer", "تست D-dimer", 4, topic = "تست D-dimer", page = 142),
+            fact("copd", "COPD: ائوزینوفیل ≥100 → افزودن ICS", 5, topic = "تست D-dimer", page = 142),
+        )
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pdfFile = File(context.getExternalFilesDir(null), "facts-print-test-page.pdf")
+        val imageFile = File(context.getExternalFilesDir(null), "facts-print-test-page.png")
+        FactsPrintPdfRenderer(10, FactsPrintSelection.FINAL_70).write(sample, emptySet(), pdfFile.outputStream())
+        ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfRenderer(descriptor).use { renderer ->
+                assertTrue(renderer.pageCount >= 1)
+                renderer.openPage(0).use { page ->
+                    val bitmap = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    imageFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    bitmap.recycle()
+                }
+            }
+        }
+        assertTrue(imageFile.exists() && imageFile.length() > 1000)
+        println("FACTS_PRINT_TEST_PAGE=" + imageFile.absolutePath)
+    }
 
     @Test
     fun shortPersianEnglishLinesHaveARepeatableFullPageCapacityAtTenPoints() {

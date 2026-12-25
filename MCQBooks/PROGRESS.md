@@ -280,3 +280,12 @@
 - Persian topic/table headings are right-aligned. Hidden-answer tap/reveal and hard-mark behavior remain wired to the same repository actions.
 - No database migration or changes to saved fact records, stars, Final 70 selections, Forgot marks, or study progress were introduced by the display changes.
 - App version is 1.2.3 / versionCode 13; application ID and fixed signing certificate are unchanged. CI build, Android unit tests, APK signature verification, and emulator regex test are pending.
+
+
+## 2026-12-25 — Facts print RTL and import conflict review (version 1.2.7)
+- Print: render Persian-containing topic headings as two independent runs, with the title right-aligned and the page label (p.N) placed to its left.
+- Print: reverse right-pointing arrows only in Persian-containing PDF display text (→ to ←, ⇒ to ⇐); stored fact text remains unchanged.
+- Print: retain the existing two-column order, RTL paragraph alignment, number isolation, answer markup rendering, and separate table section.
+- Import: detect edited text / Final 70 conflicts and edited facts listed in remove. The import summary shows the user's saved version and the file's proposed value. Keep mine is the default; Use the file's applies only to the selected fact.
+- Tests: add exact Persian/English arrow checks, edited-fact conflict tests, and an emulator test that renders a visual PDF acceptance page for artifact upload.
+- APK version: 1.2.7 (versionCode 17). Fixed application ID and signing certificate are unchanged.

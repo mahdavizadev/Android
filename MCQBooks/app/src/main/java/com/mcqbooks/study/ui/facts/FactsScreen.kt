@@ -112,6 +112,7 @@ fun FactsScreen(onBack: () -> Unit) {
     var zoomImage by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var importSummary by remember { mutableStateOf<FactsImportSummary?>(null) }
+    var resolvedImportIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var restored by remember { mutableStateOf<Int?>(null) }
     var addDefaults by remember { mutableStateOf(Triple("", "", "")) }
     var reviewScopeIds by remember { mutableStateOf<Set<String>?>(null) }
@@ -155,7 +156,7 @@ fun FactsScreen(onBack: () -> Unit) {
             runCatching {
                 val texts = uris.map { uri -> context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read selected file.") }
                 repo.importFiles(texts)
-            }.onSuccess { importSummary = it; status = null }.onFailure { status = it.message ?: "Import failed." }
+            }.onSuccess { importSummary = it; resolvedImportIds = emptySet(); status = null }.onFailure { status = it.message ?: "Import failed." }
         }
     }
     val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -488,8 +489,34 @@ fun FactsScreen(onBack: () -> Unit) {
     }
 
     importSummary?.let { s -> AlertDialog(onDismissRequest = { importSummary = null }, title = { Text("Import complete") },
-        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        text = { Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("New: ${s.new}\nUpdated: ${s.updated}\nUnchanged: ${s.unchanged}\nKept with your edits: ${s.keptWithChanges}\nMoved to Deleted: ${s.removed}\nEdited facts kept active: ${s.editedRemoved}")
+            if (s.conflicts.isNotEmpty()) {
+                Text("Your edited facts", fontWeight = FontWeight.Bold)
+                Text("Keep mine is the default. Choose Use the file's only when you want to replace your saved edit.")
+                s.conflicts.forEach { conflict ->
+                    val resolved = conflict.id in resolvedImportIds
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${conflict.id}", fontWeight = FontWeight.SemiBold)
+                            Text("Your version: ${conflict.mineText}", style = MaterialTheme.typography.bodySmall)
+                            Text("Your Final 70: ${if (conflict.mineFinal70) "Yes" else "No"}", style = MaterialTheme.typography.bodySmall)
+                            Text("File version: ${if (conflict.fileRemoved) "remove" else conflict.fileText}", style = MaterialTheme.typography.bodySmall)
+                            if (!conflict.fileRemoved) Text("File Final 70: ${if (conflict.fileFinal70) "Yes" else "No"}", style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (resolved) "File version applied" else "Keep mine (default)", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                                TextButton(enabled = !resolved, onClick = {
+                                    scope.launch {
+                                        runCatching { repo.useImportedConflict(conflict) }
+                                            .onSuccess { resolvedImportIds = resolvedImportIds + conflict.id }
+                                            .onFailure { status = it.message ?: "Could not apply imported fact." }
+                                    }
+                                }) { Text("Use the file's") }
+                            }
+                        }
+                    }
+                }
+            }
             if (s.keptOnRemoveIds.isNotEmpty()) {
                 Text("Kept active (these were listed in remove):", fontWeight = FontWeight.SemiBold)
                 s.keptOnRemoveIds.forEach { id ->
