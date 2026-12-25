@@ -38,9 +38,10 @@ class FactsFinal70PrintRulesTest {
     fun persianPdfArrowsAreReversedForDisplayWithoutChangingStoredTextOrEnglishArrows() {
         val stored = "جهت جریان → و نتیجه ⇒"
         assertEquals("جهت جریان ← و نتیجه ⇐", factsPdfDisplayText(stored))
-        assertEquals(stored, stored)
+        val storedFact = fact("arrows", stored, 7)
+        assertEquals(stored, storedFact.text)
         assertEquals("A → B ⇒ C", factsPdfDisplayText("A → B ⇒ C"))
-        assertTrue(factsPdfDisplayText("متن 200-300 و <100").contains("200-300 و <100"))
+        assertEquals("متن 200-300 و <100", factsPdfDisplayText("متن 200-300 و <100"))
     }
 
 }
