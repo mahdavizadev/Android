@@ -101,8 +101,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
-            adb shell pm list packages | grep -Fx "package:com.mcqbooks.study"
-            adb exec-out run-as com.mcqbooks.study cat files/facts-print-test-page.png > ./facts-print-test-page.png
+            adb shell pm list packages | grep "com.mcqbooks.study"
+            adb exec-out run-as com.mcqbooks.study.test cat files/facts-print-test-page.png > ./facts-print-test-page.png
             python3 - <<'PY'
             from pathlib import Path
             image = Path("facts-print-test-page.png").read_bytes()
