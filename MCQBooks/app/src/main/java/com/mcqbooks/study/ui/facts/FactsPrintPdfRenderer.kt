@@ -57,6 +57,7 @@ internal class FactsPrintPdfRenderer(
                     compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
                 )
                 chapters.forEach { (chapter, chapterFacts) ->
+                    cursor.chapter(book, chapter)
                     val title = chapterFacts.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
                     cursor.columnText(if (chapter == 0) "Facts" else if (title.isBlank()) "Chapter $chapter" else "Chapter $chapter: $title", book, 12f, true, 5f)
                     var topic: String? = null
@@ -74,6 +75,7 @@ internal class FactsPrintPdfRenderer(
             }
         }
 
+        val finalPages = cursor.pageCount
         if (selection != FactsPrintSelection.FINAL_70 && cells.isNotEmpty()) {
             cursor.startNewPage()
             cells.groupBy { it.book }.forEach { (book, bookCells) ->
@@ -82,16 +84,21 @@ internal class FactsPrintPdfRenderer(
                     compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
                 )
                 chapters.forEach { (chapter, chapterCells) ->
+                    cursor.chapter(book, chapter)
                     val chapterTitle = chapterCells.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
                     cursor.tableText(if (chapter == 0) "Tables" else if (chapterTitle.isBlank()) "Chapter $chapter" else "Chapter $chapter: $chapterTitle", book, 12f, true, 4f)
                     chapterCells.groupBy { it.tableName.trim() }.forEach { (name, tableCells) ->
-                        cursor.table(name, tableCells.filter { !it.deleted && it.displayFinal70() }, hardIds, book)
+                        val chosenCells = tableCells.filter { !it.deleted && it.displayFinal70() }
+                        cursor.table(name, chosenCells, hardIds, book)
+                        chosenCells.forEach { drawImage(cursor, it, book, true) }
                     }
                 }
             }
         }
         cursor.finish()
-        return doc to FactsFinal70PdfSummary(cursor.pageCount, cursor.bookPages(), cursor.chapterPages())
+        val tablePages = (cursor.pageCount - finalPages).coerceAtLeast(0)
+        val linePages = if (selection == FactsPrintSelection.TABLES) 0 else finalPages
+        return doc to FactsFinal70PdfSummary(cursor.pageCount, cursor.bookPages(), cursor.chapterPages(), linePages, tablePages)
     }
 
     private fun drawImage(cursor: Cursor, fact: FactEntity, book: String, table: Boolean) {
