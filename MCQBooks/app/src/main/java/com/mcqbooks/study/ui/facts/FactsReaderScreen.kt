@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -155,6 +155,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             }
         }
     }
+    val tableScrolls = remember(book, chapter) { HashMap<String, ScrollState>() }
+
     LaunchedEffect(book, chapter, lines.size) {
         if (chapter >= 0) {
             readerScrollReady = false
@@ -231,7 +233,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     Text(if (search || deletedView || chapter >= 0 || book != null) "‹ Back" else "Close")
                 }
                 Text(
-                    when { search -> "Search"; chapter >= 0 -> "Ch $chapter: ${currentChapter?.title.orEmpty()}"; book != null -> book!!; else -> "Facts" },
+                    when { search -> "Search"; chapter >= 0 -> "Ch $chapter: ${embeddedBidiText(currentChapter?.title.orEmpty())}"; book != null -> book!!; else -> "Facts" },
                     Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1
                 )
                 if (chapter >= 0) {
@@ -294,7 +296,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { openChapter(book!!, ch.number) }, modifier = Modifier.weight(1f)) {
                                     Column(Modifier.fillMaxWidth()) {
-                                        Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}: ${ch.title}", fontWeight = FontWeight.SemiBold)
+                                        Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}: ${embeddedBidiText(ch.title)}", fontWeight = FontWeight.SemiBold)
                                         Text("${ch.facts.size} facts  ·  $hard Hard  ·  $pages pages in 70", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
@@ -315,7 +317,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             if (line.topic != lastTopic) {
                                 item("topic-${line.key}") {
                                     val headingRtl = containsPersianArabic(line.topic)
-                                    Text(readerBidiText("${line.topic}   p.${line.page}", headingRtl),
+                                    Text("${readerBidiText(line.topic, headingRtl)}   ${isolateLtr("p.${line.page}")}",
                                         Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp),
                                         fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
                                         textAlign = if (headingRtl) TextAlign.Right else TextAlign.Left,
@@ -340,7 +342,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                         }
                                         val rtlColumns = line.table.any { containsPersianArabic(it.rowName + it.colName) }
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).border(0.7.dp, MaterialTheme.colorScheme.outlineVariant).height(IntrinsicSize.Min)) {
+                                            Row(Modifier.fillMaxWidth().horizontalScroll(tableScrolls.getOrPut(line.tableKey) { ScrollState(0) }).border(0.7.dp, MaterialTheme.colorScheme.outlineVariant).height(IntrinsicSize.Min)) {
                                                 TableHeaderCell(
                                                     if (line.tableTitle.contains("mechanism", true) || line.tableTitle.contains("hypoxemia", true)) "Mechanism" else "Item",
                                                     Modifier.width(190.dp), textSize
@@ -358,7 +360,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     val rowNumber = line.table.firstOrNull()?.let { factNumbers[it.id] } ?: 0
                                     val rowIn70 = line.table.all { it.displayFinal70() }
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min).border(0.7.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                                        Row(Modifier.fillMaxWidth().horizontalScroll(tableScrolls.getOrPut(line.tableKey) { ScrollState(0) }).height(IntrinsicSize.Min).border(0.7.dp, MaterialTheme.colorScheme.outlineVariant)) {
                                             Column(
                                                 Modifier.width(190.dp).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
                                                     .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant).padding(6.dp),
@@ -373,10 +375,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                         Text("70", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                 }
-                                                Text(readerBidiText(line.rowName.orEmpty(), rowRtl), fontSize = (textSize - 1).sp,
+                                                val nameRtl = containsPersianArabic(line.rowName.orEmpty())
+                                                Text(readerBidiText(line.rowName.orEmpty(), nameRtl), fontSize = (textSize - 1).sp,
                                                     fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth(),
                                                     textAlign = if (rowRtl) TextAlign.Right else TextAlign.Left,
-                                                    style = LocalTextStyle.current.copy(textDirection = if (rowRtl) TextDirection.Rtl else TextDirection.Ltr))
+                                                    style = LocalTextStyle.current.copy(textDirection = if (nameRtl) TextDirection.Rtl else TextDirection.Ltr))
                                             }
                                             line.tableColumns.forEach { col ->
                                                 val cell = rowCells[col]
@@ -543,13 +546,6 @@ private fun TableHeaderCell(label: String, modifier: Modifier, textSize: Int) {
 
 private fun tableColumnWidth(name: String): androidx.compose.ui.unit.Dp =
     if (name.contains("gradient", true) || name.contains("mechanism", true)) 150.dp else 112.dp
-
-/** Isolate Latin/number runs inside RTL paragraphs to stop punctuation and words jumping sides. */
-private fun readerBidiText(text: String, rtl: Boolean): String {
-    if (!rtl) return text
-    val ltrRun = Regex("[A-Za-z0-9][A-Za-z0-9._:/()%+\\-]*")
-    return ltrRun.replace(text) { match -> "\u2066${match.value}\u2069" }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
