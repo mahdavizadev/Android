@@ -76,6 +76,8 @@ internal class FactsPrintPdfRenderer(
         }
 
         val finalPages = cursor.pageCount
+        val finalBookPages = cursor.bookPages()
+        val finalChapterPages = cursor.chapterPages()
         if (selection != FactsPrintSelection.FINAL_70 && cells.isNotEmpty()) {
             cursor.startNewPage()
             cells.groupBy { it.book }.forEach { (book, bookCells) ->
@@ -98,7 +100,7 @@ internal class FactsPrintPdfRenderer(
         cursor.finish()
         val tablePages = (cursor.pageCount - finalPages).coerceAtLeast(0)
         val linePages = if (selection == FactsPrintSelection.TABLES) 0 else finalPages
-        return doc to FactsFinal70PdfSummary(cursor.pageCount, cursor.bookPages(), cursor.chapterPages(), linePages, tablePages)
+        return doc to FactsFinal70PdfSummary(cursor.pageCount, finalBookPages, finalChapterPages, linePages, tablePages)
     }
 
     private fun drawImage(cursor: Cursor, fact: FactEntity, book: String, table: Boolean) {
