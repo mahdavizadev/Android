@@ -102,7 +102,7 @@ jobs:
           script: |
             gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
             adb exec-out run-as com.mcqbooks.study cat files/facts-print-test-page.png > ./facts-print-test-page.png
-test -s ./facts-print-test-page.png
+            test -s ./facts-print-test-page.png
 
       - name: Upload visual Facts PDF test page
         uses: actions/upload-artifact@v4
