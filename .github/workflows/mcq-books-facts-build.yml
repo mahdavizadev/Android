@@ -111,12 +111,24 @@ jobs:
             print(f"Validated visual PDF test PNG: {len(image)} bytes")
             PY
 
+      - name: Upload emulator test reports for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-1.2.8-emulator-test-reports
+          path: |
+            MCQBooks/app/build/outputs/androidTest-results/connected/debug/**/*.xml
+            MCQBooks/app/build/reports/androidTests/connected/debug/**
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Upload visual Facts PDF test page
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: MCQ-Books-1.2.8-Facts-print-test-page
           path: facts-print-test-page.png
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Report unit and instrumentation test totals
