@@ -236,7 +236,7 @@ internal class FactsPrintPdfRenderer(
             val scale = min(1f, maxWidth / bitmap.width.toFloat())
             val w = bitmap.width * scale
             val h = bitmap.height * scale
-            if (y + h > BOTTOM) switchColumn()
+            if (y + h > BOTTOM) { if (table) startNewPage() else switchColumn() }
             val left = if (table) M else x()
             canvas!!.drawBitmap(bitmap, null, RectF(left, y, left + w, y + h), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             y += h + 5f
@@ -263,7 +263,7 @@ internal class FactsPrintPdfRenderer(
             val firstRowH = rows.firstOrNull()?.let { row ->
                 val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
                 (listOf(row) + columns.map { rowCells[it]?.displayText().orEmpty() }).mapIndexed { i, v ->
-                    layout(styled(v), widths[i + 1] - 8f, bodySize.toFloat(), i == 0, containsPersianArabic(v)).height
+                    layout(styled(v), widths[i] - 8f, bodySize.toFloat(), i == 0, containsPersianArabic(v)).height
                 }.maxOrNull() ?: 16
             } ?: 16
             if (y + titleH + bodySize + 14 + firstRowH + 10 > BOTTOM) startNewPage()
