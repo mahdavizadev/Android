@@ -27,7 +27,25 @@ data class ImportedFact(
 }
 
 data class FactsImportBatch(val facts: List<ImportedFact>, val removeIds: Set<String>)
-data class FactsImportSummary(val new: Int, val updated: Int, val unchanged: Int, val keptWithChanges: Int, val removed: Int, val editedRemoved: Int, val keptOnRemoveIds: List<String> = emptyList())
+data class FactsImportConflict(
+    val id: String,
+    val mineText: String,
+    val mineFinal70: Boolean,
+    val fileText: String,
+    val fileFinal70: Boolean,
+    val fileRemoved: Boolean = false,
+    val incoming: ImportedFact? = null,
+)
+data class FactsImportSummary(
+    val new: Int,
+    val updated: Int,
+    val unchanged: Int,
+    val keptWithChanges: Int,
+    val removed: Int,
+    val editedRemoved: Int,
+    val keptOnRemoveIds: List<String> = emptyList(),
+    val conflicts: List<FactsImportConflict> = emptyList(),
+)
 
 object FactsImportParser {
     fun parse(files: List<String>): FactsImportBatch {
