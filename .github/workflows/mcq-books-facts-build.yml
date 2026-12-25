@@ -59,7 +59,7 @@ jobs:
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='14' versionName='1.2.4'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='15' versionName='1.2.5'"
           test -s MCQBooks/debug.keystore.base64
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/mcq-apk-cert.txt
           ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
@@ -70,7 +70,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.2.4-Facts-APK
+          name: MCQ-Books-1.2.5-Facts-APK
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
