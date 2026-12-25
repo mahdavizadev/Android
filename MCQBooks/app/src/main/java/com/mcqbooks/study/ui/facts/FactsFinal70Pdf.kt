@@ -299,5 +299,8 @@ internal fun factsPdfChapterKey(book: String, chapter: Int): String = book + "\u
 
 
 /** Presentation-only arrow correction for Persian PDF text; stored fact text is never changed. */
-internal fun factsPdfDisplayText(value: String): String =
-    if (containsPersianArabic(value)) value.replace("→", "←").replace("⇒", "⇐") else value
+internal fun factsPdfDisplayText(value: String): String {
+    val rtl = containsPersianArabic(value)
+    val arrowsCorrected = if (rtl) value.replace("→", "←").replace("⇒", "⇐") else value
+    return readerBidiText(arrowsCorrected, rtl)
+}
