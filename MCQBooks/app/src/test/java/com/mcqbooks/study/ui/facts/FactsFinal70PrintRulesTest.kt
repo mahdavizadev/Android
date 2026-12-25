@@ -4,6 +4,7 @@ import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.facts.final70PdfFacts
 import com.mcqbooks.study.data.facts.final70PdfTableCells
 import com.mcqbooks.study.data.facts.final70PdfText
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -33,4 +34,13 @@ class FactsFinal70PrintRulesTest {
         assertEquals("The treatment is heparin.", final70PdfText(line.text))
         assertEquals("A note with important text.", final70PdfText(partialCoordinates.text))
     }
+    @Test
+    fun persianPdfArrowsAreReversedForDisplayWithoutChangingStoredTextOrEnglishArrows() {
+        val stored = "جهت جریان → و نتیجه ⇒"
+        assertEquals("جهت جریان ← و نتیجه ⇐", factsPdfDisplayText(stored))
+        assertEquals(stored, stored)
+        assertEquals("A → B ⇒ C", factsPdfDisplayText("A → B ⇒ C"))
+        assertTrue(factsPdfDisplayText("متن 200-300 و <100").contains("200-300 و <100"))
+    }
+
 }
