@@ -42,7 +42,9 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     private val prefs = context.getSharedPreferences("facts_ui", Context.MODE_PRIVATE)
     val facts: Flow<List<FactEntity>> = dao.observeAllFacts()
     val readerFacts: Flow<List<FactEntity>> = readerDao.observeReaderFacts()
-    suspend fun allFactsForPdf(): List<FactEntity> = dao.allFacts()
+    suspend fun allFactsForPdf(): List<FactEntity> = readerDao.allReaderFacts()
+    /** Must be called from Dispatchers.IO; only one image blob is read per request. */
+    fun imageForPdf(id: String): String? = readerDao.imageForPrint(id)
     suspend fun readerImages(ids: List<String>): Map<String, String> {
         if (ids.isEmpty()) return emptyMap()
         return readerDao.visibleFactsWithImages(ids).mapNotNull { fact ->
