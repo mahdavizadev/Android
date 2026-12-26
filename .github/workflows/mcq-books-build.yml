@@ -1,13 +1,4 @@
-# Rebuild after correcting history reconciliation DAO receiver.
-# Include legacy all-time counter fields in progress backup regression tests.
-# Progress durability regression coverage and exact-commit verification.
-# Trigger CI for every final patch revision before review.
-# Rebuild after robust interpolation normalization.
-# AI chapter-map integration verification; final validation of documented feature commit.
-# PNG image-output compatibility fix: validate the exact final PR head.
-# Final verification: corrected interactive quiz selection state and five palettes.
-# Compact edit icon for book rename.
-# Library visual polish: refined cards + cleaner header (1.3.8).
+# Library visual polish: refined cards + cleaner header + overall progress (1.3.8).
 name: Build MCQ Books APK
 
 on:
@@ -18,42 +9,9 @@ on:
     paths:
       - ".github/workflows/mcq-books-build.yml"
       - "MCQ Books.rar"
-      - "mcq-zero-questions-fix.patch"
-      - "mcq-chapter-map-*.py"
-      - "MCQBooks/PROGRESS.md"
-      - "mcq-chapter-map-*.kt"
-      - "mcq-text-package-import.py.lzma.b64"
-      - "apply-mcq-chapter-map.py"
-      - "mcq-markdown-import.py"
-      - "mcq-markdown-html-table-fix.py"
-      - "mcq-study-ui-fix.py"
-      - "mcq-study-answer-toolbar.py"
-      - "mcq-study-simplify-controls.py"
-      - "mcq-study-followup-controls.py"
-      - "mcq-chapter-completion-floating-start.py"
-      - "mcq-markdown.patch.xz.b64.*"
-      - "mcq-question-recovery.patch.xz.b64"
-      - "mcq-font-size-and-typography.patch.xz.b64"
-      - "mcq-rtl-option-alignment.patch.xz.b64"
-      - "mcq-round-history.patch.xz.b64"
-      - "mcq-book-audit.patch.xz.b64"
-      - "mcq-round-ui-audit.patch.xz.b64"
-      - "mcq-round-ui-audit-hotfix.patch.xz.b64"
-      - "mcq-round-auto-advance.patch.xz.b64"
-      - "mcq-round-extra-star-filters.patch.xz.b64"
-      - "validate-kotlin-escapes.py"
-      - "mcq-progress-safety.py"
-      - "mcq-progress-ui-inspect.py"
-      - "mcq-progress-ring.py"
-      - "mcq-compact-library.py"
       - "mcq-library-visual-polish.py"
-      - "mcq-text-manifest-editor.py"
-      - "mcq-text-manifest-editor.patch.*.b64"
-      - "mcq-ai-question-editor.py"
-      - "mcq-ai-question-editor.patch.xz.b64"
-      - "mcq-question-integrity-inspect.py"
-      - "mcq-question-integrity-apply.py"
-      - "mcq-question-integrity-quickfix.py"
+      - "mcq-library-overall-progress.py"
+      - "MCQBooks/PROGRESS.md"
   workflow_dispatch:
 
 permissions:
@@ -129,15 +87,15 @@ jobs:
 
       - name: Apply library visual polish (refined cards + cleaner header)
         run: |
-          # Applied late so it overrides earlier compact-library / progress-ring card changes
           python mcq-library-visual-polish.py
           grep -q 'CircularProgressIndicator' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           grep -q 'progressPct' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
 
-      # NOTE: The rest of the original workflow steps remain unchanged.
-      # This minimal workflow is intentionally temporary for the visual-polish branch
-      # so CI can validate the new LibraryScreen changes without duplicating the
-      # entire long pipeline. Full pipeline can be restored after visual review.
+      - name: Apply overall library progress header
+        run: |
+          python mcq-library-overall-progress.py
+          grep -q 'OverallProgressHeader' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q 'overall_progress' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
 
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks || true
