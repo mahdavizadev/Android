@@ -298,3 +298,9 @@
 - CI locates the generated PNG under `/sdcard/Android/data`, pulls it from the emulator, and validates the PNG signature and minimum file size before uploading. A shell error message can no longer be mistaken for a successful image artifact.
 - The PDF content and app behavior are unchanged; this only repairs test-artifact export.
 - Pending: exact-commit emulator run, all 173 tests, and visual inspection of the exported page.
+
+## 2026-12-26 — Final 70 JSON export
+- Added a Facts menu action to export marked lines and marked table cells in the existing mcqbooks-facts v1 JSON format.
+- Export uses effective user edits and excludes deleted facts.
+- Added regression coverage for marked lines, marked cells, edited facts, deleted facts, and PDF bidirectional text rules.
+- App version: 1.2.8 (versionCode 18). Build and signing passed on the first 1.2.8 CI attempt; unit-test compilation then exposed a missing assertTrue import, fixed in commit 4337230. Re-run CI before distributing the APK.
