@@ -23,12 +23,15 @@ import com.mcqbooks.study.data.facts.final70PdfTableCells
 import java.io.OutputStream
 import kotlin.math.max
 import kotlin.math.min
+import java.util.Locale
 
 internal enum class FactsPrintSelection { FINAL_70, TABLES, BOTH }
 
 internal class FactsPrintPdfRenderer(
     private val textSizePt: Int = 10,
     private val selection: FactsPrintSelection = FactsPrintSelection.FINAL_70,
+    private val imageLoader: (String) -> String? = { null },
+    private val joinBooks: Boolean = false,
 ) {
     init { require(textSizePt in 9..11) }
 
@@ -81,20 +84,26 @@ internal class FactsPrintPdfRenderer(
         val finalChapterPages = cursor.chapterPages()
         if (selection != FactsPrintSelection.FINAL_70 && cells.isNotEmpty()) {
             cursor.startNewPage()
-            cells.groupBy { it.book }.forEach { (book, bookCells) ->
+            val chosen = cells.filter { !it.deleted && it.displayFinal70() }
+            if (joinBooks) {
                 cursor.clearChapter()
-                cursor.tableText(embeddedBidiText(book), book, 15f, true, 6f)
-                val chapters = bookCells.groupBy { it.chapter }.entries.sortedWith(
-                    compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
-                )
-                chapters.forEach { (chapter, chapterCells) ->
-                    cursor.chapter(book, chapter)
-                    val chapterTitle = chapterCells.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
-                    cursor.tableText(embeddedBidiText(if (chapter == 0) "Tables" else if (chapterTitle.isBlank()) "Chapter $chapter" else "Chapter $chapter: $chapterTitle"), book, 12f, true, 4f)
-                    chapterCells.groupBy { it.tableName.trim() }.forEach { (name, tableCells) ->
-                        val chosenCells = tableCells.filter { !it.deleted && it.displayFinal70() }
-                        cursor.table(name, chosenCells, hardIds, book)
-                        chosenCells.forEach { drawImage(cursor, it, book, true) }
+                cursor.tableText("All books", "All books", 15f, true, 6f)
+                chosen.groupBy { it.tableName.trim().lowercase(Locale.ROOT) }.toSortedMap().forEach { (_, tableCells) ->
+                    val name = tableCells.firstOrNull()?.tableName?.trim().orEmpty()
+                    val printableRows = tableCells.map { fact ->
+                        fact.copy(rowName = "${fact.book} · p.${fact.page} · ${fact.rowName}")
+                    }
+                    cursor.table(name, printableRows, hardIds, "All books")
+                    tableCells.forEach { drawImage(cursor, it, "All books", true) }
+                }
+            } else {
+                chosen.groupBy { it.book }.toSortedMap().forEach { (book, bookCells) ->
+                    cursor.clearChapter()
+                    cursor.tableText(embeddedBidiText(book), book, 15f, true, 6f)
+                    bookCells.groupBy { it.tableName.trim().lowercase(Locale.ROOT) }.toSortedMap().forEach { (_, tableCells) ->
+                        val name = tableCells.firstOrNull()?.tableName?.trim().orEmpty()
+                        cursor.table(name, tableCells, hardIds, book)
+                        tableCells.forEach { drawImage(cursor, it, book, true) }
                     }
                 }
             }
@@ -106,7 +115,7 @@ internal class FactsPrintPdfRenderer(
     }
 
     private fun drawImage(cursor: Cursor, fact: FactEntity, book: String, table: Boolean) {
-        val encoded = fact.image?.takeIf { it.isNotBlank() } ?: return
+        val encoded = (fact.image ?: imageLoader(fact.id))?.takeIf { it.isNotBlank() } ?: return
         val bytes = runCatching { Base64.decode(encoded.substringAfter("base64,", encoded), Base64.DEFAULT) }.getOrNull() ?: return
         val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return
         cursor.image(bitmap, book, table)
@@ -298,14 +307,15 @@ internal class FactsPrintPdfRenderer(
         fun table(title: String, source: List<FactEntity>, hardIds: Set<String>, book: String) {
             if (source.isEmpty()) return
             if (page == null || column != 0) { if (page != null) startNewPage() else ensure() }
-            val columns = source.sortedBy { it.sortOrder }.map { it.colName }.distinct()
-            val rows = source.map { it.rowName }.distinct()
+            fun norm(value: String) = value.trim().lowercase(Locale.ROOT)
+            val columns = source.sortedBy { it.sortOrder }.distinctBy { norm(it.colName) }.map { it.colName.trim() }
+            val rows = source.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).distinctBy { norm(it.rowName) }.map { it.rowName.trim() }
             val rowWidth = min(112f, FULL * .22f)
             val widths = listOf(rowWidth - 30f, 30f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
             val titleH = layout(styled(title), FULL, bodySize + 1f, true, containsPersianArabic(title), alignRight = true).height
             val firstRowH = rows.firstOrNull()?.let { row ->
-                val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
-                (listOf(row, "1") + columns.map { rowCells[it]?.displayText().orEmpty() }).mapIndexed { i, v ->
+                val rowCells = source.filter { norm(it.rowName) == norm(row) }.associateBy { norm(it.colName) }
+                (listOf(row, "1") + columns.map { rowCells[norm(it)]?.displayText().orEmpty() }).mapIndexed { i, v ->
                     layout(styled(v), widths[i] - 8f, bodySize.toFloat(), i == 0, containsPersianArabic(v)).height
                 }.maxOrNull() ?: 16
             } ?: 16
@@ -315,9 +325,9 @@ internal class FactsPrintPdfRenderer(
             val header = listOf("Row", "№") + columns
             drawTableRow(header, widths, book, true)
             rows.forEachIndexed { index, row ->
-                val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
+                val rowCells = source.filter { norm(it.rowName) == norm(row) }.associateBy { norm(it.colName) }
                 val values = listOf(row, isolateLtr((index + 1).toString())) + columns.map { col ->
-                    rowCells[col]?.let { cell ->
+                    rowCells[norm(col)]?.let { cell ->
                         (if (cell.id in hardIds) "▲ " else "") + cell.displayText()
                     }.orEmpty()
                 }
