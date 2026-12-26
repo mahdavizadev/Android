@@ -59,6 +59,20 @@ class FactsReaderModelTest {
         assertEquals(listOf("Week", "Topic"), tableRows.first().tableColumns)
     }
 
+    @Test fun allBooksTableKeepsBookAndPageOnEachJoinedRow() {
+        val rows = listOf(
+            fact("a", page = 2, table = "Pathology: Heart", row = "Function", col = "Finding", topic = "A").copy(book = "Book A", text = "Normal"),
+            fact("b", page = 8, table = "pathology: heart", row = "Function", col = "Finding", topic = "B").copy(book = "Book B", text = "Reduced"),
+        )
+        val lines = buildAllBooksTableLines(rows, "Pathology: Heart")
+        assertEquals(1, lines.count { it.tableTitle != null })
+        val joinedRows = lines.filter { it.rowName != null }
+        assertEquals(2, joinedRows.size)
+        assertTrue(joinedRows.any { it.rowName!!.contains("Book A") && it.rowName!!.contains("p.2") })
+        assertTrue(joinedRows.any { it.rowName!!.contains("Book B") && it.rowName!!.contains("p.8") })
+        assertEquals(setOf("Normal", "Reduced"), joinedRows.map { it.table.single().text }.toSet())
+    }
+
     @Test fun wholeBookTableMatchesColumnAndRowNamesIgnoringCaseAndOuterSpaces() {
         val rows = listOf(
             fact("a", page = 1, table = "Pathology: Heart", row = " Left ventricle ", col = " Function ", topic = "Chapter 1"),
