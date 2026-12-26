@@ -1,0 +1,51 @@
++                )
+                 TextButton(onClick = { menu = true }) { Text("Menu") }
+             }
+             when {
+@@ -418,16 +476,32 @@
+                     }
+                 }
+                 chapter == -1 && book == null -> {
+-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+-                        Text("Round", fontWeight = FontWeight.SemiBold)
+-                        Spacer(Modifier.width(8.dp))
+-                        (2..4).forEach { n -> FilterChip(selected = round == n, onClick = { round = n; prefs.edit().putInt("round", n).apply(); scope.launch { repo.ensureRound(n); refreshMarks() } }, label = { Text("$n") }) }
+-                        Spacer(Modifier.weight(1f))
+-                        TextButton(onClick = {
+-                            val b = prefs.getString("last_book", null)
+-                            val c = prefs.getInt("last_chapter", -1)
+-                            if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)
+-                        }) { Text("Continue") }
++                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
++                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                            Text("Round $round", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
++                            Spacer(Modifier.width(8.dp))
++                            (2..4).forEach { n ->
++                                FilterChip(
++                                    selected = round == n,
++                                    onClick = { trySetRound(n) },
++                                    enabled = n <= round || (n == round + 1 && allChaptersDoneForRound),
++                                    label = { Text("$n") },
++                                )
++                            }
++                            Spacer(Modifier.weight(1f))
++                            TextButton(onClick = {
++                                val b = prefs.getString("last_book", null)
++                                val c = prefs.getInt("last_chapter", -1)
++                                if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)
++                            }) { Text("Continue") }
++                        }
++                        Text(
++                            if (allChaptersDoneForRound) "Round $round complete for all books — you can move to the next round."
++                            else "Round $round progress: $booksDoneCount/${books.size} books fully done. Next round unlocks when every chapter is Done.",
++                            style = MaterialTheme.typography.bodySmall,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant,
++                            modifier = Modifier.padding(bottom = 4.dp),
++                        )
+                     }
+                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                         items(books, key = { it }) { name ->
+@@ -436,10 +510,18 @@
+                             val hard = rows.count { it.id in currentHard }
+                             val bookChapters = rows.map { it.chapter }.distinct()
+                             val completed = bookChapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == name && it.chapter == ch && it.done } }

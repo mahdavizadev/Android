@@ -1,0 +1,24 @@
+                                 }
+-                                if (isDone) Text("✓", color = MaterialTheme.colorScheme.primary)
++                                Text(
++                                    if (isDone) "Done ✓" else "Open",
++                                    color = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
++                                    style = MaterialTheme.typography.labelMedium,
++                                    modifier = Modifier.padding(end = 8.dp),
++                                )
+                             }
+                             HorizontalDivider()
+                         }
+@@ -610,7 +705,11 @@
+                                     .onFailure { pdfFacts = null; message = it.message ?: "Could not calculate the PDF page count." }
+                             }
+                         }
+-                        "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }
++                        "Round" -> {
++                            // Advance one step when allowed; otherwise explain what is left.
++                            val target = if (round >= 4) 2 else round + 1
++                            trySetRound(target)
++                        }
+                         "Deleted" -> deletedView = true
+                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
+                         "Add fact" -> adding = true
