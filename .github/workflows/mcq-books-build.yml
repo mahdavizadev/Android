@@ -1,12 +1,19 @@
+# Rebuild after correcting history reconciliation DAO receiver.
+# Include legacy all-time counter fields in progress backup regression tests.
+# Progress durability regression coverage and exact-commit verification.
 # Trigger CI for every final patch revision before review.
+# Rebuild after robust interpolation normalization.
 # AI chapter-map integration verification; final validation of documented feature commit.
 # PNG image-output compatibility fix: validate the exact final PR head.
+# Final verification: corrected interactive quiz selection state and five palettes.
+# Compact edit icon for book rename.
 name: Build MCQ Books APK
 
 on:
   push:
     branches:
       - mcq-books/**
+      - '!mcq-books/facts-fixes-2026-12-23'
     paths:
       - ".github/workflows/mcq-books-build.yml"
       - "MCQ Books.rar"
@@ -17,6 +24,12 @@ on:
       - "mcq-text-package-import.py.lzma.b64"
       - "apply-mcq-chapter-map.py"
       - "mcq-markdown-import.py"
+      - "mcq-markdown-html-table-fix.py"
+      - "mcq-study-ui-fix.py"
+      - "mcq-study-answer-toolbar.py"
+      - "mcq-study-simplify-controls.py"
+      - "mcq-study-followup-controls.py"
+      - "mcq-chapter-completion-floating-start.py"
       - "mcq-markdown.patch.xz.b64.*"
       - "mcq-question-recovery.patch.xz.b64"
       - "mcq-font-size-and-typography.patch.xz.b64"
@@ -28,6 +41,17 @@ on:
       - "mcq-round-auto-advance.patch.xz.b64"
       - "mcq-round-extra-star-filters.patch.xz.b64"
       - "validate-kotlin-escapes.py"
+      - "mcq-progress-safety.py"
+      - "mcq-progress-ui-inspect.py"
+      - "mcq-progress-ring.py"
+      - "mcq-compact-library.py"
+      - "mcq-text-manifest-editor.py"
+      - "mcq-text-manifest-editor.patch.*.b64"
+      - "mcq-ai-question-editor.py"
+      - "mcq-ai-question-editor.patch.xz.b64"
+      - "mcq-question-integrity-inspect.py"
+      - "mcq-question-integrity-apply.py"
+      - "mcq-question-integrity-quickfix.py"
   workflow_dispatch:
 
 permissions:
@@ -35,6 +59,7 @@ permissions:
 
 jobs:
   build:
+    if: github.ref != 'refs/heads/mcq-books/facts-fixes-2026-12-23'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,6 +124,9 @@ jobs:
           text = text.replace('fun manualId(page: Int, box: NormBox): String = "m" + autoId(page, columnOf(box), yPerMille(box))', 'fun manualId(page: Int, box: NormBox): String = "m" + autoId(page, columnOf(box), yPerMille(box)).removePrefix("p")')
           ids.write_text(text)
           PY
+
+      - name: Inspect book progress UI insertion points
+        run: python mcq-progress-ui-inspect.py
 
       - name: Apply zero-question extraction fix
         run: |
@@ -270,6 +298,138 @@ jobs:
           git apply --check --directory=MCQBooks mcq-round-extra-star-filters.patch
           git apply --directory=MCQBooks mcq-round-extra-star-filters.patch
 
+      - name: Fix compact HTML tables in Markdown imports
+        run: |
+          python mcq-markdown-html-table-fix.py
+          python -m py_compile MCQBooks/app/src/main/python/extract_mcq.py
+
+      - name: Keep study controls visible and polish structured JSON question rendering
+        run: |
+          python mcq-study-ui-fix.py
+          grep -q 'val showChrome = true' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          ! grep -q 'delay(4000)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'QUESTION' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
+      - name: Add green correct-answer marker and move study controls above the question
+        run: |
+          python mcq-study-answer-toolbar.py
+          python - <<'PY'
+          from pathlib import Path
+          study = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt")
+          source = study.read_text(encoding="utf-8")
+          old = "        AnimatedVisibility(\n            visible = revealed,\n"
+          new = (
+              "        val structuredTextQuestion = question.imagePath?.startsWith(\"images/text_\") == true\n"
+              "        AnimatedVisibility(\n"
+              "            visible = revealed && !(structuredTextQuestion && !question.answerLabel.isNullOrBlank() && question.answerImagePath == null),\n"
+          )
+          if source.count(old) != 1:
+              raise SystemExit("Could not identify the answer panel for compact JSON answer display")
+          study.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+          grep -q 'correctAnswerLabel.matchesOption' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+          grep -q 'Alignment.TopEnd' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          ! grep -q 'delay(250)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+
+      - name: Fix answer reveal, enable quiz options, and add five color themes
+        run: |
+          python mcq-interactive-quiz-themes.py
+          grep -q 'correctAnswerLabel = question.answerLabel' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onOptionSelected' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+          grep -q 'ThemePalette.LAVENDER' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/theme/Theme.kt
+          grep -q 'ThemePalette.AMBER' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/settings/SettingsScreen.kt
+
+      - name: Simplify study controls and collapse chapter details
+        run: |
+          python mcq-study-simplify-controls.py
+          grep -q 'onOptionSelected = { _ -> viewModel.markSeen(question) }' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Show more' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+          ! grep -q 'text = stringResource(if (revealed) R.string.study_hide_answer else R.string.show_answer)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+
+      - name: Add auto-next, star position, and question label
+        run: |
+          python mcq-study-followup-controls.py
+          grep -q 'viewModel.markSeen(item)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Move star button to bottom' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'Chapter \${question.chapter} · Question \${question.number}' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onOptionSelected(option.label, isCorrect)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
+      - name: Return to book after chapter completion and keep study action floating
+        run: |
+          python mcq-chapter-completion-floating-start.py
+          grep -q 'val chapterFinished =' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'if (chapterFinished)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'tonalElevation = 2.dp' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+          grep -q 'weight(1f)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/SessionSheet.kt
+
+      - name: Harden progress persistence and backup-history recovery
+        run: |
+          python mcq-progress-safety.py
+          grep -q 'viewModel.markSeen(question)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'updatedAt <= :time' MCQBooks/app/src/main/java/com/mcqbooks/study/data/db/Daos.kt
+          grep -q 'reconcileHistoryCounters(row.id)' MCQBooks/app/src/main/java/com/mcqbooks/study/data/progress/ProgressStore.kt
+          grep -q 'assertEquals(1, a.seenCount)' MCQBooks/app/src/test/java/com/mcqbooks/study/ProgressTest.kt
+
+      - name: Add persistent book-wide circular progress ring
+        run: |
+          python mcq-progress-ring.py
+          grep -q 'val bookProgress by viewModel.bookProgress.collectAsStateWithLifecycle()' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'CircularProgressIndicator' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/ChapterListScreen.kt
+          grep -q 'mutableBookProgress.value' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyViewModel.kt
+          grep -q 'private var progressBookId: Long? = null' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyViewModel.kt
+
+      - name: Compact library book cards and remove repeated audit notices
+        run: |
+          python mcq-compact-library.py
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt").read_text(encoding="utf-8")
+          start = source.index("private fun BookCard(")
+          end = source.index("private fun ImportCard", start)
+          card = source[start:end]
+          assert "ui_chapters_verified" not in card
+          assert "ui_no_pages" not in card
+          assert "book_seen" in card and "ui_starred_count" in card
+          assert "SoftProgress(" in card
+          print("Compact library card checks passed.")
+          PY
+
+      - name: Verify rename action on compact book cards
+        run: |
+          grep -q 'private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q 'text = "✎"' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q '.clickable(onClick = onRename)' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          echo 'Compact card rename action verified.'
+
+      - name: Apply embedded manifest and text question editor
+        run: |
+          python mcq-text-manifest-editor.py
+          test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q 'parseManifest' MCQBooks/app/src/main/java/com/mcqbooks/study/data/importer/TextPackageParser.kt
+          grep -q 'manualExpectedCountsFromMetadata' MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/BookStore.kt
+          grep -q 'textSourceJson' MCQBooks/app/src/main/java/com/mcqbooks/study/data/progress/Progress.kt
+          echo 'Embedded manifest, manual expected counts, text editor, and backup wiring verified.'
+          python - <<'PY'
+          from pathlib import Path
+          test = Path("MCQBooks/app/src/test/java/com/mcqbooks/study/data/importer/TextQuestionNumberingTest.kt")
+          source = test.read_text(encoding="utf-8")
+          old = '        assertEquals(ids, deleteTextQuestionNumber(rows, "extractor-b", true).map { it.qid }.toSet())'
+          new = '        assertEquals(ids - "extractor-b", deleteTextQuestionNumber(rows, "extractor-b", true).map { it.qid }.toSet())'
+          if source.count(old) != 1:
+              raise SystemExit("Could not find the incorrect deletion assertion in TextQuestionNumberingTest")
+          test.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+          echo 'Corrected the deletion test to expect the deleted qid to be absent while surviving qids remain stable.'
+
+      - name: Add before/after insertion and AI question import
+        run: |
+          python mcq-ai-question-editor.py
+          grep -q 'Import AI JSON' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q 'Copy AI question prompt' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q '＋ Insert before' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q '＋ Insert after' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          grep -q 'mcqbooks_question_v1' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/book/TextQuestionEditorSheet.kt
+          echo 'Question insertion controls and strict AI JSON import verified.'
       - name: Inspect RTL option layout source
         run: |
           echo "=== Kotlin files containing Persian option markers ==="
@@ -302,6 +462,23 @@ jobs:
           echo "===== DATABASE / IMPORT / EXPORT / BACKUP REFERENCES ====="
           grep -R -n -E 'ProgressStore|backup|restore|export|import.*progress|answerLabel|starred|seenCount|starHits|expectedQuestionCount|expected_question_count|review_flags|needs_review' MCQBooks/app/src/main/java/com/mcqbooks/study --include='*.kt' | head -500 || true
 
+      - name: Inspect exact question-integrity UI and validation sources
+        run: python mcq-question-integrity-inspect.py
+
+      - name: Implement question integrity counts, study warnings, and gentle sound
+        run: |
+          python mcq-question-integrity-apply.py
+          grep -q 'missingAnswers = row.missingAnswers' MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/LibraryRepositoryImpl.kt
+          grep -q 'Missing answer' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'optionProblems' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+
+      - name: Add in-study integrity quick-fix editor and correct question numbering
+        run: |
+          python mcq-question-integrity-quickfix.py
+          grep -q 'initialQuestionId = questionId' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'onIntegrityFix = { integrityEditorQuestionId = item.questionId }' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt
+          grep -q 'QUESTION  ${value.number}' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/TextQuestionContent.kt
+
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks
 
@@ -331,6 +508,17 @@ jobs:
 
       - name: Run unit tests
         run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
+
+      - name: Diagnose text question numbering test
+        if: always()
+        run: |
+          echo "===== FAILING TEST SOURCE ====="
+          TEST=MCQBooks/app/src/test/java/com/mcqbooks/study/data/importer/TextQuestionNumberingTest.kt
+          if [ -f "$TEST" ]; then nl -ba "$TEST" | sed -n '1,180p'; else echo "Test source not found at expected path"; find MCQBooks/app/src/test -iname '*TextQuestionNumbering*' -print; fi
+          echo "===== TEST XML ASSERTION DETAILS ====="
+          find MCQBooks/app/build/test-results/testDebugUnitTest -name '*.xml' -print0 | xargs -0 grep -n -A8 -B4 'existingQidsNeverChangeDuringRenumbering' || true
+          echo "===== NUMBERING IMPLEMENTATION ====="
+          find MCQBooks/app/src/main/java -iname '*TextQuestionNumbering*' -print -exec sh -c 'nl -ba "$1" | sed -n "1,240p"' _ {} \;
 
       - name: Verify APK identity
         run: |

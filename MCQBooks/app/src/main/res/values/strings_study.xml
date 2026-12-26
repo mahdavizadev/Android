@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Study -->
+    <string name="study_remove_question">This isn\'t a question: remove</string>
+    <string name="study_jump">Jump to number</string>
+    <string name="study_copy_id">Copy question id</string>
+    <string name="study_removed">Removed from this book</string>
+    <string name="study_undo">Undo</string>
+    <string name="study_copied">Question id copied</string>
+    <string name="study_jump_title">Jump to question</string>
+    <string name="study_jump_label">Question number</string>
+    <string name="study_jump_error">No question with this number in this session</string>
+    <string name="study_go">Go</string>
+    <string name="study_hide_answer">Hide answer</string>
+    <string name="study_more">More options</string>
+
+    <!-- Browse -->
+    <string name="study_browse_count_label">questions</string>
+    <string name="study_browse_summary">%1$d starred · %2$d seen</string>
+    <string name="study_selected_count">%1$d selected</string>
+    <string name="study_remove_selected">Remove selected</string>
+    <string name="study_removed_count">Removed: %1$d</string>
+    <string name="study_clear_selection">Clear selection</string>
+    <string name="study_seen">Seen</string>
+    <string name="study_select_hint">Select</string>
+
+    <!-- Settings -->
+    <string name="study_section_appearance">Appearance</string>
+    <string name="study_section_study">Study</string>
+    <string name="study_section_data">Data</string>
+    <string name="study_section_about">About</string>
+    <string name="study_theme_system">System</string>
+    <string name="study_theme_light">Light</string>
+    <string name="study_theme_dark">Dark</string>
+    <string name="study_amoled">AMOLED black</string>
+    <string name="study_amoled_note">Pure black background in dark mode.</string>
+    <string name="study_dynamic">Dynamic colour</string>
+    <string name="study_dynamic_note">Colours taken from your wallpaper.</string>
+    <string name="study_keep_on">Keep screen on</string>
+    <string name="study_keep_on_note">While you study a question.</string>
+    <string name="study_haptics">Haptics</string>
+    <string name="study_haptics_note">Small vibrations when you tap and swipe.</string>
+    <string name="study_export">Export progress and corrections</string>
+    <string name="study_import">Import progress</string>
+    <string name="study_data_note">Saves your progress and corrections to a file. Loading a file only adds: nothing is removed, and books that are not on this phone are skipped.</string>
+    <string name="study_about_version">Version %1$s</string>
+    <string name="study_about_text">An offline study app for picture-based MCQ books. Everything stays on this phone.</string>
+</resources>

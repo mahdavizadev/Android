@@ -1,0 +1,114 @@
+package com.mcqbooks.study.ui.library
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
+import com.mcqbooks.study.data.importer.QuestionSearchResult
+import com.mcqbooks.study.data.importer.SearchMatchKind
+import com.mcqbooks.study.ui.theme.Dimens
+
+@Composable
+internal fun QuestionSearchDialog(
+    state: QuestionSearchState,
+    onQueryChange: (String) -> Unit,
+    onResultClick: (QuestionSearchResult) -> Unit,
+    onRecoverClick: (QuestionSearchResult) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Search book questions") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 540.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Dimens.sm),
+            ) {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Keywords from the physical book") },
+                    placeholder = { Text("Persian or English terms") },
+                )
+                state.recoveryMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
+                when {
+                    state.query.isBlank() -> Text(
+                        "Searches the original Markdown text, extracted questions, and source passages around expected questions that were missed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    state.searching -> Text("Searching…", style = MaterialTheme.typography.bodySmall)
+                    state.results.isEmpty() -> Text(
+                        "No matches found. This searches original Markdown books imported into the app.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> {
+                        Text("${state.results.size} matches", style = MaterialTheme.typography.labelLarge)
+                        state.results.forEach { result ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(Dimens.sm),
+                                    verticalArrangement = Arrangement.spacedBy(Dimens.xs),
+                                ) {
+                                    Text(result.bookName, style = MaterialTheme.typography.titleSmall)
+                                    val label = when (result.kind) {
+                                        SearchMatchKind.EXTRACTED -> "Extracted question #${result.questionNumber}"
+                                        SearchMatchKind.MISSING_SLOT -> "Possible missed question #${result.questionNumber}"
+                                        SearchMatchKind.SOURCE_ONLY -> "Source text · not linked to an extracted question"
+                                    }
+                                    Text(
+                                        label,
+                                        color = if (result.kind == SearchMatchKind.MISSING_SLOT) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    if (result.chapterTitle.isNotBlank()) {
+                                        Text(result.chapterTitle, style = MaterialTheme.typography.bodySmall)
+                                    } else if (result.chapter != null) {
+                                        Text("Chapter ${result.chapter}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Text("Source line ${result.lineNumber}", style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        result.excerpt,
+                                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                        maxLines = 6,
+                                    )
+                                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+                                        TextButton(onClick = { onResultClick(result) }) { Text("Open book") }
+                                        if (result.kind == SearchMatchKind.MISSING_SLOT) {
+                                            TextButton(onClick = { onRecoverClick(result) }) { Text("Recover from source") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}

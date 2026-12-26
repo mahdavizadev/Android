@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fix_back">Back</string>
+    <string name="fix_save">Save</string>
+    <string name="fix_cancel">Cancel</string>
+    <string name="fix_close">Close</string>
+    <string name="fix_retry">Dismiss</string>
+    <string name="fix_error">Something went wrong (%1$s).</string>
+    <string name="fix_loading">Loading…</string>
+
+    <!-- Answer letters offered when a question has no answer. Change them here if the books use other labels. -->
+    <string name="fix_letter_1" translatable="false">الف</string>
+    <string name="fix_letter_2" translatable="false">ب</string>
+    <string name="fix_letter_3" translatable="false">ج</string>
+    <string name="fix_letter_4" translatable="false">د</string>
+
+    <!-- Chapter manager -->
+    <string name="fix_chapter_title">Chapter %1$d</string>
+    <string name="fix_chapter_zero">Before chapter 1</string>
+    <string name="fix_detected">Detected</string>
+    <string name="fix_in_book">In the book</string>
+    <string name="fix_status_match">All found</string>
+    <string name="fix_status_verified">Marked as verified</string>
+    <string name="fix_status_missing">%1$d missing</string>
+    <string name="fix_status_extra">%1$d extra</string>
+    <string name="fix_status_no_total">Tap to enter how many questions the book has</string>
+    <string name="fix_total_title">Questions in the book</string>
+    <string name="fix_total_hint">Type how many questions this chapter has in the printed book. Leave it empty to clear the number.</string>
+    <string name="fix_total_label">In the book</string>
+    <string name="fix_verified_switch">Mark this chapter as verified</string>
+    <string name="fix_verified_note">It counts as correct even if the numbers differ.</string>
+    <string name="fix_open_pages">Open the pages of this chapter</string>
+    <string name="fix_filter_all">All (%1$d)</string>
+    <string name="fix_filter_flagged">Flagged (%1$d)</string>
+    <string name="fix_filter_no_answer">No answer (%1$d)</string>
+    <string name="fix_empty_chapter">This chapter has no questions yet. Open its pages to add the ones that are missing.</string>
+    <string name="fix_empty_filter">No questions match this filter.</string>
+    <string name="fix_added_by_you">Added by you</string>
+    <string name="fix_answer_chip">Answer %1$s</string>
+    <string name="fix_answer_pick">No answer yet. Choose it:</string>
+    <string name="fix_answer_change">Change the answer:</string>
+    <string name="fix_answer_clear">Clear the answer</string>
+    <string name="fix_remove">Remove this question</string>
+    <string name="fix_removed_toast">Question %1$d removed</string>
+    <string name="fix_undo">Undo</string>
+    <string name="fix_removed_section">Removed (%1$d)</string>
+    <string name="fix_removed_label">Removed</string>
+    <string name="fix_restore">Restore</string>
+    <string name="fix_delete_forever">Delete for good</string>
+    <string name="fix_delete_title">Delete this question for good?</string>
+    <string name="fix_delete_message">This question that you added will be deleted for good. This cannot be undone.</string>
+    <string name="fix_show_page">Show on the page</string>
+    <string name="fix_zoom_desc">Question image. Tap to enlarge.</string>
+    <string name="fix_number_desc">Question %1$d</string>
+
+    <!-- Page viewer -->
+    <string name="fix_page_of">Page %1$d / %2$d</string>
+    <string name="fix_page_prev">Previous page</string>
+    <string name="fix_page_next">Next page</string>
+    <string name="fix_jump_title">Go to page</string>
+    <string name="fix_jump_label">Page number (1 to %1$d)</string>
+    <string name="fix_jump_go">Go</string>
+    <string name="fix_legend_normal">Question</string>
+    <string name="fix_legend_flagged">Flagged</string>
+    <string name="fix_legend_removed">Removed</string>
+    <string name="fix_page_loading">Drawing the page…</string>
+    <string name="fix_render_failed">This page could not be drawn.</string>
+    <string name="fix_book_missing">This book was not found.</string>
+    <string name="fix_pages_title">Pages</string>
+
+    <!-- Add question flow -->
+    <string name="fix_add_question">Add question</string>
+    <string name="fix_step_of">Step %1$d of 3</string>
+    <string name="fix_step1_title">Mark the question</string>
+    <string name="fix_step1_hint">Drag a rectangle around the question that was missed. Drag its corners to adjust. Use two fingers to zoom and move the page.</string>
+    <string name="fix_step2_title">Add the answer (optional)</string>
+    <string name="fix_step2_hint">Drag a second rectangle around the answer bar, or choose the letter, or skip this step.</string>
+    <string name="fix_step3_title">Check the cut</string>
+    <string name="fix_next">Next</string>
+    <string name="fix_skip">Skip</string>
+    <string name="fix_redo">Redo</string>
+    <string name="fix_step_back">Back</string>
+    <string name="fix_cutting">Cutting the question…</string>
+    <string name="fix_cut_failed">The cut did not work (%1$s). Press Redo and try again.</string>
+    <string name="fix_conflict">A question you added already starts at this same spot. Press Redo and move the rectangle a little.</string>
+    <string name="fix_save_question">Save question</string>
+    <string name="fix_preview_answer">Answer</string>
+    <string name="fix_preview_no_answer">No answer detected. You can choose one:</string>
+    <string name="fix_added">Added as question %1$d in chapter %2$d.</string>
+    <string name="fix_added_shift">Added as question %1$d in chapter %2$d. Later numbers moved by one.</string>
+    <string name="fix_added_pre">Added as question %1$d before chapter 1.</string>
+    <string name="fix_added_pre_shift">Added as question %1$d before chapter 1. Later numbers moved by one.</string>
+    <string name="fix_added_plain">Question added.</string>
+    <string name="fix_save_failed">Could not save the question (%1$s).</string>
+
+    <!-- Book without pages -->
+    <string name="fix_no_source_title">Fixing needs the book\'s pages</string>
+    <string name="fix_no_source_body">This book was imported without its PDF, so the app has no page pictures to show. Add the PDF of the book and you can check pages and add missing questions. Your stars and progress stay as they are.</string>
+    <string name="fix_add_pdf">Add the PDF</string>
+    <string name="fix_attach_starting">Adding the PDF…</string>
+    <string name="fix_attach_running">Adding the PDF: page %1$d of %2$d</string>
+    <string name="fix_attach_failed">The PDF could not be added. %1$s</string>
+</resources>

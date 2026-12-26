@@ -1,0 +1,163 @@
+name: MCQ Books Facts branch build
+
+on:
+  pull_request:
+    branches:
+      - main
+      - mcq-books/print-tests-x86-ci-2026-12-25
+    paths:
+      - "MCQBooks/**"
+      - ".github/workflows/mcq-books-facts-build.yml"
+  push:
+    branches:
+      - 'mcq-books/**'
+      - mcq-books/facts-fixes-2026-12-23
+      - mcq-books/facts-rtl-chapters-2026-12-24
+      - mcq-books/facts-reader-step1-2026-12-24
+      - mcq-books/facts-print-pdf-2026-12-24
+      - mcq-books/facts-crash-fix-2026-12-24
+      - mcq-books/facts-chapter-crash-fix-2026-12-24
+      - mcq-books/facts-regex-rtl-2026-12-24
+      - mcq-books/facts-reader-layout-bidi-2026-12-24
+    paths:
+      - "MCQBooks/**"
+      - ".github/workflows/mcq-books-facts-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcq-books-facts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Configure Chaquopy build Python
+        run: echo "MCQ_BUILD_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Install Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Build debug APK
+        run: gradle -p MCQBooks :app:assembleDebug --stacktrace
+
+      - name: Verify package, version and signing configuration
+        run: |
+          APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='19' versionName='1.2.9'"
+          test -s MCQBooks/debug.keystore.base64
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/mcq-apk-cert.txt
+          ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT="d67606729d292db4a6f3d3687e7f34eb5eb00e00982784bec59554ad384c10c6"
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+          echo "Application ID, version, and fixed signing certificate verified: $ACTUAL_CERT"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-1.2.9-Facts-APK
+          path: MCQBooks/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Run Facts unit tests
+        run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run PDF and regex instrumentation tests on an x86_64 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
+            adb shell pm list packages | grep "com.mcqbooks.study"
+            adb exec-out run-as com.mcqbooks.study.test cat cache/facts-print-test-page.png > ./facts-print-test-page.png
+            python3 - <<'PY'
+            from pathlib import Path
+            image = Path("facts-print-test-page.png").read_bytes()
+            assert image.startswith(b"\x89PNG\r\n\x1a\n"), "Visual PDF test output is not a valid PNG"
+            assert len(image) > 1000, "Visual PDF test PNG is unexpectedly small"
+            print(f"Validated visual PDF test PNG: {len(image)} bytes")
+            PY
+
+      - name: Upload emulator test reports for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-1.2.9-emulator-test-reports
+          path: |
+            MCQBooks/app/build/outputs/androidTest-results/connected/debug/**/*.xml
+            MCQBooks/app/build/reports/androidTests/connected/debug/**
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload visual Facts PDF test page
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-1.2.9-Facts-print-test-page
+          path: facts-print-test-page.png
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Report unit and instrumentation test totals
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          reports = [
+              p for p in Path("MCQBooks").rglob("*.xml")
+              if "build" in p.parts
+              and ("test-results" in p.parts or "androidTest-results" in p.parts)
+          ]
+          reports = sorted(reports)
+          if not reports:
+              raise SystemExit("No Gradle JUnit XML test reports were produced.")
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for report in reports:
+              root = ET.parse(report).getroot()
+              suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, 0))
+              print(f"{report}: " + ", ".join(f"{k}={int(root.attrib.get(k, 0))}" for k in totals))
+          passed = totals["tests"] - totals["failures"] - totals["errors"] - totals["skipped"]
+          print(f"TOTAL: {totals['tests']} tests, {passed} passed, "
+                f"{totals['failures']} failed, {totals['errors']} errors, "
+                f"{totals['skipped']} skipped")
+          PY

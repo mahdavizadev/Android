@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_default_book_name">Book</string>
+    <string name="engine_channel_name">Book processing</string>
+    <string name="engine_channel_desc">Shows progress while a book is being cut into questions.</string>
+    <string name="engine_notif_title_idle">Processing book</string>
+    <string name="engine_notif_preparing">Preparing pages…</string>
+    <string name="engine_notif_progress">Page %1$d of %2$d · %3$d questions</string>
+    <string name="engine_notif_cancel">Cancel</string>
+    <string name="engine_err_no_source">This book has no stored source (PDF or pictures).</string>
+    <string name="engine_err_no_pictures">No pictures were found in that folder.</string>
+    <string name="engine_err_pdf_open">The PDF could not be opened.</string>
+    <string name="engine_err_page_mismatch">The PDF has %1$d pages but this book has %2$d.</string>
+    <string name="engine_err_book_missing">The book no longer exists.</string>
+    <string name="engine_err_output_missing">The extractor did not produce a book.json file.</string>
+    <string name="engine_err_copy">The file could not be copied.</string>
+    <string name="engine_err_install">The result could not be moved into the library.</string>
+</resources>
