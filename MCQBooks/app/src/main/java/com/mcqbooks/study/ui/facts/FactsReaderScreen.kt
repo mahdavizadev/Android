@@ -59,6 +59,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 
 private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
+private const val ALL_BOOKS_TABLES = "__all_books_tables__"
 
 @Composable
 private fun ZoomableFactImage(encoded: String, onDismiss: () -> Unit) {
@@ -123,6 +124,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var chapterDone by remember { mutableStateOf(emptyList<com.mcqbooks.study.data.db.FactsChapterStateEntity>()) }
     var book by rememberSaveable { mutableStateOf<String?>(null) }
     var chapter by rememberSaveable { mutableIntStateOf(-1) }
+    var tablesView by rememberSaveable { mutableStateOf(false) }
+    var tablesBookChoice by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTableName by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("All") }
@@ -164,7 +168,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         chapterDone = repo.allChapterStates()
     }
     LaunchedEffect(readerState, book, chapter, readerScrollReady) {
-        if (chapter < 0 || !readerScrollReady) return@LaunchedEffect
+        if (chapter == -1 || !readerScrollReady) return@LaunchedEffect
         snapshotFlow { readerState.firstVisibleItemIndex to readerState.firstVisibleItemScrollOffset }.collect { (i, off) ->
             prefs.edit().putInt("scroll_index", i).putInt("scroll_offset", off).apply()
         }
@@ -210,8 +214,20 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
     val currentChapter = chapters.firstOrNull { it.number == chapter }
-    val chapterRows = currentChapter?.facts.orEmpty()
-    val lines = remember(chapterRows) { buildFactsReaderLines(chapterRows) }
+    val tableSourceFacts = remember(active, tablesBookChoice) {
+        active.filter { it.tableName.isNotBlank() && (tablesBookChoice == ALL_BOOKS_TABLES || it.book == tablesBookChoice) }
+    }
+    val tableNames = remember(tableSourceFacts) { tableSourceFacts.map { it.tableName.trim() }.distinctBy { it.lowercase(java.util.Locale.ROOT) }.sortedBy { it.lowercase(java.util.Locale.ROOT) } }
+    val chapterRows = if (chapter == -2 && selectedTableName != null) {
+        active.filter { it.tableName.trim().equals(selectedTableName!!.trim(), ignoreCase = true) && (tablesBookChoice == ALL_BOOKS_TABLES || it.book == tablesBookChoice) }
+    } else currentChapter?.facts.orEmpty()
+    val lines = remember(chapterRows, chapter, tablesBookChoice, selectedTableName) {
+        when {
+            chapter == -2 && selectedTableName != null && tablesBookChoice == ALL_BOOKS_TABLES -> buildAllBooksTableLines(chapterRows, selectedTableName!!)
+            chapter == -2 && selectedTableName != null -> buildWholeBookTableLines(chapterRows, selectedTableName!!)
+            else -> buildFactsReaderLines(chapterRows)
+        }
+    }
     // One number belongs to each standalone fact or table row. All cells in
     // a table row share that number; table headers do not consume a number.
     val factNumbers = remember(lines) {
@@ -253,7 +269,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(book, chapter, lines.size) {
-        if (chapter >= 0) {
+        if (chapter != -1) {
             readerScrollReady = false
             val requestedIndex = if (restoreReaderPosition) prefs.getInt("scroll_index", 0) else 0
             val safeIndex = safeReaderStartIndex(requestedIndex, lines.size)
@@ -266,11 +282,13 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = search || deletedView || chapter >= 0 || book != null) {
+    BackHandler(enabled = search || deletedView || chapter != -1 || book != null || tablesView) {
         when {
             search -> { search = false; query = "" }
             deletedView -> deletedView = false
+            chapter == -2 -> { chapter = -1; selectedTableName = null; tablesView = true }
             chapter >= 0 -> chapter = -1
+            tablesView -> { tablesView = false; tablesBookChoice = null; selectedTableName = null }
             book != null -> book = null
         }
     }
@@ -338,18 +356,19 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (chapter < 0 || showToolbar || search || deletedView) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { if (search) { search = false; query = "" } else if (deletedView) { deletedView = false } else if (chapter >= 0) chapter = -1 else if (book != null) book = null else onBack() }) {
-                    Text(if (search || deletedView || chapter >= 0 || book != null) "‹ Back" else "Close")
+            if (chapter < 0 || showToolbar || search || deletedView || tablesView) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { if (search) { search = false; query = "" } else if (deletedView) { deletedView = false } else if (chapter == -2) { chapter = -1; selectedTableName = null; tablesView = true } else if (chapter >= 0) chapter = -1 else if (tablesView) { tablesView = false; tablesBookChoice = null } else if (book != null) book = null else onBack() }) {
+                    Text(if (search || deletedView || chapter != -1 || book != null || tablesView) "‹ Back" else "Close")
                 }
                 Text(
-                    when { search -> "Search"; chapter >= 0 -> "Ch $chapter: ${embeddedBidiText(currentChapter?.title.orEmpty())}"; book != null -> book!!; else -> "Facts" },
+                    when { search -> "Search"; tablesView && tablesBookChoice == null -> "Tables · Choose book"; tablesView -> if (tablesBookChoice == ALL_BOOKS_TABLES) "Tables · All books" else "Tables · ${tablesBookChoice}"; chapter == -2 -> "Table: ${selectedTableName.orEmpty()}"; chapter >= 0 -> "Ch $chapter: ${embeddedBidiText(currentChapter?.title.orEmpty())}"; book != null -> book!!; else -> "Facts" },
                     Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1
                 )
                 if (chapter >= 0) {
                     TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
                     TextButton(onClick = { search = true }) { Text("Search") }
                 } else TextButton(onClick = { search = true }) { Text("Search") }
+                if (chapter == -1 && !tablesView) TextButton(onClick = { tablesBookChoice = book; tablesView = true }) { Text("Tables") }
                 if (chapter >= 0) TextButton(onClick = {
                     printOptions = true
                     if (!printCounted) scope.launch {
@@ -376,7 +395,23 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                chapter < 0 && book == null -> {
+                tablesView && chapter == -1 -> {
+                    when {
+                        tablesBookChoice == null -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            item { TextButton(onClick = { tablesBookChoice = ALL_BOOKS_TABLES }) { Text("All books") } }
+                            items(books, key = { "table-book-$it" }) { name -> TextButton(onClick = { tablesBookChoice = name }) { Text(name) } }
+                        }
+                        else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            items(tableNames, key = { "table-name-$it" }) { name ->
+                                TextButton(onClick = { selectedTableName = name; chapter = -2; readerScrollReady = false; tablesView = false }) {
+                                    Text(name, fontWeight = FontWeight.SemiBold)
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+                chapter == -1 && book == null -> {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Round", fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(8.dp))
@@ -405,7 +440,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                chapter < 0 && book != null -> {
+                chapter == -1 && book != null -> {
                     TextButton(onClick = { book = null }) { Text("All books") }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(chapters, key = { it.number }) { ch ->
@@ -522,7 +557,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    if (chapter >= 0) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                         TextButton(onClick = { val idx = chapters.indexOfFirst { it.number == chapter }; if (idx > 0) openChapter(book!!, chapters[idx - 1].number) }, enabled = chapters.indexOfFirst { it.number == chapter } > 0) { Text("Previous") }
                         Button(onClick = { scope.launch { repo.setChapterDone(round, book!!, chapter, true); refreshMarks(); val idx = chapters.indexOfFirst { it.number == chapter }; if (idx < chapters.lastIndex) openChapter(book!!, chapters[idx + 1].number) else { chapter = -1; message = "Chapter marked Done for round $round." } } }) { Text(if (done) "Done ✓" else "Done") }
                         TextButton(onClick = { val idx = chapters.indexOfFirst { it.number == chapter }; if (idx < chapters.lastIndex) openChapter(book!!, chapters[idx + 1].number) }, enabled = chapters.indexOfFirst { it.number == chapter } < chapters.lastIndex) { Text("Next") }
