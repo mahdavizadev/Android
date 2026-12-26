@@ -1,0 +1,395 @@
+package com.mcqbooks.study.ui.facts
+
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.text.Layout
+import android.text.SpannableStringBuilder
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
+import android.text.style.StyleSpan
+import android.util.Base64
+import com.mcqbooks.study.data.db.FactEntity
+import com.mcqbooks.study.data.facts.displayFinal70
+import com.mcqbooks.study.data.facts.displayStars
+import com.mcqbooks.study.data.facts.displayText
+import com.mcqbooks.study.data.facts.final70PdfFacts
+import com.mcqbooks.study.data.facts.final70PdfTableCells
+import java.io.OutputStream
+import kotlin.math.max
+import kotlin.math.min
+import java.util.Locale
+
+internal enum class FactsPrintSelection { FINAL_70, TABLES, BOTH }
+
+internal class FactsPrintPdfRenderer(
+    private val textSizePt: Int = 10,
+    private val selection: FactsPrintSelection = FactsPrintSelection.FINAL_70,
+    private val imageLoader: (String) -> String? = { null },
+    private val joinBooks: Boolean = false,
+) {
+    init { require(textSizePt in 9..11) }
+
+    fun measure(facts: List<FactEntity>, hardIds: Set<String>): FactsFinal70PdfSummary {
+        val (doc, summary) = build(facts, hardIds)
+        doc.close()
+        return summary
+    }
+
+    fun write(facts: List<FactEntity>, hardIds: Set<String>, output: OutputStream): FactsFinal70PdfSummary {
+        val (doc, summary) = build(facts, hardIds)
+        try { doc.writeTo(output); output.flush() } finally { doc.close() }
+        return summary
+    }
+
+    private fun build(facts: List<FactEntity>, hardIds: Set<String>): Pair<PdfDocument, FactsFinal70PdfSummary> {
+        val doc = PdfDocument()
+        val cursor = Cursor(doc, textSizePt)
+        val lines = final70PdfFacts(facts)
+        val cells = final70PdfTableCells(facts)
+
+        if (selection != FactsPrintSelection.TABLES) {
+            lines.groupBy { it.book }.forEach { (book, bookFacts) ->
+                cursor.clearChapter()
+                cursor.columnText(embeddedBidiText(book), book, 15f, true, 7f)
+                val chapters = bookFacts.groupBy { it.chapter }.entries.sortedWith(
+                    compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
+                )
+                chapters.forEach { (chapter, chapterFacts) ->
+                    cursor.chapter(book, chapter)
+                    val title = chapterFacts.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
+                    cursor.columnText(embeddedBidiText(if (chapter == 0) "Facts" else if (title.isBlank()) "Chapter $chapter" else "Chapter $chapter: $title"), book, 12f, true, 5f)
+                    var topic: String? = null
+                    var number = 1
+                    chapterFacts.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).forEach { fact ->
+                        if (topic != fact.topic) {
+                            cursor.topicHeading(fact.topic, fact.page, book, 9f, 2f)
+                            topic = fact.topic
+                        }
+                        val prefix = (if (fact.id in hardIds) "▲ " else "") + "★".repeat(fact.displayStars().coerceIn(1, 3)) + "  "
+                        cursor.fact(number++, prefix + fact.displayText(), book)
+                        drawImage(cursor, fact, book, false)
+                    }
+                }
+            }
+        }
+
+        val finalPages = cursor.pageCount
+        val finalBookPages = cursor.bookPages()
+        val finalChapterPages = cursor.chapterPages()
+        if (selection != FactsPrintSelection.FINAL_70 && cells.isNotEmpty()) {
+            cursor.startNewPage()
+            val chosen = cells.filter { !it.deleted && it.displayFinal70() }
+            if (joinBooks) {
+                cursor.clearChapter()
+                cursor.tableText("All books", "All books", 15f, true, 6f)
+                chosen.groupBy { it.tableName.trim().lowercase(Locale.ROOT) }.toSortedMap().forEach { (_, tableCells) ->
+                    val name = tableCells.firstOrNull()?.tableName?.trim().orEmpty()
+                    val printableRows = tableCells.map { fact ->
+                        fact.copy(rowName = "${fact.book} · p.${fact.page} · ${fact.rowName}")
+                    }
+                    cursor.table(name, printableRows, hardIds, "All books")
+                    tableCells.forEach { drawImage(cursor, it, "All books", true) }
+                }
+            } else {
+                chosen.groupBy { it.book }.toSortedMap().forEach { (book, bookCells) ->
+                    cursor.clearChapter()
+                    cursor.tableText(embeddedBidiText(book), book, 15f, true, 6f)
+                    bookCells.groupBy { it.tableName.trim().lowercase(Locale.ROOT) }.toSortedMap().forEach { (_, tableCells) ->
+                        val name = tableCells.firstOrNull()?.tableName?.trim().orEmpty()
+                        cursor.table(name, tableCells, hardIds, book)
+                        tableCells.forEach { drawImage(cursor, it, book, true) }
+                    }
+                }
+            }
+        }
+        cursor.finish()
+        val tablePages = (cursor.pageCount - finalPages).coerceAtLeast(0)
+        val linePages = if (selection == FactsPrintSelection.TABLES) 0 else finalPages
+        return doc to FactsFinal70PdfSummary(cursor.pageCount, finalBookPages, finalChapterPages, linePages, tablePages)
+    }
+
+    private fun drawImage(cursor: Cursor, fact: FactEntity, book: String, table: Boolean) {
+        val encoded = (fact.image ?: imageLoader(fact.id))?.takeIf { it.isNotBlank() } ?: return
+        val bytes = runCatching { Base64.decode(encoded.substringAfter("base64,", encoded), Base64.DEFAULT) }.getOrNull() ?: return
+        val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return
+        cursor.image(bitmap, book, table)
+    }
+
+    private class Cursor(private val doc: PdfDocument, private val bodySize: Int) {
+        companion object {
+            const val W = 595
+            const val H = 842
+            const val M = 30f
+            const val TOP = 30f
+            const val BOTTOM = 802f
+            const val FULL = W - 2 * M
+            const val GAP = 16f
+            const val COL = (FULL - GAP) / 2f
+        }
+        private var page: PdfDocument.Page? = null
+        private var canvas: Canvas? = null
+        private var y = TOP
+        private var column = 0 // 0 = right column, 1 = left column
+        var pageCount = 0
+            private set
+        private val books = linkedMapOf<String, MutableSet<Int>>()
+        private val chapters = linkedMapOf<String, MutableSet<Int>>()
+        private var activeChapter: String? = null
+        private val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.LTGRAY; strokeWidth = .55f }
+        private val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 9f; textAlign = Paint.Align.CENTER }
+
+        private fun start() {
+            pageCount++
+            page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageCount).create())
+            canvas = page!!.canvas
+            y = TOP
+            column = 0
+        }
+        private fun end() {
+            val p = page ?: return
+            canvas?.drawText(pageCount.toString(), W / 2f, 828f, footer)
+            doc.finishPage(p)
+            page = null
+            canvas = null
+        }
+        fun finish() = end()
+        fun startNewPage() { if (page != null) end(); start() }
+        private fun ensure() { if (page == null) start() }
+        private fun x(): Float = if (column == 0) M + COL + GAP else M
+        private fun switchColumn() {
+            if (column == 0) { column = 1; y = TOP } else { end(); start() }
+        }
+        private fun mark(book: String) {
+            books.getOrPut(book) { linkedSetOf() }.add(pageCount)
+            activeChapter?.let { chapters.getOrPut(it) { linkedSetOf() }.add(pageCount) }
+        }
+        fun bookPages() = books.mapValues { it.value.size }
+        fun chapterPages() = chapters.mapValues { it.value.size }
+        fun clearChapter() { activeChapter = null }
+        fun chapter(book: String, chapter: Int) { activeChapter = factsPdfChapterKey(book, chapter) }
+
+        private fun styled(raw: String): CharSequence {
+            val rtl = containsPersianArabic(raw)
+            // Arrow reversal is display-only; stored fact text is never modified.
+            val display = pdfDisplayText(raw)
+            val cleaned = stripHiddenFactMarkup(display)
+            val out = SpannableStringBuilder()
+            var from = 0
+            while (from < display.length) {
+                val start = display.indexOf("{{", from)
+                if (start < 0) { out.append(readerBidiText(display.substring(from), rtl)); break }
+                out.append(readerBidiText(display.substring(from, start), rtl))
+                val close = display.indexOf("}}", start + 2)
+                if (close < 0) { out.append(readerBidiText(display.substring(start + 2), rtl)); break }
+                val answer = readerBidiText(display.substring(start + 2, close), rtl)
+                val at = out.length
+                out.append(answer)
+                if (answer.isNotEmpty()) out.setSpan(StyleSpan(Typeface.BOLD), at, out.length, 0)
+                from = close + 2
+            }
+            return if (out.toString().trim() == cleaned) out else SpannableStringBuilder(readerBidiText(cleaned, rtl))
+        }
+
+        private fun layout(
+            value: CharSequence,
+            width: Float,
+            size: Float,
+            bold: Boolean,
+            rtl: Boolean,
+            alignRight: Boolean = false,
+        ): StaticLayout = buildPdfParagraphLayout(value, width, size, bold, rtl, alignRight)
+
+        private fun draw(
+            value: CharSequence,
+            left: Float,
+            top: Float,
+            width: Float,
+            size: Float,
+            bold: Boolean = false,
+            alignRight: Boolean = false,
+        ): Int {
+            val rtl = containsPersianArabic(value.toString())
+            val l = layout(value, width, size, bold, rtl, alignRight)
+            canvas!!.save()
+            canvas!!.clipRect(left, top, left + width, BOTTOM)
+            canvas!!.translate(left, top)
+            l.draw(canvas!!)
+            canvas!!.restore()
+            return l.height
+        }
+
+        fun columnText(value: String, book: String, size: Float, bold: Boolean = false, gap: Float = 3f) {
+            ensure()
+            val width = COL - 22f
+            val h = layout(styled(value), width, size, bold, containsPersianArabic(value), alignRight = true).height.toFloat()
+            if (y + h + gap > BOTTOM) switchColumn()
+            draw(styled(value), x(), y, COL - 22f, size, bold, alignRight = true)
+            mark(book)
+            y += h + gap
+        }
+
+        /** Draw topic title on the right and its page label separately on the left. */
+        fun topicHeading(title: String, pageNumber: Int, book: String, size: Float, gap: Float) {
+            ensure()
+            val pageLabel = "p.$pageNumber"
+            val pagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = size
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            val pageWidth = pagePaint.measureText(pageLabel) + 8f
+            val titleWidth = COL - 22f - pageWidth
+            val titleLayout = layout(styled(title), titleWidth, size, true, containsPersianArabic(title), alignRight = true)
+            val pageLayout = layout(pageLabel, pageWidth, size, true, false)
+            val height = max(titleLayout.height, pageLayout.height).toFloat()
+            if (y + height + gap > BOTTOM) switchColumn()
+            val left = x()
+            canvas!!.save()
+            canvas!!.clipRect(left + pageWidth, y, left + COL - 22f, BOTTOM)
+            canvas!!.translate(left + pageWidth, y)
+            titleLayout.draw(canvas!!)
+            canvas!!.restore()
+            canvas!!.save()
+            canvas!!.clipRect(left, y, left + pageWidth, BOTTOM)
+            canvas!!.translate(left, y)
+            pageLayout.draw(canvas!!)
+            canvas!!.restore()
+            mark(book)
+            y += height + gap
+        }
+
+        fun fact(number: Int, raw: String, book: String) {
+            ensure()
+            val textWidth = COL - 25f
+            val content = styled(raw)
+            val rtl = containsPersianArabic(raw)
+            val l = layout(content, textWidth, bodySize.toFloat(), false, rtl)
+            if (y + l.height + 5f > BOTTOM) switchColumn()
+            val colX = x()
+            draw(content, colX, y, textWidth, bodySize.toFloat())
+            val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.DKGRAY; textSize = 8.5f; textAlign = Paint.Align.RIGHT
+            }
+            canvas!!.drawText(number.toString(), colX + COL - 2f, y + 9f, numberPaint)
+            y += l.height + 5f
+            canvas!!.drawLine(colX, y - 2f, colX + COL - 1f, y - 2f, divider)
+            mark(book)
+        }
+
+        fun image(bitmap: android.graphics.Bitmap, book: String, table: Boolean) {
+            ensure()
+            val maxWidth = if (table) FULL else COL
+            val scale = min(min(1f, maxWidth / bitmap.width.toFloat()), (BOTTOM - TOP) / bitmap.height.toFloat())
+            val w = bitmap.width * scale
+            val h = bitmap.height * scale
+            if (y + h > BOTTOM) { if (table) startNewPage() else switchColumn() }
+            val left = if (table) M else x()
+            canvas!!.drawBitmap(bitmap, null, RectF(left, y, left + w, y + h), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            y += h + 5f
+            mark(book)
+            bitmap.recycle()
+        }
+
+        fun tableText(value: String, book: String, size: Float, bold: Boolean, gap: Float) {
+            ensure()
+            if (column != 0) startNewPage()
+            val h = draw(styled(value), M, y, FULL, size, bold, alignRight = true)
+            y += h + gap
+            mark(book)
+        }
+
+        fun table(title: String, source: List<FactEntity>, hardIds: Set<String>, book: String) {
+            if (source.isEmpty()) return
+            if (page == null || column != 0) { if (page != null) startNewPage() else ensure() }
+            fun norm(value: String) = value.trim().lowercase(Locale.ROOT)
+            val columns = source.sortedBy { it.sortOrder }.distinctBy { norm(it.colName) }.map { it.colName.trim() }
+            val rows = source.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).distinctBy { norm(it.rowName) }.map { it.rowName.trim() }
+            val rowWidth = min(112f, FULL * .22f)
+            val widths = listOf(rowWidth - 30f, 30f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
+            val titleH = layout(styled(title), FULL, bodySize + 1f, true, containsPersianArabic(title), alignRight = true).height
+            val firstRowH = rows.firstOrNull()?.let { row ->
+                val rowCells = source.filter { norm(it.rowName) == norm(row) }.associateBy { norm(it.colName) }
+                (listOf(row, "1") + columns.map { rowCells[norm(it)]?.displayText().orEmpty() }).mapIndexed { i, v ->
+                    layout(styled(v), widths[i] - 8f, bodySize.toFloat(), i == 0, containsPersianArabic(v)).height
+                }.maxOrNull() ?: 16
+            } ?: 16
+            if (y + titleH + bodySize + 14 + firstRowH + 10 > BOTTOM) startNewPage()
+            val actualTitleH = draw(styled(title), M, y, FULL, bodySize + 1f, true, alignRight = true)
+            y += actualTitleH + 4f
+            val header = listOf("Row", "№") + columns
+            drawTableRow(header, widths, book, true)
+            rows.forEachIndexed { index, row ->
+                val rowCells = source.filter { norm(it.rowName) == norm(row) }.associateBy { norm(it.colName) }
+                val values = listOf(row, isolateLtr((index + 1).toString())) + columns.map { col ->
+                    rowCells[norm(col)]?.let { cell ->
+                        (if (cell.id in hardIds) "▲ " else "") + cell.displayText()
+                    }.orEmpty()
+                }
+                drawTableRow(values, widths, book, false, header)
+            }
+            y += 6f
+        }
+
+        private fun drawTableRow(values: List<String>, widths: List<Float>, book: String, header: Boolean, repeatHeader: List<String>? = null) {
+            val layouts = values.mapIndexed { i, v ->
+                layout(styled(v), widths[i] - 8f, if (header) bodySize - 1f else bodySize.toFloat(), header || i == 1, containsPersianArabic(v))
+            }
+            val height = max(18f, (layouts.maxOfOrNull { it.height } ?: 14).toFloat()) + 8f
+            if (y + height > BOTTOM) {
+                startNewPage()
+                if (repeatHeader != null) drawTableRow(repeatHeader, widths, book, true)
+            }
+            var right = W - M
+            values.indices.forEach { i ->
+                val width = widths[i]
+                val left = right - width
+                canvas!!.drawRect(left, y, right, y + height, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.GRAY; style = Paint.Style.STROKE; strokeWidth = .55f
+                })
+                canvas!!.save()
+                canvas!!.clipRect(left + 4f, y + 4f, right - 4f, y + height - 4f)
+                canvas!!.translate(left + 4f, y + 4f)
+                layouts[i].draw(canvas!!)
+                canvas!!.restore()
+                right = left
+            }
+            mark(book)
+            y += height
+        }
+    }
+}
+
+
+/**
+ * Build a PDF paragraph layout. ALIGN_NORMAL follows the paragraph's natural start edge;
+ * for RTL text this is the right edge, including every wrapped line.
+ */
+internal fun buildPdfParagraphLayout(
+    value: CharSequence,
+    width: Float,
+    size: Float,
+    bold: Boolean,
+    rtl: Boolean,
+    alignRight: Boolean = false,
+): StaticLayout {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        textSize = size
+        typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    }
+    return StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt().coerceAtLeast(30))
+        .setAlignment(if (alignRight && !rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
+        .setTextDirection(if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+        .setIncludePad(false).setLineSpacing(0f, 1f)
+        .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
+}
+
+/** Display-only arrow direction correction for Persian RTL print paragraphs. */
+internal fun pdfDisplayText(value: String): String =
+    if (containsPersianArabic(value)) value.replace("→", "←").replace("⇒", "⇐") else value

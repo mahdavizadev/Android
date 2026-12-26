@@ -1,0 +1,694 @@
+package com.mcqbooks.study.ui.book
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mcqbooks.study.R
+import com.mcqbooks.study.data.repo.ChapterStatus
+import com.mcqbooks.study.data.repo.ChapterSummary
+import com.mcqbooks.study.data.repo.SourceKind
+import com.mcqbooks.study.data.session.chaptersFromText
+import com.mcqbooks.study.data.session.chaptersToText
+import com.mcqbooks.study.engine.EngineState
+import com.mcqbooks.study.ui.common.BackButton
+import com.mcqbooks.study.ui.common.PillTone
+import com.mcqbooks.study.ui.common.SoftProgress
+import com.mcqbooks.study.ui.common.StatusPill
+import com.mcqbooks.study.ui.common.rememberAnimatedInt
+import com.mcqbooks.study.ui.common.rememberTick
+import com.mcqbooks.study.ui.library.EngineCard
+import com.mcqbooks.study.ui.theme.Dimens
+import kotlin.math.abs
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun ChapterListScreen(
+    viewModel: BookViewModel,
+    bookId: Long,
+    onStudy: (String) -> Unit,
+    onBrowse: (Int) -> Unit,
+    onBack: () -> Unit,
+    onManage: (Int) -> Unit = {},
+) {
+    LaunchedEffect(bookId) { viewModel.open(bookId) }
+    val loaded by viewModel.data.collectAsStateWithLifecycle()
+    // Ignore the previous book's data while the new one loads.
+    val data = loaded?.takeIf { it.bookId == bookId }
+    val chaptersLoaded by viewModel.chapters.collectAsStateWithLifecycle()
+    val chapterList = chaptersLoaded?.takeIf { it.bookId == bookId }?.list.orEmpty()
+    val bookRow by viewModel.book.collectAsStateWithLifecycle()
+    val sourceKind = bookRow?.takeIf { it.id == bookId }?.sourceKind ?: SourceKind.NONE
+    val engineState by viewModel.engineState.collectAsStateWithLifecycle()
+    val haptics by viewModel.haptics.collectAsStateWithLifecycle()
+    val tick = rememberTick(haptics)
+
+    // Chapter sets are kept as text so they survive rotation.
+    var selectedText by rememberSaveable { mutableStateOf("") }
+    var sheetText by rememberSaveable { mutableStateOf<String?>(null) }
+    var clearText by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteAsk by rememberSaveable { mutableStateOf(false) }
+    var recutAsk by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var auditOpen by rememberSaveable { mutableStateOf(false) }
+    var textEditorOpen by rememberSaveable { mutableStateOf(false) }
+    var belowExpectedOpen by rememberSaveable { mutableStateOf(false) }
+    var expectedEditChapter by rememberSaveable { mutableStateOf<Int?>(null) }
+    var expectedEditText by rememberSaveable { mutableStateOf("") }
+    val selected = chaptersFromText(selectedText)
+    val selecting = selected.isNotEmpty()
+
+    val pdfPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) viewModel.attachPdf(bookId, uri)
+    }
+
+    fun toggle(chapter: Int) {
+        tick()
+        selectedText = chaptersToText(if (chapter in selected) selected - chapter else selected + chapter)
+    }
+
+    if (selecting) BackHandler { selectedText = "" }
+
+    val questions = data?.questions.orEmpty()
+    val bookProgress = if (questions.isEmpty()) 0f else questions.count { it.seen || it.seenCount > 0 }.toFloat() / questions.size.toFloat()
+    val totalFound = chapterList.sumOf { it.detected }
+    val totalSeen = chapterList.sumOf { it.seen }
+    val totalStarred = chapterList.sumOf { it.starred }
+    val numbered = chapterList.filter { it.chapter > 0 }
+    val verified = numbered.count { it.status == ChapterStatus.MATCH || it.forcedVerified }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                navigationIcon = { BackButton(onBack) },
+                title = {
+                    Text(
+                        text = if (selecting) {
+                            stringResource(R.string.chapters_selected, selected.size)
+                        } else {
+                            data?.name.orEmpty()
+                        },
+                        style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                actions = {
+                    if (selecting) {
+                        TextButton(onClick = { selectedText = "" }) { Text(stringResource(R.string.cancel)) }
+                    } else if (data != null) {
+                        CircularProgressIndicator(progress = { bookProgress.coerceIn(0f, 1f) }, modifier = Modifier.padding(end = 8.dp).size(28.dp), strokeWidth = 2.dp, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_ui_more),
+                                    contentDescription = stringResource(R.string.ui_more),
+                                )
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                if (data.style == "text") {
+                                    DropdownMenuItem(
+                                        text = { Text("Edit questions") },
+                                        onClick = { menuOpen = false; textEditorOpen = true },
+                                    )
+                                } else if (sourceKind == SourceKind.NONE) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.ui_add_pdf_pages)) },
+                                        onClick = {
+                                            menuOpen = false
+                                            pdfPicker.launch(arrayOf("application/pdf"))
+                                        },
+                                    )
+                                } else {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.ui_recut)) },
+                                        onClick = {
+                                            menuOpen = false
+                                            recutAsk = true
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.ui_clear_all_stars)) },
+                                    enabled = totalStarred > 0,
+                                    onClick = {
+                                        menuOpen = false
+                                        clearText = ""
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Verify extracted questions") },
+                                    onClick = { menuOpen = false; auditOpen = true },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(R.string.delete_book),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        deleteAsk = true
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            if (selecting) {
+                Button(
+                    onClick = { sheetText = selectedText },
+                    shape = RoundedCornerShape(Dimens.cornerSm),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(Dimens.md)
+                        .heightIn(min = 56.dp),
+                ) { Text(stringResource(R.string.study_selected)) }
+            }
+        },
+    ) { innerPadding ->
+        if (data == null) return@Scaffold
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(Dimens.md),
+            verticalArrangement = Arrangement.spacedBy(Dimens.md),
+        ) {
+            if (engineState !is EngineState.Idle) {
+                item(key = "engine-status") {
+                    EngineCard(
+                        state = engineState,
+                        onCancel = viewModel::cancelEngine,
+                        onDismiss = viewModel::dismissEngine,
+                        onOpenBook = null,
+                    )
+                }
+            }
+            if (chapterList.isEmpty() && questions.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = stringResource(R.string.empty_book),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(Dimens.md),
+                    )
+                }
+                return@LazyColumn
+            }
+            item(key = "whole") {
+                HeroCard(
+                    found = totalFound,
+                    seen = totalSeen,
+                    starred = totalStarred,
+                    verified = verified,
+                    chapterCount = numbered.size,
+                    onStudy = {
+                        tick()
+                        sheetText = ""
+                    },
+                )
+            }
+            val belowExpected = chapterList.filter { it.actual != null && it.detected < it.actual }
+            if (data.style == "text" && belowExpected.isNotEmpty()) {
+                item(key = "below-expected") {
+                    Text(
+                        text = "${belowExpected.size} chapters below the expected count",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().clickable { belowExpectedOpen = true }.padding(horizontal = Dimens.sm, vertical = Dimens.xs),
+                    )
+                }
+            }
+            if (chapterList.size > 1) {
+                item(key = "hint") {
+                    Text(
+                        text = stringResource(R.string.long_press_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Dimens.sm),
+                    )
+                }
+            }
+            items(chapterList, key = { it.chapter }) { summary ->
+                ChapterCard(
+                    summary = summary,
+                    checked = if (selecting) summary.chapter in selected else null,
+                    onClick = {
+                        if (selecting) toggle(summary.chapter) else sheetText = summary.chapter.toString()
+                    },
+                    onLongClick = { toggle(summary.chapter) },
+                    onStudy = { sheetText = summary.chapter.toString() },
+                    onBrowse = { onBrowse(summary.chapter) },
+                    onManage = {
+                        if (data.style == "text") {
+                            expectedEditChapter = summary.chapter
+                            expectedEditText = summary.actual?.toString().orEmpty()
+                        } else onManage(summary.chapter)
+                    },
+                    onClearStars = { clearText = summary.chapter.toString() },
+                    textOnly = data.style == "text",
+                )
+            }
+        }
+    }
+
+    if (auditOpen) {
+        BookAuditSheet(viewModel = viewModel, bookId = bookId, onDismiss = { auditOpen = false })
+    }
+    if (textEditorOpen) {
+        TextQuestionEditorSheet(viewModel = viewModel, bookId = bookId, chapters = chapterList, onDismiss = { textEditorOpen = false })
+    }
+    if (belowExpectedOpen) {
+        val below = chapterList.filter { it.actual != null && it.detected < it.actual }
+        AlertDialog(
+            onDismissRequest = { belowExpectedOpen = false },
+            title = { Text("Chapters below the expected count") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+                below.forEach { chapter -> Text("Chapter ${chapter.chapter}: ${chapter.detected} / ${chapter.actual}") }
+            } },
+            confirmButton = { TextButton(onClick = { belowExpectedOpen = false }) { Text("Close") } },
+        )
+    }
+    expectedEditChapter?.let { chapter ->
+        AlertDialog(
+            onDismissRequest = { expectedEditChapter = null },
+            title = { Text("Expected count · Chapter $chapter") },
+            text = {
+                OutlinedTextField(
+                    value = expectedEditText,
+                    onValueChange = { expectedEditText = it.filter(Char::isDigit).take(6) },
+                    label = { Text("Expected questions") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val count = expectedEditText.toIntOrNull()
+                    if (count != null) viewModel.setExpectedCount(bookId, chapter, count)
+                    expectedEditChapter = null
+                }, enabled = expectedEditText.toIntOrNull() != null) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { viewModel.setExpectedCount(bookId, chapter, null); expectedEditChapter = null }) { Text("Clear") }
+                    TextButton(onClick = { expectedEditChapter = null }) { Text("Cancel") }
+                }
+            },
+        )
+    }
+
+    sheetText?.let { text ->
+        SessionSheet(
+            viewModel = viewModel,
+            bookId = bookId,
+            questions = questions,
+            chapters = chaptersFromText(text),
+            onDismiss = { sheetText = null },
+            onStudy = { key ->
+                sheetText = null
+                selectedText = ""
+                onStudy(key)
+            },
+        )
+    }
+
+    clearText?.let { text ->
+        val target = chaptersFromText(text)
+        val name = if (target.isEmpty()) {
+            stringResource(R.string.whole_book)
+        } else {
+            chapterTitle(target.first())
+        }
+        AlertDialog(
+            onDismissRequest = { clearText = null },
+            title = { Text(stringResource(R.string.clear_stars_title)) },
+            text = { Text(stringResource(R.string.clear_stars_message, name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.clearStars(bookId, target)
+                        clearText = null
+                    },
+                ) { Text(stringResource(R.string.clear_stars)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearText = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (recutAsk) {
+        AlertDialog(
+            onDismissRequest = { recutAsk = false },
+            title = { Text(stringResource(R.string.ui_recut_title)) },
+            text = { Text(stringResource(R.string.ui_recut_message, data?.name.orEmpty())) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        recutAsk = false
+                        viewModel.recut(bookId)
+                    },
+                ) { Text(stringResource(R.string.ui_recut_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { recutAsk = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (deleteAsk) {
+        AlertDialog(
+            onDismissRequest = { deleteAsk = false },
+            title = { Text(stringResource(R.string.delete_book_title)) },
+            text = { Text(stringResource(R.string.delete_book_message, data?.name.orEmpty())) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteAsk = false
+                        viewModel.deleteBook(bookId)
+                        onBack()
+                    },
+                ) {
+                    Text(stringResource(R.string.delete_book), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAsk = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun chapterTitle(chapter: Int): String =
+    if (chapter == 0) stringResource(R.string.ui_chapter_zero) else stringResource(R.string.chapter, chapter)
+
+/** The hero of the screen: the whole book at a glance and the one primary action. */
+@Composable
+private fun HeroCard(
+    found: Int,
+    seen: Int,
+    starred: Int,
+    verified: Int,
+    chapterCount: Int,
+    onStudy: () -> Unit,
+) {
+    val shownFound = rememberAnimatedInt(found)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Dimens.corner),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.lg),
+            verticalArrangement = Arrangement.spacedBy(Dimens.sm),
+        ) {
+            Text(
+                text = shownFound.toString(),
+                style = MaterialTheme.typography.displayLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.ui_questions_word),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SoftProgress(if (found == 0) 0f else seen.toFloat() / found)
+            Text(
+                text = stringResource(R.string.book_seen, seen, found),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            StatusPill(
+                text = stringResource(R.string.ui_starred_count, starred),
+                icon = R.drawable.ic_ui_star,
+                tone = PillTone.Neutral,
+            )
+            if (chapterCount > 0) {
+                if (verified >= chapterCount) {
+                    StatusPill(
+                        text = stringResource(R.string.ui_all_verified),
+                        icon = R.drawable.ic_ui_check,
+                        tone = PillTone.Success,
+                    )
+                } else {
+                    StatusPill(
+                        text = stringResource(R.string.ui_chapters_verified, verified, chapterCount),
+                        icon = R.drawable.ic_ui_info,
+                        tone = PillTone.Neutral,
+                    )
+                }
+            }
+            Button(
+                onClick = onStudy,
+                shape = RoundedCornerShape(Dimens.cornerSm),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Dimens.sm)
+                    .heightIn(min = 56.dp),
+            ) { Text(stringResource(R.string.ui_study_whole), style = MaterialTheme.typography.titleMedium) }
+        }
+    }
+}
+
+/** One chapter. [checked] is null outside selection mode. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChapterCard(
+    summary: ChapterSummary,
+    checked: Boolean?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onStudy: () -> Unit,
+    onBrowse: () -> Unit,
+    onManage: () -> Unit,
+    onClearStars: () -> Unit,
+    textOnly: Boolean,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val found = rememberAnimatedInt(summary.detected)
+    val shape = RoundedCornerShape(Dimens.corner)
+    val container = if (checked == true) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = container),
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.md),
+            verticalArrangement = Arrangement.spacedBy(Dimens.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.md),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(Dimens.cornerSm))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = summary.chapter.toString(),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(chapterTitle(summary.chapter), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = if (summary.actual != null) {
+                            stringResource(R.string.ui_counter_of, found, summary.actual)
+                        } else {
+                            stringResource(R.string.book_questions, found)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (checked != null) {
+                    Checkbox(checked = checked, onCheckedChange = { onClick() })
+                } else {
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_ui_more),
+                                contentDescription = stringResource(R.string.ui_more),
+                            )
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.ui_study)) },
+                                onClick = {
+                                    menu = false
+                                    onStudy()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse)) },
+                                onClick = {
+                                    menu = false
+                                    onBrowse()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (textOnly) "Expected count" else stringResource(R.string.ui_manage)) },
+                                onClick = {
+                                    menu = false
+                                    onManage()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.clear_stars)) },
+                                enabled = summary.starred > 0,
+                                onClick = {
+                                    menu = false
+                                    onClearStars()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            ChapterStatusPill(summary, textOnly)
+            SoftProgress(if (summary.detected == 0) 0f else summary.seen.toFloat() / summary.detected)
+            val flaggedText = if (summary.flagged > 0) {
+                stringResource(R.string.ui_flagged, summary.flagged)
+            } else {
+                null
+            }
+            val noAnswerText = if (!textOnly && summary.noAnswer > 0) {
+                stringResource(R.string.ui_no_answer_count, summary.noAnswer)
+            } else {
+                null
+            }
+            if (flaggedText != null || noAnswerText != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                    if (flaggedText != null) {
+                        StatusPill(flaggedText, R.drawable.ic_ui_warning, PillTone.Warning)
+                    }
+                    if (noAnswerText != null) {
+                        StatusPill(noAnswerText, R.drawable.ic_ui_info, PillTone.Neutral)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Counter status: always an icon plus text, green only when found equals the book total or verified. */
+@Composable
+private fun ChapterStatusPill(summary: ChapterSummary, textOnly: Boolean) {
+    if (textOnly && summary.actual != null) {
+        StatusPill(
+            text = "${summary.detected} / ${summary.actual}",
+            icon = if (summary.detected == summary.actual) R.drawable.ic_ui_check else R.drawable.ic_ui_warning,
+            tone = if (summary.detected == summary.actual) PillTone.Success else PillTone.Danger,
+        )
+        return
+    }
+    when {
+        summary.forcedVerified -> StatusPill(
+            stringResource(R.string.ui_status_verified),
+            R.drawable.ic_ui_check,
+            PillTone.Success,
+        )
+
+        summary.status == ChapterStatus.MATCH -> StatusPill(
+            stringResource(R.string.ui_status_match),
+            R.drawable.ic_ui_check,
+            PillTone.Success,
+        )
+
+        summary.status == ChapterStatus.MISSING -> StatusPill(
+            stringResource(R.string.ui_status_missing, abs(summary.diff)),
+            R.drawable.ic_ui_warning,
+            PillTone.Warning,
+        )
+
+        summary.status == ChapterStatus.EXTRA -> StatusPill(
+            stringResource(R.string.ui_status_extra, abs(summary.diff)),
+            R.drawable.ic_ui_warning,
+            PillTone.Danger,
+        )
+
+        else -> StatusPill(
+            stringResource(R.string.ui_status_no_total),
+            R.drawable.ic_ui_info,
+            PillTone.Neutral,
+        )
+    }
+}
