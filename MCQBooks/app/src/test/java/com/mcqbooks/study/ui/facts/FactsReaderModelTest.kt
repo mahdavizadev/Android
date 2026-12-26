@@ -45,6 +45,31 @@ class FactsReaderModelTest {
         assertEquals(1, lines.map { it.tableKey }.distinct().size)
     }
 
+    @Test fun wholeBookTableJoinsTopicsAndSortsPersianWeeksNumerically() {
+        val rows = listOf(
+            fact("week10", page = 2, sort = 1, table = "Summary: weeks", row = "Week 10", col = "Week", topic = "Later", text = "۱۰"),
+            fact("week2-a", page = 8, sort = 2, table = "Summary: weeks", row = "Week 2", col = "Week", topic = "Early", text = "۲"),
+            fact("week2-b", page = 9, sort = 3, table = "summary: WEEKS ", row = " week 2 ", col = " Topic ", topic = "Other", text = "Growth"),
+        )
+        val lines = buildWholeBookTableLines(rows, " SUMMARY: WEEKS ")
+        assertEquals(1, lines.count { it.tableTitle != null })
+        val tableRows = lines.filter { it.rowName != null }
+        assertEquals(listOf("Week 2", "Week 10"), tableRows.map { it.rowName })
+        assertEquals(2, tableRows.first().table.size)
+        assertEquals(listOf("Week", "Topic"), tableRows.first().tableColumns)
+    }
+
+    @Test fun wholeBookTableMatchesColumnAndRowNamesIgnoringCaseAndOuterSpaces() {
+        val rows = listOf(
+            fact("a", page = 1, table = "Pathology: Heart", row = " Left ventricle ", col = " Function ", topic = "Chapter 1"),
+            fact("b", page = 3, table = "pathology: heart", row = "left VENTRICLE", col = "function", topic = "Chapter 4"),
+        )
+        val lines = buildWholeBookTableLines(rows, "PATHOLOGY: HEART")
+        val row = lines.single { it.rowName != null }
+        assertEquals(2, row.table.size)
+        assertEquals(listOf("Function"), row.tableColumns)
+    }
+
     @Test fun emptyChapterProducesNoItems() {
         assertTrue(buildFactsReaderLines(emptyList()).isEmpty())
     }
