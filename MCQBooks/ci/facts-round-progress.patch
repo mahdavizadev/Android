@@ -1,1 +1,62 @@
-PLACEHOLDER_WILL_REPLACE
+--- a/MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt
++++ b/MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt
+@@ -324,7 +324,59 @@
+     }
+     val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
+ 
++    // Every (book, chapter) pair that still has facts and is not Done for the current round.
++    val incompleteForRound = remember(active, chapterDone, round) {
++        active
++            .map { it.book to it.chapter }
++            .distinct()
++            .filter { (b, ch) ->
++                chapterDone.none { it.roundNumber == round && it.book == b && it.chapter == ch && it.done }
++            }
++            .sortedWith(compareBy({ it.first.lowercase() }, { it.second }))
++    }
++    val allChaptersDoneForRound = incompleteForRound.isEmpty() && active.isNotEmpty()
++    val booksDoneCount = remember(active, chapterDone, round) {
++        books.count { name ->
++            val chs = active.filter { it.book == name }.map { it.chapter }.distinct()
++            chs.isNotEmpty() && chs.all { ch ->
++                chapterDone.any { it.roundNumber == round && it.book == name && it.chapter == ch && it.done }
++            }
++        }
++    }
++
+     fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates() } }
++    fun trySetRound(target: Int) {
++        val next = target.coerceIn(2, 4)
++        if (next == round) {
++            message = "Already on round $round."
++            return
++        }
++        if (next < round) {
++            // Going backward is always allowed (review an earlier round).
++            round = next
++            prefs.edit().putInt("round", round).apply()
++            scope.launch { repo.ensureRound(round); refreshMarks() }
++            message = "Back to round $round (review)."
++            return
++        }
++        // Only one step forward at a time, and only when every chapter of every book is Done.
++        if (next > round + 1) {
++            message = "Move one round at a time. Finish round $round, then go to ${round + 1}."
++            return
++        }
++        if (!allChaptersDoneForRound) {
++            val sample = incompleteForRound.take(5).joinToString("; ") { (b, ch) ->
++                if (ch == 0) "$b · unchaptered" else "$b · ch.$ch"
++            }
++            val more = if (incompleteForRound.size > 5) " (+${incompleteForRound.size - 5} more)" else ""
++            message = "Finish every chapter in round $round first ($booksDoneCount/${books.size} books done). Still open: $sample$more"
++            return
++        }
++        round = next
++        prefs.edit().putInt("round", round).apply()
++        scope.launch { repo.ensureRound(round); refreshMarks() }
++        message = "Now on round $round. All books move together."
++    }
+     fun openChapter(name: String, n: Int, restorePosition: Boolean = false) {
+         readerScrollReady = false
+         restoreReaderPosition = restorePosition
