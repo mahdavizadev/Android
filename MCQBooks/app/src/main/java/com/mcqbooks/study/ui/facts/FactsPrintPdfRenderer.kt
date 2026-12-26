@@ -187,18 +187,8 @@ internal class FactsPrintPdfRenderer(
             return if (out.toString().trim() == cleaned) out else SpannableStringBuilder(readerBidiText(cleaned, rtl))
         }
 
-        private fun layout(value: CharSequence, width: Float, size: Float, bold: Boolean, rtl: Boolean): StaticLayout {
-            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.BLACK
-                textSize = size
-                typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            }
-            return StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt().coerceAtLeast(30))
-                .setAlignment(if (rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
-                .setTextDirection(if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
-                .setIncludePad(false).setLineSpacing(0f, 1f)
-                .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
-        }
+        private fun layout(value: CharSequence, width: Float, size: Float, bold: Boolean, rtl: Boolean): StaticLayout =
+            buildPdfParagraphLayout(value, width, size, bold, rtl)
 
         private fun draw(value: CharSequence, left: Float, top: Float, width: Float, size: Float, bold: Boolean = false): Int {
             val rtl = containsPersianArabic(value.toString())
@@ -351,6 +341,29 @@ internal class FactsPrintPdfRenderer(
     }
 }
 
+
+/**
+ * Build a PDF paragraph layout. ALIGN_NORMAL follows the paragraph's natural start edge;
+ * for RTL text this is the right edge, including every wrapped line.
+ */
+internal fun buildPdfParagraphLayout(
+    value: CharSequence,
+    width: Float,
+    size: Float,
+    bold: Boolean,
+    rtl: Boolean,
+): StaticLayout {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        textSize = size
+        typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    }
+    return StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt().coerceAtLeast(30))
+        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        .setTextDirection(if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
+        .setIncludePad(false).setLineSpacing(0f, 1f)
+        .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
+}
 
 /** Display-only arrow direction correction for Persian RTL print paragraphs. */
 internal fun pdfDisplayText(value: String): String =
