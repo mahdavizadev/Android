@@ -279,6 +279,9 @@ interface FactsDao {
     @Query("SELECT * FROM facts ORDER BY sortOrder, book COLLATE NOCASE, page, id")
     suspend fun allFacts(): List<FactEntity>
 
+    @Query("SELECT MAX(sortOrder) FROM facts")
+    suspend fun maxFactSortOrder(): Long?
+
     /** Bounded batch for streaming backups and PDF image retrieval. */
     @Query("SELECT * FROM facts ORDER BY sortOrder, book COLLATE NOCASE, page, id LIMIT :limit OFFSET :offset")
     suspend fun factsBatch(limit: Int, offset: Int): List<FactEntity>
