@@ -3,9 +3,11 @@ from pathlib import Path
 
 settings = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/data/settings/Settings.kt")
 theme = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/theme/Theme.kt")
+screen = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/settings/SettingsScreen.kt")
 
 s = settings.read_text(encoding="utf-8")
 t = theme.read_text(encoding="utf-8")
+ui = screen.read_text(encoding="utf-8")
 
 old_enum = "enum class ThemePalette { ROSE, OCEAN, FOREST, LAVENDER, AMBER }"
 new_enum = "enum class ThemePalette { ROSE, OCEAN, FOREST, LAVENDER, AMBER, SLATE, CRIMSON, MINT, MIDNIGHT }"
@@ -17,7 +19,6 @@ elif "SLATE" in s:
 else:
     raise SystemExit("ThemePalette enum not found")
 
-# Expand accent when() in Theme.kt
 old_when = '''    val accent = when (palette) {
         ThemePalette.ROSE -> Triple(Color(0xFFC62F4D), Color(0xFFFFD9DE), Color(0xFF40000F))
         ThemePalette.OCEAN -> Triple(Color(0xFF176B87), Color(0xFFC8EAF5), Color(0xFF001F2A))
@@ -46,7 +47,6 @@ elif "ThemePalette.SLATE" in t:
 else:
     raise SystemExit("accent when() not found")
 
-# Backgrounds / surfaces — more contrast between palettes
 old_bg = '''        background = if (darkTheme) base.background else when (palette) {
             ThemePalette.ROSE -> Color(0xFFFBF6EF)
             ThemePalette.OCEAN -> Color(0xFFF0F7FA)
@@ -109,8 +109,37 @@ if old_bg in t:
 elif "ThemePalette.MIDNIGHT -> Color(0xFFEEE9FE)" in t:
     print("Backgrounds already expanded")
 else:
-    print("WARNING: background when() not fully matched — accents still expanded")
+    print("WARNING: background when() not fully matched")
+
+old_labels = '''                        val label = when (preset) {
+                            ThemePalette.ROSE -> "Rose"
+                            ThemePalette.OCEAN -> "Ocean"
+                            ThemePalette.FOREST -> "Forest"
+                            ThemePalette.LAVENDER -> "Lavender"
+                            ThemePalette.AMBER -> "Amber"
+                        }'''
+
+new_labels = '''                        val label = when (preset) {
+                            ThemePalette.ROSE -> "Rose"
+                            ThemePalette.OCEAN -> "Ocean"
+                            ThemePalette.FOREST -> "Forest"
+                            ThemePalette.LAVENDER -> "Lavender"
+                            ThemePalette.AMBER -> "Amber"
+                            ThemePalette.SLATE -> "Slate"
+                            ThemePalette.CRIMSON -> "Crimson"
+                            ThemePalette.MINT -> "Mint"
+                            ThemePalette.MIDNIGHT -> "Midnight"
+                        }'''
+
+if old_labels in ui:
+    ui = ui.replace(old_labels, new_labels, 1)
+    print("Settings palette labels expanded")
+elif "ThemePalette.MIDNIGHT" in ui:
+    print("Settings labels already expanded")
+else:
+    raise SystemExit("Settings palette label when() not found")
 
 settings.write_text(s, encoding="utf-8")
 theme.write_text(t, encoding="utf-8")
+screen.write_text(ui, encoding="utf-8")
 print("Stronger themes applied.")

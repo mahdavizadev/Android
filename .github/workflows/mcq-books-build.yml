@@ -1,4 +1,4 @@
-# Library + Facts visual polish CI — build from committed MCQBooks (Facts-ready source).
+# Library + Facts polish + flexible rounds + themes CI
 name: Build MCQ Books APK
 
 on:
@@ -9,6 +9,7 @@ on:
       - ".github/workflows/mcq-books-build.yml"
       - "mcq-library-*.py"
       - "mcq-facts-*.py"
+      - "mcq-themes-*.py"
       - "MCQBooks/**"
   workflow_dispatch:
 
@@ -57,7 +58,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
-      - name: Apply library + Facts visual polish scripts
+      - name: Apply polish, flexible rounds, themes
         run: |
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsScreen.kt
@@ -68,9 +69,11 @@ jobs:
           python mcq-library-continue-studying.py
           python mcq-library-fix-imports.py
           python mcq-facts-visual-polish.py
-          grep -q 'ContinueStudyingCard' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-          grep -q 'FilterChip' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsScreen.kt
-          echo "Library + Facts polish scripts applied"
+          python mcq-facts-flexible-rounds.py
+          python mcq-themes-stronger.py
+          grep -q 'canAdvanceRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt
+          grep -q 'ThemePalette.MIDNIGHT' MCQBooks/app/src/main/java/com/mcqbooks/study/data/settings/Settings.kt
+          echo "All polish scripts applied"
 
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
