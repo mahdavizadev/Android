@@ -447,7 +447,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             when {
                                 line.fact != null -> item(line.key) {
                                     val f = line.fact
-                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                                 }
                                 line.tableTitle != null -> item(line.key) {
                                     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
@@ -510,7 +510,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                         cell, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
                                                         Modifier.width(tableColumnWidth(col)).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
                                                             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                        onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
+                                                        onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } }, onImageClick = { zoomedImage = it },
                                                         on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
                                                         onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id]
                                                     )
