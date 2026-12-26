@@ -64,9 +64,11 @@ jobs:
           python mcq-library-overall-progress.py
           python mcq-library-search-sort.py
           python mcq-library-filter-chips.py
+          python mcq-library-fix-imports.py
           grep -q 'OverallProgressHeader' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           grep -q 'SearchAndSortBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           grep -q 'FilterChipsBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q 'import androidx.compose.foundation.layout.height' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           echo "Library polish scripts applied"
 
       - name: Build debug APK
