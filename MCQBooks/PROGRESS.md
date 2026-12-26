@@ -304,3 +304,11 @@
 - Export uses effective user edits and excludes deleted facts.
 - Added regression coverage for marked lines, marked cells, edited facts, deleted facts, and PDF bidirectional text rules.
 - App version: 1.2.8 (versionCode 18). Build and signing passed on the first 1.2.8 CI attempt; unit-test compilation then exposed a missing assertTrue import, fixed in commit 4337230. Re-run CI before distributing the APK.
+
+## Persian PDF paragraph alignment (implemented; CI verification pending)
+- Changed PDF paragraph alignment to `ALIGN_NORMAL` while retaining RTL text direction. This places Persian paragraphs and each wrapped line against the right edge, including mixed Persian/English text.
+- The same shared layout is used by fact text, book/chapter headings, topic headings, table titles, and table cells. The topic page label remains separately positioned on the left; two-column ordering and fact numbering are unchanged.
+- Added an instrumented regression test that builds a long mixed Persian/English `StaticLayout`, requires multiple wrapped lines, and checks every line's `getLineRight()` against the layout width.
+- Fixed the visual PDF test output location to use the instrumentation cache directory and updated the CI retrieval path; this addresses the existing test failure caused by the instrumentation files directory not being creatable.
+- Version raised to 1.2.9 (versionCode 19). Application ID and fixed debug signing configuration are unchanged.
+- Verification pending on the exact branch head: unit tests, emulator instrumentation tests, APK identity/signing check, and artifact download/inspection.
