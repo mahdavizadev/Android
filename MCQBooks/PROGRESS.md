@@ -21,6 +21,11 @@
 - Works together with search + sort.
 - Script: `mcq-library-filter-chips.py`
 
+### CI notes
+- Build from committed MCQBooks (no RAR overwrite).
+- Import-fix script ensures height/Box/CircularProgressIndicator/FilterChip imports.
+- Kotlin compose plugin 2.5.0 is valid on Maven; previous "plugin not found" was likely a transient resolve flake — re-triggered.
+
 ### Next
 5. "Continue studying" quick action
 
