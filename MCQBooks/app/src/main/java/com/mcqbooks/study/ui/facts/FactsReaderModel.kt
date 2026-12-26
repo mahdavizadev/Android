@@ -1,6 +1,7 @@
 package com.mcqbooks.study.ui.facts
 
 import com.mcqbooks.study.data.db.FactEntity
+import com.mcqbooks.study.data.facts.displayText
 import java.util.Locale
 
 /** One bounded item in the chapter reader. Table headings and each table row are separate lazy items. */
