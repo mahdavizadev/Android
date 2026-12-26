@@ -602,7 +602,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                         repo.allFactsForPdf().filterNot { it.deleted }
                                     }
                                     pdfFacts = fullFacts
-                                    withContext(Dispatchers.Default) {
+                                    withContext(Dispatchers.IO) {
                                         FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(fullFacts, currentHard)
                                     }
                                 }
