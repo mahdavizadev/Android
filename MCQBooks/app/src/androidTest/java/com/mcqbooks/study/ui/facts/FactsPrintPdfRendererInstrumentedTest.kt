@@ -41,9 +41,8 @@ class FactsPrintPdfRendererInstrumentedTest {
         )
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val testContext = instrumentation.context
         val pdfFile = File(context.cacheDir, "facts-print-test-page.pdf")
-        val imageFile = File(testContext.cacheDir, "facts-print-test-page.png")
+        val imageFile = File(context.cacheDir, "facts-print-test-page.png")
         check(imageFile.parentFile?.mkdirs() == true || imageFile.parentFile?.isDirectory == true) {
             "Could not create instrumentation cache directory: ${imageFile.parent}"
         }
