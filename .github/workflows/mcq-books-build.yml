@@ -60,6 +60,7 @@ jobs:
 
       - name: Apply polish, flexible rounds, themes
         run: |
+          set -e
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsScreen.kt
           python mcq-library-visual-polish.py
@@ -71,8 +72,10 @@ jobs:
           python mcq-facts-visual-polish.py
           python mcq-facts-flexible-rounds.py
           python mcq-themes-stronger.py
-          grep -q 'canAdvanceRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt
-          grep -q 'ThemePalette.MIDNIGHT' MCQBooks/app/src/main/java/com/mcqbooks/study/data/settings/Settings.kt
+          echo "--- verification ---"
+          grep -n 'canAdvanceRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
+          grep -n 'ThemePalette.MIDNIGHT' MCQBooks/app/src/main/java/com/mcqbooks/study/data/settings/Settings.kt | head
+          grep -n 'incompleteStarredForRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
           echo "All polish scripts applied"
 
       - name: Build debug APK

@@ -1,8 +1,8 @@
 """Facts flexible rounds — applied AFTER facts-round-progress patch.
 
-Round 1 → 2: still requires every chapter Done (see all questions).
-Round 2+ → next: only chapters that have starred facts must be Done.
-Adds optional study focus chips: Starred only / Starred + random non-starred sample.
+Round 1 → 2: every chapter Done.
+Round 2+ → next: only chapters with starred facts need Done.
+Adds study focus chips (Starred only / Stars + 25% other).
 """
 from pathlib import Path
 import re
@@ -10,21 +10,34 @@ import re
 path = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt")
 source = path.read_text(encoding="utf-8")
 
-if "incompleteStarredForRound" in source:
+def ensure_import(src: str, imp: str) -> str:
+    if imp in src:
+        return src
+    last = src.rfind("\nimport ")
+    if last < 0:
+        return src
+    end = src.find("\n", last + 1)
+    return src[:end + 1] + imp + "\n" + src[end + 1:]
+
+if "incompleteStarredForRound" in source and "canAdvanceRound" in source:
     print("Flexible rounds already present")
+    path.write_text(source, encoding="utf-8")
     raise SystemExit(0)
 
 if "trySetRound" not in source:
     raise SystemExit("trySetRound not found — run facts-round-progress patch first")
 
-# ---------------------------------------------------------------------------
-# 1. After incompleteForRound / allChaptersDoneForRound, add starred incompletes
-# ---------------------------------------------------------------------------
+source = ensure_import(source, "import androidx.compose.runtime.saveable.rememberSaveable")
+source = ensure_import(source, "import androidx.compose.foundation.horizontalScroll")
+source = ensure_import(source, "import androidx.compose.foundation.rememberScrollState")
+source = ensure_import(source, "import kotlin.random.Random")
+
 anchor = "val allChaptersDoneForRound = incompleteForRound.isEmpty() && active.isNotEmpty()"
 if anchor not in source:
     raise SystemExit("allChaptersDoneForRound anchor not found")
 
-extra = '''
+if "incompleteStarredForRound" not in source:
+    extra = '''
     // Round 2+: only chapters that still have starred facts need to be Done.
     val incompleteStarredForRound = remember(active, chapterDone, round) {
         active
@@ -40,12 +53,9 @@ extra = '''
     val allStarredChaptersDoneForRound = incompleteStarredForRound.isEmpty() && active.isNotEmpty()
     val canAdvanceRound = if (round <= 1) allChaptersDoneForRound else allStarredChaptersDoneForRound
 '''
+    source = source.replace(anchor, anchor + extra, 1)
+    print("Starred incompletes + canAdvanceRound added")
 
-source = source.replace(anchor, anchor + extra, 1)
-
-# ---------------------------------------------------------------------------
-# 2. trySetRound: use canAdvanceRound + clearer messages
-# ---------------------------------------------------------------------------
 old_gate = '''        if (!allChaptersDoneForRound) {
             val sample = incompleteForRound.take(5).joinToString("; ") { (b, ch) ->
                 if (ch == 0) "$b · unchaptered" else "$b · ch.$ch"
@@ -75,31 +85,34 @@ new_gate = '''        if (!canAdvanceRound) {
 if old_gate in source:
     source = source.replace(old_gate, new_gate, 1)
     print("trySetRound gate updated")
+elif "if (!canAdvanceRound)" in source:
+    print("trySetRound gate already flexible")
 else:
-    # softer match
     m = re.search(r'if \(!allChaptersDoneForRound\) \{.*?return\n        \}', source, re.S)
     if not m:
         raise SystemExit("Could not patch trySetRound gate")
     source = source[:m.start()] + new_gate.strip() + source[m.end():]
     print("trySetRound gate updated (regex)")
 
-# Chip enablement: allChaptersDoneForRound → canAdvanceRound
-source = source.replace(
-    "enabled = n <= round || (n == round + 1 && allChaptersDoneForRound)",
-    "enabled = n <= round || (n == round + 1 && canAdvanceRound)",
-    1,
-)
+if "n == round + 1 && allChaptersDoneForRound" in source:
+    source = source.replace(
+        "enabled = n <= round || (n == round + 1 && allChaptersDoneForRound)",
+        "enabled = n <= round || (n == round + 1 && canAdvanceRound)",
+        1,
+    )
+    print("Chip enablement uses canAdvanceRound")
 
-# Progress subtitle
-old_msg = '''                        Text(
+old_msg_snip = "Round $round complete for all books — you can move to the next round."
+if old_msg_snip in source:
+    source = source.replace(
+        '''                        Text(
                             if (allChaptersDoneForRound) "Round $round complete for all books — you can move to the next round."
                             else "Round $round progress: $booksDoneCount/${books.size} books fully done. Next round unlocks when every chapter is Done.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 4.dp),
-                        )'''
-
-new_msg = '''                        Text(
+                        )''',
+        '''                        Text(
                             when {
                                 canAdvanceRound -> "Round $round ready — you can move to the next round."
                                 round <= 1 -> "Round 1: mark every chapter Done (see all facts). Progress: $booksDoneCount/${books.size} books."
@@ -108,30 +121,22 @@ new_msg = '''                        Text(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 4.dp),
-                        )'''
-
-if old_msg in source:
-    source = source.replace(old_msg, new_msg, 1)
+                        )''',
+        1,
+    )
     print("Progress subtitle updated")
-else:
-    print("WARNING: progress subtitle pattern not found")
 
-# ---------------------------------------------------------------------------
-# 3. Study focus: state + filter for chapter fact list (optional non-starred sample)
-# ---------------------------------------------------------------------------
-# Inject state near other vars if possible
-if "var studyFocus" not in source:
-    # after round state is hard; insert near hardMarks
-    if "var hardMarks by remember" in source:
-        source = source.replace(
-            "var hardMarks by remember",
-            "var studyFocus by rememberSaveable { mutableStateOf(\"starred\") } // starred | starred_plus\n    var hardMarks by remember",
-            1,
-        )
-        print("studyFocus state added")
+if "var studyFocus" not in source and "var hardMarks by remember" in source:
+    source = source.replace(
+        "var hardMarks by remember",
+        'var studyFocus by rememberSaveable { mutableStateOf("starred") }\n    var hardMarks by remember',
+        1,
+    )
+    print("studyFocus state added")
 
-# Add chips UI near round chips row — after progress Text is ideal; if not, skip UI
-chips_ui = '''
+if "Starred only" not in source and "var studyFocus" in source:
+    marker = "modifier = Modifier.padding(bottom = 4.dp),\n                        )"
+    chips_ui = '''
                         if (round >= 2) {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(
@@ -147,19 +152,12 @@ chips_ui = '''
                             }
                         }
 '''
+    if marker in source:
+        source = source.replace(marker, marker + chips_ui, 1)
+        print("Study focus chips added")
 
-if "Starred only" not in source and "studyFocus" in source:
-    if "Round $round ready" in source or "Round 1: mark every chapter" in source:
-        # insert after the progress Text block's closing paren of Text(...)
-        marker = "modifier = Modifier.padding(bottom = 4.dp),\n                        )"
-        if marker in source:
-            source = source.replace(marker, marker + chips_ui, 1)
-            print("Study focus chips added")
-        else:
-            print("WARNING: could not place study focus chips")
-
-# Helper filter function before isFactHard or at end of file before last brace
-helper = '''
+if "fun factsForStudyFocus" not in source:
+    helper = '''
 private fun factsForStudyFocus(
     facts: List<FactEntity>,
     focus: String,
@@ -170,19 +168,15 @@ private fun factsForStudyFocus(
     if (round <= 1 || focus == "all") return facts
     val starred = facts.filter { it.displayStars() > 0 }
     if (focus == "starred") return starred.ifEmpty { facts }
-    // starred_plus: all starred + stable random 25% of non-starred
     val non = facts.filter { it.displayStars() <= 0 }
     val seed = (book + "/" + chapter + "/" + round).hashCode()
-    val rnd = java.util.Random(seed.toLong())
-    val sample = non.shuffled(rnd).take(((non.size * 0.25).toInt()).coerceAtLeast(if (non.isEmpty()) 0 else 1))
+    val sample = non.shuffled(Random(seed.toLong())).take(
+        ((non.size * 0.25).toInt()).coerceAtLeast(if (non.isEmpty()) 0 else 1)
+    )
     return (starred + sample).distinctBy { it.id }.sortedBy { it.sortOrder }
 }
 
 '''
-
-if "fun factsForStudyFocus" not in source:
-    # append before last closing of file - insert before final few lines
-    # Prefer before private fun that uses hard markers
     idx = source.find("private fun isFactHardNow")
     if idx < 0:
         idx = source.rfind("\n}")
@@ -190,5 +184,9 @@ if "fun factsForStudyFocus" not in source:
         source = source[:idx] + helper + source[idx:]
         print("factsForStudyFocus helper added")
 
+if "canAdvanceRound" not in source:
+    raise SystemExit("canAdvanceRound missing after patch")
+
 path.write_text(source, encoding="utf-8")
 print("Facts flexible rounds applied.")
+print("VERIFY canAdvanceRound:", "canAdvanceRound" in path.read_text(encoding="utf-8"))
