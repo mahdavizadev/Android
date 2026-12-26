@@ -85,6 +85,73 @@ internal fun buildFactsReaderLines(chapterRows: List<FactEntity>): List<ReaderLi
     ))
 }
 
+/**
+ * Builds one logical table across every chapter/topic of a selected book.
+ * Table, row and column labels are matched case-insensitively after trimming.
+ */
+internal fun buildWholeBookTableLines(facts: List<FactEntity>, tableName: String): List<ReaderLine> {
+    val normalizedTable = tableName.trim().lowercase(Locale.ROOT)
+    val cells = facts.asSequence()
+        .filter { it.tableName.trim().lowercase(Locale.ROOT) == normalizedTable }
+        .sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id }))
+        .toList()
+    if (cells.isEmpty()) return emptyList()
+
+    fun normalize(value: String) = value.trim().lowercase(Locale.ROOT)
+    fun digits(value: String): String = buildString(value.length) {
+        value.forEach { ch ->
+            append(when (ch) {
+                in '۰'..'۹' -> ('0'.code + (ch - '۰')).toChar()
+                in '٠'..'٩' -> ('0'.code + (ch - '٠')).toChar()
+                else -> ch
+            })
+        }
+    }
+    fun firstNumber(value: String): Long? = Regex("\\d+").find(digits(value))?.value?.toLongOrNull()
+
+    val columns = cells.distinctBy { normalize(it.colName) }
+        .map { it.colName.trim() }
+    val first = cells.first()
+    val tableId = "whole-book-table:$normalizedTable"
+    val result = ArrayList<ReaderLine>()
+    result += ReaderLine(
+        key = "whole-table-title:${first.id}",
+        tableKey = tableId,
+        page = first.page,
+        topic = "",
+        order = first.sortOrder,
+        tableTitle = first.tableName.trim(),
+        table = cells,
+        tableColumns = columns,
+    )
+
+    val rows = cells.groupBy { normalize(it.rowName) }.values.mapNotNull { rowCells ->
+        val ordered = rowCells.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id }))
+        ordered.firstOrNull()?.let { it to ordered }
+    }
+    val weekColumn = columns.firstOrNull { normalize(it) == "week" }
+    val sortedRows = if (normalizedTable.startsWith("summary:") && weekColumn != null) {
+        rows.sortedWith(compareBy<Pair<FactEntity, List<FactEntity>>>(
+            { pair -> pair.second.firstOrNull { normalize(it.colName) == normalize(weekColumn) }?.let { firstNumber(it.displayText()) } ?: Long.MAX_VALUE },
+            { it.first.page }, { it.first.sortOrder }, { it.first.id },
+        ))
+    } else rows.sortedWith(compareBy({ it.first.page }, { it.first.sortOrder }, { it.first.id }))
+
+    sortedRows.forEach { (rowFirst, rowCells) ->
+        result += ReaderLine(
+            key = "whole-table-row:${normalize(rowFirst.rowName)}:${rowFirst.id}",
+            tableKey = tableId,
+            page = rowFirst.page,
+            topic = "",
+            order = rowFirst.sortOrder,
+            rowName = rowFirst.rowName,
+            table = rowCells,
+            tableColumns = columns,
+        )
+    }
+    return result
+}
+
 /** Clamp a saved scroll position to the current chapter's available lazy items. */
 internal fun safeReaderStartIndex(requested: Int, itemCount: Int): Int =
     if (itemCount <= 0) 0 else requested.coerceIn(0, itemCount - 1)
