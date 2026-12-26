@@ -66,7 +66,7 @@ jobs:
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='21' versionName='1.3.1'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='22' versionName='1.3.2'"
           test -s MCQBooks/debug.keystore.base64
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/mcq-apk-cert.txt
           ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
@@ -77,7 +77,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.3.1-Facts-APK
+          name: MCQ-Books-1.3.2-Facts-APK
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -101,8 +101,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
+            # Install and verify the app package before Gradle's instrumentation task.
+            # The Android test runner may clean up the target package after tests finish.
+            APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
+            test -n "$APK"
+            adb install -r "$APK"
+            adb shell pm path com.mcqbooks.study | grep -q '^package:'
             gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
-            adb shell pm list packages | grep "com.mcqbooks.study"
             # targetContext writes to the main app package, not the .test package.
             # PNG collection is optional: instrumentation assertions already validated the PDF.
             for attempt in 1 2 3; do
@@ -129,7 +134,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.3.1-emulator-test-reports
+          name: MCQ-Books-1.3.2-emulator-test-reports
           path: |
             MCQBooks/app/build/outputs/androidTest-results/connected/debug/**/*.xml
             MCQBooks/app/build/reports/androidTests/connected/debug/**
@@ -140,7 +145,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.3.1-Facts-print-test-page
+          name: MCQ-Books-1.3.2-Facts-print-test-page
           path: facts-print-test-page.png
           if-no-files-found: warn
           retention-days: 30
