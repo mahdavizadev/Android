@@ -2,7 +2,7 @@
 
 Round 1 → 2: every chapter Done.
 Round 2+ → next: only chapters with starred facts need Done.
-Adds study focus chips (Starred only / Stars + 25% other).
+(Does NOT add MCQ-style Stars+25% chips — that belongs to MCQ study.)
 """
 from pathlib import Path
 import re
@@ -19,25 +19,25 @@ def ensure_import(src: str, imp: str) -> str:
     end = src.find("\n", last + 1)
     return src[:end + 1] + imp + "\n" + src[end + 1:]
 
-# Strip a bad nested helper from earlier attempts
+# Remove mistaken study-focus chips / state / helper from earlier attempts
+source = re.sub(
+    r"\s*var studyFocus by rememberSaveable \{ mutableStateOf\(\"starred\"\) \}\n",
+    "\n",
+    source,
+    count=1,
+)
+source = re.sub(
+    r"\nif \(round >= 2\) \{[\s\S]*?Starred only[\s\S]*?Stars \+ 25% other[\s\S]*?\n                        \}\n",
+    "\n",
+    source,
+    count=1,
+)
 source = re.sub(
     r"\nprivate fun factsForStudyFocus\([\s\S]*?\n\}\n",
     "\n",
     source,
     count=1,
 )
-# Also strip non-private nested copy if present inside composable (best-effort)
-source = re.sub(
-    r"\nfun factsForStudyFocus\([\s\S]*?\n\}\n",
-    "\n",
-    source,
-    count=1,
-)
-
-source = ensure_import(source, "import androidx.compose.runtime.saveable.rememberSaveable")
-source = ensure_import(source, "import androidx.compose.foundation.horizontalScroll")
-source = ensure_import(source, "import androidx.compose.foundation.rememberScrollState")
-source = ensure_import(source, "import kotlin.random.Random")
 
 if "trySetRound" not in source:
     raise SystemExit("trySetRound not found — run facts-round-progress patch first")
@@ -128,7 +128,7 @@ if old_msg_snip in source:
                             when {
                                 canAdvanceRound -> "Round $round ready — you can move to the next round."
                                 round <= 1 -> "Round 1: mark every chapter Done (see all facts). Progress: $booksDoneCount/${books.size} books."
-                                else -> "Round $round: mark Done on chapters that still have stars (${incompleteStarredForRound.size} left). Optional non-starred study below."
+                                else -> "Round $round: mark Done on chapters that still have stars (${incompleteStarredForRound.size} left)."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -138,63 +138,8 @@ if old_msg_snip in source:
     )
     print("Progress subtitle updated")
 
-if "var studyFocus" not in source and "var hardMarks by remember" in source:
-    source = source.replace(
-        "var hardMarks by remember",
-        'var studyFocus by rememberSaveable { mutableStateOf("starred") }\n    var hardMarks by remember',
-        1,
-    )
-    print("studyFocus state added")
-
-if "Starred only" not in source and "var studyFocus" in source:
-    marker = "modifier = Modifier.padding(bottom = 4.dp),\n                        )"
-    chips_ui = '''
-                        if (round >= 2) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = studyFocus == "starred",
-                                    onClick = { studyFocus = "starred" },
-                                    label = { Text("Starred only") },
-                                )
-                                FilterChip(
-                                    selected = studyFocus == "starred_plus",
-                                    onClick = { studyFocus = "starred_plus" },
-                                    label = { Text("Stars + 25% other") },
-                                )
-                            }
-                        }
-'''
-    if marker in source:
-        source = source.replace(marker, marker + chips_ui, 1)
-        print("Study focus chips added")
-
-# File-scope helper only (append once at EOF)
-if "fun factsForStudyFocus(" not in source:
-    helper = '''
-
-private fun factsForStudyFocus(
-    facts: List<FactEntity>,
-    focus: String,
-    round: Int,
-    book: String,
-    chapter: Int,
-): List<FactEntity> {
-    if (round <= 1 || focus == "all") return facts
-    val starred = facts.filter { it.displayStars() > 0 }
-    if (focus == "starred") return starred.ifEmpty { facts }
-    val non = facts.filter { it.displayStars() <= 0 }
-    val seed = (book + "/" + chapter + "/" + round).hashCode()
-    val sample = non.shuffled(Random(seed.toLong())).take(
-        ((non.size * 0.25).toInt()).coerceAtLeast(if (non.isEmpty()) 0 else 1)
-    )
-    return (starred + sample).distinctBy { it.id }.sortedBy { it.sortOrder }
-}
-'''
-    source = source.rstrip() + helper + "\n"
-    print("factsForStudyFocus helper appended at file scope")
-
 if "canAdvanceRound" not in source:
     raise SystemExit("canAdvanceRound missing after patch")
 
 path.write_text(source, encoding="utf-8")
-print("Facts flexible rounds applied.")
+print("Facts flexible rounds applied (no Stars+25% chips).")
