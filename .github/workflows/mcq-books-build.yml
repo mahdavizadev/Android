@@ -1,4 +1,4 @@
-# Library + Facts polish + flexible rounds + MCQ starred rounds + themes + UI pack CI
+# Full polish CI
 name: Build MCQ Books APK
 
 on:
@@ -61,7 +61,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
-      - name: Apply polish, flexible rounds, MCQ rounds, themes, UI pack
+      - name: Apply all polish scripts
         run: |
           set -e
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
@@ -78,9 +78,9 @@ jobs:
           python mcq-settings-round-labels.py
           python mcq-themes-stronger.py
           python mcq-ui-pack.py
+          python mcq-ui-pack2.py
+          grep -n 'onStarToggle' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt | head
           grep -n 'canAdvanceRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
-          grep -n 'focus on stars first' MCQBooks/app/src/main/java/com/mcqbooks/study/data/session/RoundStudy.kt | head
-          grep -n 'roundNumber' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyViewModel.kt | head
           echo "All polish scripts applied"
 
       - name: Build debug APK
