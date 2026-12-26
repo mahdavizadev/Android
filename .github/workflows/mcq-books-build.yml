@@ -1,4 +1,4 @@
-# Library + Facts polish + flexible rounds + themes CI
+# Library + Facts polish + flexible rounds + MCQ starred rounds + themes CI
 name: Build MCQ Books APK
 
 on:
@@ -10,6 +10,8 @@ on:
       - "mcq-library-*.py"
       - "mcq-facts-*.py"
       - "mcq-themes-*.py"
+      - "mcq-mcq-*.py"
+      - "mcq-settings-*.py"
       - "MCQBooks/**"
   workflow_dispatch:
 
@@ -56,9 +58,10 @@ jobs:
       - name: Install Android SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" >/dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
-      - name: Apply polish, flexible rounds, themes
+      - name: Apply polish, flexible rounds, MCQ rounds, themes
         run: |
           set -e
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
@@ -71,11 +74,12 @@ jobs:
           python mcq-library-fix-imports.py
           python mcq-facts-visual-polish.py
           python mcq-facts-flexible-rounds.py
+          python mcq-mcq-round-starred-plus.py
+          python mcq-settings-round-labels.py
           python mcq-themes-stronger.py
-          echo "--- verification ---"
           grep -n 'canAdvanceRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
-          grep -n 'ThemePalette.MIDNIGHT' MCQBooks/app/src/main/java/com/mcqbooks/study/data/settings/Settings.kt | head
-          grep -n 'incompleteStarredForRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
+          grep -n 'focus on stars first' MCQBooks/app/src/main/java/com/mcqbooks/study/data/session/RoundStudy.kt | head
+          grep -n 'MIDNIGHT' MCQBooks/app/src/main/java/com/mcqbooks/study/data/settings/Settings.kt | head
           echo "All polish scripts applied"
 
       - name: Build debug APK
