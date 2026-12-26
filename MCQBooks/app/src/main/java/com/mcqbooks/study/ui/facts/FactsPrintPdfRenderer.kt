@@ -187,12 +187,26 @@ internal class FactsPrintPdfRenderer(
             return if (out.toString().trim() == cleaned) out else SpannableStringBuilder(readerBidiText(cleaned, rtl))
         }
 
-        private fun layout(value: CharSequence, width: Float, size: Float, bold: Boolean, rtl: Boolean): StaticLayout =
-            buildPdfParagraphLayout(value, width, size, bold, rtl)
+        private fun layout(
+            value: CharSequence,
+            width: Float,
+            size: Float,
+            bold: Boolean,
+            rtl: Boolean,
+            alignRight: Boolean = false,
+        ): StaticLayout = buildPdfParagraphLayout(value, width, size, bold, rtl, alignRight)
 
-        private fun draw(value: CharSequence, left: Float, top: Float, width: Float, size: Float, bold: Boolean = false): Int {
+        private fun draw(
+            value: CharSequence,
+            left: Float,
+            top: Float,
+            width: Float,
+            size: Float,
+            bold: Boolean = false,
+            alignRight: Boolean = false,
+        ): Int {
             val rtl = containsPersianArabic(value.toString())
-            val l = layout(value, width, size, bold, rtl)
+            val l = layout(value, width, size, bold, rtl, alignRight)
             canvas!!.save()
             canvas!!.clipRect(left, top, left + width, BOTTOM)
             canvas!!.translate(left, top)
@@ -204,9 +218,9 @@ internal class FactsPrintPdfRenderer(
         fun columnText(value: String, book: String, size: Float, bold: Boolean = false, gap: Float = 3f) {
             ensure()
             val width = COL - 22f
-            val h = layout(styled(value), width, size, bold, containsPersianArabic(value)).height.toFloat()
+            val h = layout(styled(value), width, size, bold, containsPersianArabic(value), alignRight = true).height.toFloat()
             if (y + h + gap > BOTTOM) switchColumn()
-            draw(styled(value), x(), y, COL - 22f, size, bold)
+            draw(styled(value), x(), y, COL - 22f, size, bold, alignRight = true)
             mark(book)
             y += h + gap
         }
@@ -222,7 +236,7 @@ internal class FactsPrintPdfRenderer(
             }
             val pageWidth = pagePaint.measureText(pageLabel) + 8f
             val titleWidth = COL - 22f - pageWidth
-            val titleLayout = layout(styled(title), titleWidth, size, true, containsPersianArabic(title))
+            val titleLayout = layout(styled(title), titleWidth, size, true, containsPersianArabic(title), alignRight = true)
             val pageLayout = layout(pageLabel, pageWidth, size, true, false)
             val height = max(titleLayout.height, pageLayout.height).toFloat()
             if (y + height + gap > BOTTOM) switchColumn()
@@ -276,7 +290,7 @@ internal class FactsPrintPdfRenderer(
         fun tableText(value: String, book: String, size: Float, bold: Boolean, gap: Float) {
             ensure()
             if (column != 0) startNewPage()
-            val h = draw(styled(value), M, y, FULL, size, bold)
+            val h = draw(styled(value), M, y, FULL, size, bold, alignRight = true)
             y += h + gap
             mark(book)
         }
@@ -288,7 +302,7 @@ internal class FactsPrintPdfRenderer(
             val rows = source.map { it.rowName }.distinct()
             val rowWidth = min(112f, FULL * .22f)
             val widths = listOf(rowWidth - 30f, 30f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
-            val titleH = layout(styled(title), FULL, bodySize + 1f, true, containsPersianArabic(title)).height
+            val titleH = layout(styled(title), FULL, bodySize + 1f, true, containsPersianArabic(title), alignRight = true).height
             val firstRowH = rows.firstOrNull()?.let { row ->
                 val rowCells = source.filter { it.rowName == row }.associateBy { it.colName }
                 (listOf(row, "1") + columns.map { rowCells[it]?.displayText().orEmpty() }).mapIndexed { i, v ->
@@ -296,7 +310,7 @@ internal class FactsPrintPdfRenderer(
                 }.maxOrNull() ?: 16
             } ?: 16
             if (y + titleH + bodySize + 14 + firstRowH + 10 > BOTTOM) startNewPage()
-            val actualTitleH = draw(styled(title), M, y, FULL, bodySize + 1f, true)
+            val actualTitleH = draw(styled(title), M, y, FULL, bodySize + 1f, true, alignRight = true)
             y += actualTitleH + 4f
             val header = listOf("Row", "№") + columns
             drawTableRow(header, widths, book, true)
@@ -352,6 +366,7 @@ internal fun buildPdfParagraphLayout(
     size: Float,
     bold: Boolean,
     rtl: Boolean,
+    alignRight: Boolean = false,
 ): StaticLayout {
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
@@ -359,7 +374,7 @@ internal fun buildPdfParagraphLayout(
         typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     }
     return StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt().coerceAtLeast(30))
-        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        .setAlignment(if (alignRight && !rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
         .setTextDirection(if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
         .setIncludePad(false).setLineSpacing(0f, 1f)
         .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
