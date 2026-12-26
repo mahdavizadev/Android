@@ -3,9 +3,6 @@ from pathlib import Path
 path = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt")
 source = path.read_text(encoding="utf-8")
 
-# ---------------------------------------------------------------------------
-# Ensure imports
-# ---------------------------------------------------------------------------
 def ensure_import(src: str, imp: str) -> str:
     if imp in src:
         return src
@@ -15,21 +12,21 @@ def ensure_import(src: str, imp: str) -> str:
     end_of_line = src.find("\n", last + 1)
     return src[:end_of_line + 1] + imp + "\n" + src[end_of_line + 1:]
 
-source = ensure_import(source, "import androidx.compose.material3.LinearProgressIndicator")
-source = ensure_import(source, "import androidx.compose.foundation.layout.fillMaxWidth")
-source = ensure_import(source, "import androidx.compose.foundation.layout.padding")
-source = ensure_import(source, "import androidx.compose.foundation.layout.Column")
-source = ensure_import(source, "import androidx.compose.foundation.layout.Row")
-source = ensure_import(source, "import androidx.compose.foundation.layout.Arrangement")
-source = ensure_import(source, "import androidx.compose.foundation.layout.Spacer")
-source = ensure_import(source, "import androidx.compose.foundation.layout.height")
-source = ensure_import(source, "import androidx.compose.ui.Alignment")
-source = ensure_import(source, "import androidx.compose.ui.text.font.FontWeight")
-source = ensure_import(source, "import androidx.compose.ui.unit.dp")
+for imp in [
+    "import androidx.compose.material3.LinearProgressIndicator",
+    "import androidx.compose.foundation.layout.fillMaxWidth",
+    "import androidx.compose.foundation.layout.padding",
+    "import androidx.compose.foundation.layout.Column",
+    "import androidx.compose.foundation.layout.Row",
+    "import androidx.compose.foundation.layout.Arrangement",
+    "import androidx.compose.foundation.layout.Spacer",
+    "import androidx.compose.foundation.layout.heightIn",
+    "import androidx.compose.ui.Alignment",
+    "import androidx.compose.ui.text.font.FontWeight",
+    "import androidx.compose.ui.unit.dp",
+]:
+    source = ensure_import(source, imp)
 
-# ---------------------------------------------------------------------------
-# 1. Add OverallProgressHeader composable (before BookCard)
-# ---------------------------------------------------------------------------
 header_fn = '''
 @Composable
 private fun OverallProgressHeader(books: List<LibraryBook>) {
@@ -83,7 +80,7 @@ private fun OverallProgressHeader(books: List<LibraryBook>) {
                 progress = { progress.coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp),
+                    .heightIn(min = 6.dp, max = 6.dp),
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -101,30 +98,22 @@ private fun OverallProgressHeader(books: List<LibraryBook>) {
 
 '''
 
-# Insert the header function just before BookCard
 marker = "@Composable\nprivate fun BookCard("
 if marker not in source:
     raise SystemExit("Could not find BookCard to insert OverallProgressHeader before it")
 if "OverallProgressHeader" not in source:
     source = source.replace(marker, header_fn + marker, 1)
 
-# ---------------------------------------------------------------------------
-# 2. Insert the header into the LazyColumn items area
-# ---------------------------------------------------------------------------
-# Look for the common pattern after the empty check / before items()
 insertion_patterns = [
-    # Pattern from library-management + compact
     ('''            if (list != null && list.isEmpty()) item(key = "empty") { EmptyLibrary() }
             val sortedBooks=run {''',
      '''            if (list != null && list.isEmpty()) item(key = "empty") { EmptyLibrary() }
-            // Overall progress across all books
             if (!list.isNullOrEmpty()) {
                 item(key = "overall_progress") {
                     OverallProgressHeader(books = list.orEmpty())
                 }
             }
             val sortedBooks=run {'''),
-
     ('''            if (list != null && list.isEmpty()) {
                 item(key = "empty") { EmptyLibrary() }
             }
@@ -138,7 +127,6 @@ insertion_patterns = [
                 }
             }
             items(list.orEmpty(), key = { it.id }) { book ->'''),
-
     ('''            items(list.orEmpty(), key = { it.id }) { book ->''',
      '''            if (!list.isNullOrEmpty()) {
                 item(key = "overall_progress") {
@@ -156,12 +144,9 @@ for old, new in insertion_patterns:
         break
 
 if not applied:
-    # Last resort: try to find any "items(" that uses list
     idx = source.find("items(")
     if idx < 0:
         raise SystemExit("Could not find a place to insert OverallProgressHeader in the list")
-    # Insert just before the first items( call inside the LazyColumn
-    # This is a weak fallback
     print("WARNING: used fallback insertion point for OverallProgressHeader")
     source = source[:idx] + '''if (!list.isNullOrEmpty()) {
                 item(key = "overall_progress") {

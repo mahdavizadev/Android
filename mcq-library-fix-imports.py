@@ -5,7 +5,7 @@ source = path.read_text(encoding="utf-8")
 
 REQUIRED = [
     "import androidx.compose.foundation.layout.Box",
-    "import androidx.compose.foundation.layout.height",
+    "import androidx.compose.foundation.layout.heightIn",
     "import androidx.compose.foundation.layout.width",
     "import androidx.compose.foundation.layout.size",
     "import androidx.compose.foundation.layout.fillMaxWidth",
@@ -25,6 +25,7 @@ REQUIRED = [
     "import androidx.compose.material3.DropdownMenuItem",
     "import androidx.compose.material3.Surface",
     "import androidx.compose.ui.draw.clip",
+    "import androidx.compose.ui.text.style.TextOverflow",
     "import androidx.compose.foundation.shape.CircleShape",
 ]
 
@@ -40,5 +41,10 @@ def ensure_import(src: str, imp: str) -> str:
 for imp in REQUIRED:
     source = ensure_import(source, imp)
 
+# Safety: rewrite any remaining .height(N.dp) to heightIn (avoids unresolved height)
+source = source.replace(".height(6.dp)", ".heightIn(min = 6.dp, max = 6.dp)")
+source = source.replace(".height(8.dp)", ".heightIn(min = 8.dp, max = 8.dp)")
+source = source.replace(".height(4.dp)", ".heightIn(min = 4.dp, max = 4.dp)")
+
 path.write_text(source, encoding="utf-8")
-print("Missing Compose imports fixed.")
+print("Missing Compose imports fixed; height -> heightIn rewritten.")
