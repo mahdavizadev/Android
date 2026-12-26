@@ -402,6 +402,29 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
 }
 
+/** Decode one JSON value at a time from the streaming backup reader. */
+private fun readBackupJsonValue(reader: JsonReader): JsonElement = when (reader.peek()) {
+    JsonToken.BEGIN_OBJECT -> {
+        reader.beginObject()
+        val values = linkedMapOf<String, JsonElement>()
+        while (reader.hasNext()) values[reader.nextName()] = readBackupJsonValue(reader)
+        reader.endObject()
+        JsonObject(values)
+    }
+    JsonToken.BEGIN_ARRAY -> {
+        reader.beginArray()
+        val values = ArrayList<JsonElement>()
+        while (reader.hasNext()) values += readBackupJsonValue(reader)
+        reader.endArray()
+        JsonArray(values)
+    }
+    JsonToken.STRING -> JsonPrimitive(reader.nextString())
+    JsonToken.NUMBER -> Json.parseToJsonElement(reader.nextString())
+    JsonToken.BOOLEAN -> JsonPrimitive(reader.nextBoolean())
+    JsonToken.NULL -> { reader.nextNull(); JsonNull }
+    else -> error("Unexpected token in Facts backup: ${reader.peek()}")
+}
+
 internal fun factToBackupJson(f: FactEntity) = buildJsonObject {
     put("id", JsonPrimitive(f.id)); put("book", JsonPrimitive(f.book)); put("topic", JsonPrimitive(f.topic)); put("page", JsonPrimitive(f.page))
     put("text", JsonPrimitive(f.text)); put("stars", JsonPrimitive(f.stars)); put("chapter", JsonPrimitive(f.chapter)); put("chapterTitle", JsonPrimitive(f.chapterTitle))
