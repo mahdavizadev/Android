@@ -676,7 +676,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     deleting?.let { f -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete fact?") }, text = { Text(f.displayText()) },
         confirmButton = { TextButton(onClick = { scope.launch { repo.delete(f.id); deleting = null } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }) }
     restoreUri?.let { uri -> AlertDialog(onDismissRequest = { restoreUri = null }, title = { Text("Restore Facts backup?") }, text = { Text("This replaces Facts data only. MCQ books and question progress are not affected.") },
-        confirmButton = { TextButton(onClick = { restoreUri = null; scope.launch { runCatching { val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read backup."); repo.restoreBackup(raw) }.onSuccess { refreshMarks(); message = "Restored $it Facts." }.onFailure { message = it.message } } }) { Text("Restore") } },
+        confirmButton = { TextButton(onClick = { restoreUri = null; scope.launch { runCatching { context.contentResolver.openInputStream(uri)?.use { repo.restoreBackup(it) } ?: error("Could not read backup.") }.onSuccess { refreshMarks(); message = "Restored $it Facts." }.onFailure { message = it.message } } }) { Text("Restore") } },
         dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
     message?.let { AlertDialog(onDismissRequest = { message = null }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
