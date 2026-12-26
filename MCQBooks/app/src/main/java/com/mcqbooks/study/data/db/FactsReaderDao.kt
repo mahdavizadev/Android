@@ -19,6 +19,21 @@ interface FactsReaderDao {
     )
     fun observeReaderFacts(): kotlinx.coroutines.flow.Flow<List<FactEntity>>
 
+    /** Image-free facts for PDF layout; image blobs are fetched individually by id. */
+    @Query(
+        """
+        SELECT id, book, topic, page, text, stars, type, drugs, tableName, rowName, colName,
+               final70, mine, q, CAST(NULL AS TEXT) AS image, overridesJson, deleted, sortOrder, importedAt,
+               chapter, chapterTitle
+        FROM facts
+        ORDER BY sortOrder, book COLLATE NOCASE, page, id
+        """,
+    )
+    suspend fun allReaderFacts(): List<FactEntity>
+
+    @Query("SELECT image FROM facts WHERE id = :id LIMIT 1")
+    fun imageForPrint(id: String): String?
+
     /** Fetch image payloads only for reader rows that are currently visible. */
     @Query("SELECT * FROM facts WHERE id IN (:ids)")
     suspend fun visibleFactsWithImages(ids: List<String>): List<FactEntity>
