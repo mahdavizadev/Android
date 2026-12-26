@@ -197,8 +197,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             runCatching {
-                val json = repo.backupJson()
-                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) } ?: error("Could not save backup.")
+                context.contentResolver.openOutputStream(uri, "wt")?.use { repo.backupTo(it) } ?: error("Could not save backup.")
             }.onSuccess { message = "Backup saved." }.onFailure { message = it.message ?: "Backup failed." }
         }
     }
