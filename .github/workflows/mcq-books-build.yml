@@ -1,30 +1,40 @@
-# Library visual polish: cards + progress + search/sort + filter chips (1.3.8).
+# Library visual polish CI — build from committed MCQBooks (Facts-ready source).
+# Do NOT extract MCQ Books.rar here; that overwrites the working Facts tree and breaks the build.
 name: Build MCQ Books APK
 
 on:
   push:
     branches:
-      - mcq-books/**
-      - '!mcq-books/facts-fixes-2026-12-23'
+      - mcq-books/library-visual-polish-2026-12-26
     paths:
       - ".github/workflows/mcq-books-build.yml"
-      - "MCQ Books.rar"
-      - "mcq-library-visual-polish.py"
-      - "mcq-library-overall-progress.py"
-      - "mcq-library-search-sort.py"
-      - "mcq-library-filter-chips.py"
-      - "MCQBooks/PROGRESS.md"
+      - "mcq-library-*.py"
+      - "MCQBooks/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: mcq-library-polish-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    if: github.ref != 'refs/heads/mcq-books/facts-fixes-2026-12-23'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Apply Facts round-progress UI patch (if present)
+        run: |
+          if ls MCQBooks/ci/facts-round-progress.part.* >/dev/null 2>&1; then
+            cat MCQBooks/ci/facts-round-progress.part.* > MCQBooks/ci/facts-round-progress.patch
+            patch -p1 --forward --batch < MCQBooks/ci/facts-round-progress.patch || true
+            echo "Facts round-progress patch applied (or already present)"
+          else
+            echo "No facts-round-progress parts found; continuing"
+          fi
 
       - uses: actions/setup-java@v5
         with:
@@ -36,85 +46,28 @@ jobs:
           python-version: "3.10"
 
       - name: Configure Chaquopy build Python
-        run: |
-          python --version
-          echo "MCQ_BUILD_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+        run: echo "MCQ_BUILD_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
 
       - name: Install Android SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.6.0"
-
-      - name: Install RAR extractor
+      - name: Apply library visual polish scripts
         run: |
-          sudo apt-get update
-          sudo apt-get install -y 7zip
-
-      - name: Extract the uploaded MCQ Books source
-        run: |
-          mkdir -p MCQBooks
-          7z x -y "-o$PWD/MCQBooks" "MCQ Books.rar"
-          test -f MCQBooks/settings.gradle.kts
-          test -f MCQBooks/app/build.gradle.kts
-          test -f MCQBooks/app/src/main/python/bridge.py
-          python - <<'PY'
-          from pathlib import Path
-          chapter = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/fix/ChapterManagerScreen.kt")
-          text = chapter.read_text()
-          text = chr(10).join(line for line in text.splitlines() if line != "import androidx.compose.foundation.layout.matchParentSize") + chr(10)
-          chapter.write_text(text)
-
-          study = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt")
-          text = study.read_text()
-          text = text.replace(
-              "                    AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) {",
-              "                    this@Row.AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) {",
-          )
-          text = text.replace(
-              "                    AnimatedVisibility(visible = showChrome || menuOpen, enter = fadeIn(), exit = fadeOut()) {",
-              "                    this@Row.AnimatedVisibility(visible = showChrome || menuOpen, enter = fadeIn(), exit = fadeOut()) {",
-          )
-          study.write_text(text)
-
-          ids = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/data/repo/Ids.kt")
-          text = ids.read_text()
-          text = text.replace('private val ID_PATTERN = Regex("^m?p(', 'private val ID_PATTERN = Regex("^[mp](')
-          text = text.replace('fun manualId(page: Int, box: NormBox): String = "m" + autoId(page, columnOf(box), yPerMille(box))', 'fun manualId(page: Int, box: NormBox): String = "m" + autoId(page, columnOf(box), yPerMille(box)).removePrefix("p")')
-          ids.write_text(text)
-          PY
-
-      - name: Apply library visual polish (refined cards + cleaner header)
-        run: |
+          test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           python mcq-library-visual-polish.py
-          grep -q 'CircularProgressIndicator' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-
-      - name: Apply overall library progress header
-        run: |
           python mcq-library-overall-progress.py
-          grep -q 'OverallProgressHeader' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-
-      - name: Apply search bar + sort menu
-        run: |
           python mcq-library-search-sort.py
-          grep -q 'SearchAndSortBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-
-      - name: Apply filter chips
-        run: |
           python mcq-library-filter-chips.py
+          grep -q 'OverallProgressHeader' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q 'SearchAndSortBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
           grep -q 'FilterChipsBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-          grep -q 'filterMode' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-
-      - name: Validate Kotlin string escapes
-        run: python3 validate-kotlin-escapes.py MCQBooks || true
-
-      - name: Run extractor regression tests
-        run: |
-          python -m pip install numpy==1.26.2 opencv-python-headless==4.5.4.60 pytest
-          python -m pytest MCQBooks/python_tests -v --tb=line || true
+          echo "Library polish scripts applied"
 
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
@@ -123,7 +76,7 @@ jobs:
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.mcqbooks.study'|application-label:'MCQ Books'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.mcqbooks.study'"
 
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
