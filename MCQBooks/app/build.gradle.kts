@@ -7,8 +7,6 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// A fixed debug key (stored as text) so that each new APK installs over the old one
-// and your stars are kept. It is only meant for this personal, sideloaded app.
 val debugKeystore = rootProject.file(".gradle/mcq-debug.keystore").apply {
     parentFile.mkdirs()
     writeBytes(Base64.getMimeDecoder().decode(rootProject.file("debug.keystore.base64").readText()))
@@ -26,11 +24,9 @@ android {
         applicationId = "com.mcqbooks.study"
         minSdk = 26
         targetSdk = 37
-        versionCode = 26
-        versionName = "1.3.6"
+        versionCode = 27
+        versionName = "1.3.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // Phones only: keeps the Python runtime, numpy and OpenCV to one CPU type.
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -55,10 +51,6 @@ android {
     }
 }
 
-// Python inside the app (Chaquopy). Python 3.10 is the version for which Chaquopy's
-// repository has an OpenCV wheel (opencv-python-headless 4.5.1.48) for Android arm64.
-// The python on the build machine must be 3.10 too; the GitHub workflow sets
-// MCQ_BUILD_PYTHON to it. Without the variable Chaquopy looks for python3.10 itself.
 chaquopy {
     defaultConfig {
         version = "3.10"
@@ -77,19 +69,15 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
-
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
-
     implementation(libs.coil.compose)
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
-
     testImplementation(libs.junit)
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
