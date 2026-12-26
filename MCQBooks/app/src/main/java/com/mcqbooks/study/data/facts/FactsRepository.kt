@@ -52,6 +52,121 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         }.toMap()
     }
 
+    /**
+     * Streams selected import files record-by-record. Database writes happen in
+     * one Room transaction, so any malformed file rolls back the complete import.
+     */
+    suspend fun importStreams(streams: List<InputStream>): FactsImportSummary = withContext(Dispatchers.IO) {
+        require(streams.isNotEmpty()) { "Choose at least one facts JSON file." }
+        var newCount = 0
+        var updated = 0
+        var unchanged = 0
+        var keptChanges = 0
+        var removed = 0
+        var editedRemoved = 0
+        val ids = HashSet<String>()
+        val removeIds = LinkedHashSet<String>()
+        val keptOnRemove = linkedSetOf<String>()
+        val conflicts = linkedMapOf<String, FactsImportConflict>()
+        try {
+            db.withTransaction {
+                var nextOrder = (dao.maxFactSortOrder() ?: 0L) + 1L
+                val now = System.currentTimeMillis()
+                val previousTopicStates = dao.allTopicStates()
+                val importedChapters = linkedMapOf<Pair<String, String>, MutableSet<Int>>()
+                streams.forEachIndexed { fileIndex, stream ->
+                    val reader = JsonReader(InputStreamReader(stream, Charsets.UTF_8))
+                    var format: String? = null
+                    var version: Int? = null
+                    var sawFacts = false
+                    var recordIndex = 0
+                    try {
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            when (reader.nextName()) {
+                                "format" -> format = reader.nextString()
+                                "version" -> version = reader.nextInt()
+                                "facts" -> {
+                                    require(!sawFacts) { "File ${fileIndex + 1}: duplicate facts arrays." }
+                                    sawFacts = true
+                                    reader.beginArray()
+                                    while (reader.hasNext()) {
+                                        recordIndex++
+                                        val incoming = try {
+                                            val obj = readBackupJsonValue(reader).jsonObject
+                                            val oneFactFile = buildJsonObject {
+                                                put("format", JsonPrimitive("mcqbooks-facts"))
+                                                put("version", JsonPrimitive(1))
+                                                put("facts", JsonArray(listOf(obj)))
+                                            }.toString()
+                                            FactsImportParser.parse(listOf(oneFactFile)).facts.single()
+                                        } catch (e: Exception) {
+                                            throw IllegalArgumentException("File ${fileIndex + 1}, record $recordIndex: ${e.message ?: "invalid fact"}.")
+                                        }
+                                        require(ids.add(incoming.id)) { "File ${fileIndex + 1}, record $recordIndex: duplicate id '${incoming.id}' in the selected files." }
+                                        val old = dao.findFact(incoming.id)
+                                        if (old != null) {
+                                            factsImportConflict(old, incoming)?.let { conflicts[incoming.id] = it }
+                                            if (old.book == incoming.book && old.topic == incoming.topic) {
+                                                importedChapters.getOrPut(old.book to old.topic) { linkedSetOf() }.add(incoming.chapter)
+                                            }
+                                        }
+                                        val merged = mergeImportedFact(old, incoming, nextOrder, now)
+                                        if (old == null) nextOrder++
+                                        dao.upsertFact(merged.fact)
+                                        when (merged.kind) {
+                                            FactMergeKind.NEW -> newCount++
+                                            FactMergeKind.UPDATED -> updated++
+                                            FactMergeKind.UNCHANGED -> unchanged++
+                                        }
+                                        if (merged.keptUserChanges) keptChanges++
+                                    }
+                                    reader.endArray()
+                                }
+                                "remove" -> {
+                                    reader.beginArray()
+                                    while (reader.hasNext()) {
+                                        val id = reader.nextString()
+                                        require(id.isNotBlank()) { "File ${fileIndex + 1}: remove contains an empty id." }
+                                        removeIds += id
+                                    }
+                                    reader.endArray()
+                                }
+                                else -> reader.skipValue()
+                            }
+                        }
+                        reader.endObject()
+                        require(format == "mcqbooks-facts" && version == 1) { "File ${fileIndex + 1}: unsupported facts JSON format or version." }
+                        require(sawFacts) { "File ${fileIndex + 1}: facts must be a list." }
+                    } finally {
+                        reader.close()
+                    }
+                }
+                previousTopicStates.filter { it.done }.forEach { state ->
+                    importedChapters[state.book to state.topic].orEmpty().forEach { chapter ->
+                        if (chapter != state.chapter) dao.upsertTopicState(state.copy(chapter = chapter))
+                    }
+                }
+                removeIds.forEach { id ->
+                    val old = dao.findFact(id) ?: return@forEach
+                    if (old.deleted || old.mine) return@forEach
+                    factsImportConflict(old, null)?.let { conflicts[id] = it }
+                    if (shouldKeepFactOnImportRemoval(old)) {
+                        editedRemoved++
+                        keptChanges++
+                        keptOnRemove += id
+                    } else {
+                        dao.upsertFact(old.copy(deleted = true))
+                        removed++
+                    }
+                }
+            }
+        } finally {
+            streams.forEach { runCatching { it.close() } }
+        }
+        FactsImportSummary(newCount, updated, unchanged, keptChanges, removed, editedRemoved, keptOnRemove.toList(), conflicts.values.toList())
+    }
+
     suspend fun importFiles(contents: List<String>): FactsImportSummary = withContext(Dispatchers.IO) {
         val batch = FactsImportParser.parse(contents) // validate every file before touching the database
         var newCount = 0
