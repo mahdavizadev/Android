@@ -65,7 +65,7 @@ jobs:
         run: |
           APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='17' versionName='1.2.7'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep "package: name='com.mcqbooks.study' versionCode='18' versionName='1.2.8'"
           test -s MCQBooks/debug.keystore.base64
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/mcq-apk-cert.txt
           ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
@@ -76,7 +76,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.2.7-Facts-APK
+          name: MCQ-Books-1.2.8-Facts-APK
           path: MCQBooks/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -101,15 +101,34 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
-            adb exec-out run-as com.mcqbooks.study cat files/facts-print-test-page.png > ./facts-print-test-page.png
-            test -s ./facts-print-test-page.png
+            adb shell pm list packages | grep "com.mcqbooks.study"
+            adb exec-out run-as com.mcqbooks.study.test cat files/facts-print-test-page.png > ./facts-print-test-page.png
+            python3 - <<'PY'
+            from pathlib import Path
+            image = Path("facts-print-test-page.png").read_bytes()
+            assert image.startswith(b"\x89PNG\r\n\x1a\n"), "Visual PDF test output is not a valid PNG"
+            assert len(image) > 1000, "Visual PDF test PNG is unexpectedly small"
+            print(f"Validated visual PDF test PNG: {len(image)} bytes")
+            PY
 
-      - name: Upload visual Facts PDF test page
+      - name: Upload emulator test reports for diagnosis
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.2.7-Facts-print-test-page
+          name: MCQ-Books-1.2.8-emulator-test-reports
+          path: |
+            MCQBooks/app/build/outputs/androidTest-results/connected/debug/**/*.xml
+            MCQBooks/app/build/reports/androidTests/connected/debug/**
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload visual Facts PDF test page
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCQ-Books-1.2.8-Facts-print-test-page
           path: facts-print-test-page.png
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Report unit and instrumentation test totals

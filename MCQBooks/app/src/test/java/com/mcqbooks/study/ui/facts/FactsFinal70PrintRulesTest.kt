@@ -5,6 +5,7 @@ import com.mcqbooks.study.data.facts.final70PdfFacts
 import com.mcqbooks.study.data.facts.final70PdfTableCells
 import com.mcqbooks.study.data.facts.final70PdfText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FactsFinal70PrintRulesTest {
@@ -33,4 +34,17 @@ class FactsFinal70PrintRulesTest {
         assertEquals("The treatment is heparin.", final70PdfText(line.text))
         assertEquals("A note with important text.", final70PdfText(partialCoordinates.text))
     }
+    @Test
+    fun activePrintRendererKeepsPersianArrowsAndIsolatesSignedNumberRuns() {
+        val stored = "COPD: ائوزینوفیل ≥100 → افزودن ICS"
+        assertEquals("COPD: ائوزینوفیل ≥100 ← افزودن ICS", pdfDisplayText(stored))
+        assertEquals(stored, fact("stored", stored, 8).text)
+
+        val numeric = "شدت ARDS: خفیف 200-300، شدید <100"
+        val bidi = readerBidiText(numeric, true)
+        assertTrue(bidi.contains("\u2066" + "200-300" + "\u2069"))
+        assertTrue(bidi.contains("\u2066" + "<100" + "\u2069"))
+        assertEquals(numeric, bidi.replace("\u2066", "").replace("\u2069", ""))
+    }
+
 }

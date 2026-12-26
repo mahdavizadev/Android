@@ -39,9 +39,14 @@ class FactsPrintPdfRendererInstrumentedTest {
             fact("d-dimer", "تست D-dimer", 4, topic = "تست D-dimer", page = 142),
             fact("copd", "COPD: ائوزینوفیل ≥100 → افزودن ICS", 5, topic = "تست D-dimer", page = 142),
         )
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val pdfFile = File(context.filesDir, "facts-print-test-page.pdf")
-        val imageFile = File(context.filesDir, "facts-print-test-page.png")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val testContext = instrumentation.context
+        val pdfFile = File(context.cacheDir, "facts-print-test-page.pdf")
+        val imageFile = File(testContext.filesDir, "facts-print-test-page.png")
+        check(imageFile.parentFile?.mkdirs() == true || imageFile.parentFile?.isDirectory == true) {
+            "Could not create instrumentation files directory: ${imageFile.parent}"
+        }
         pdfFile.outputStream().use { output -> FactsPrintPdfRenderer(10, FactsPrintSelection.FINAL_70).write(sample, emptySet(), output) }
         ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
             PdfRenderer(descriptor).use { renderer ->

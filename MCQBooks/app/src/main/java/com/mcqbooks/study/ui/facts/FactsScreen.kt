@@ -168,6 +168,16 @@ fun FactsScreen(onBack: () -> Unit) {
             }.onSuccess { status = "Facts backup saved." }.onFailure { status = it.message ?: "Backup failed." }
         }
     }
+    val final70ExportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val json = buildFinal70ExportJson(allFacts)
+                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    ?: error("Could not write Final 70 export.")
+            }.onSuccess { status = "Final 70 JSON exported." }
+                .onFailure { status = it.message ?: "Final 70 export failed." }
+        }
+    }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
     val todayTopics = ranges.flatMap { range -> active.filter { it.book == range.book && it.page in range.from..range.to }.map { TopicKey(it.book, it.chapter, it.topic) } }
         .distinct().sortedWith(compareBy({ it.book.lowercase() }, { it.chapter }, { key -> active.filter { it.book == key.book && it.chapter == key.chapter && it.topic == key.topic }.minOfOrNull { it.page } ?: 0 }, { it.topic.lowercase() }))
@@ -227,6 +237,7 @@ fun FactsScreen(onBack: () -> Unit) {
                     OutlinedButton(onClick = { importPicker.launch(arrayOf("application/json", "text/*")) }) { Text("Import") }
                     OutlinedButton(onClick = { backupPicker.launch("MCQ-Books-Facts-backup.json") }) { Text("Backup all") }
                     OutlinedButton(onClick = { restorePicker.launch(arrayOf("application/json", "text/*")) }) { Text("Restore") }
+                    OutlinedButton(onClick = { final70ExportPicker.launch("MCQ-Books-Final-70.json") }) { Text("Export Final 70 (JSON)") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Round $round", style = MaterialTheme.typography.titleSmall)
