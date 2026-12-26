@@ -13,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -34,6 +36,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsCompat
@@ -52,6 +58,28 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 
 private data class ReaderChapter(val number: Int, val title: String, val facts: List<FactEntity>)
+
+@Composable
+private fun ZoomableFactImage(encoded: String, onDismiss: () -> Unit) {
+    var scale by remember(encoded) { mutableFloatStateOf(1f) }
+    var offsetX by remember(encoded) { mutableFloatStateOf(0f) }
+    var offsetY by remember(encoded) { mutableFloatStateOf(0f) }
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, encoded) {
+        value = withContext(Dispatchers.IO) { runCatching { val bytes = Base64.getMimeDecoder().decode(encoded); BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black), contentAlignment = Alignment.Center) {
+            bitmap?.let { image -> Image(image, "Zoomed fact illustration", Modifier.fillMaxSize()
+                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY)
+                .pointerInput(encoded) { detectTransformGestures { _, pan, zoom, _ ->
+                    scale = (scale * zoom).coerceIn(1f, 8f)
+                    offsetX = if (scale > 1f) offsetX + pan.x else 0f
+                    offsetY = if (scale > 1f) offsetY + pan.y else 0f
+                } }, contentScale = ContentScale.Fit) }
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd)) { Text("Close", color = androidx.compose.ui.graphics.Color.White) }
+        }
+    }
+}
 
 private fun readerAnnotatedFactText(raw: String, hide: Boolean): AnnotatedString {
     val rtl = containsPersianArabic(raw)
@@ -119,7 +147,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var restoreReaderPosition by remember { mutableStateOf(false) }
     var readerImages by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var noReaderImage by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var zoomedImage by remember { mutableStateOf<String?>(null) }
     val readerState = rememberLazyListState()
+    val searchState = rememberLazyListState()
 
     LaunchedEffect(active) {
         printCounted = false
@@ -202,7 +232,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 
     // The main reader query intentionally omits image blobs. Fetch only image data
     // belonging to visible fact lines or visible table rows, and cache each lookup.
-    LaunchedEffect(book, chapter, lines, readerState) {
+    LaunchedEffect(book, chapter, lines, readerState, search) {
+        if (search) return@LaunchedEffect
         snapshotFlow {
             readerState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet()
         }.collect { visibleKeys ->
@@ -219,6 +250,21 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 readerImages = readerImages + loaded
             }
         }
+    }
+
+    LaunchedEffect(search, searchResults, searchState) {
+        if (!search) return@LaunchedEffect
+        snapshotFlow { searchState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
+            .collect { visibleKeys ->
+                val ids = searchResults.asSequence().filter { "search-${it.id}" in visibleKeys && it.image != null }.map { it.id }.toSet()
+                readerImages = readerImages.filterKeys { it in ids }
+                val missing = ids.filterNot { it in noReaderImage || it in readerImages }
+                if (missing.isNotEmpty()) {
+                    val loaded = withContext(Dispatchers.IO) { repo.readerImages(missing.toList()) }
+                    noReaderImage = noReaderImage + (missing - loaded.keys)
+                    readerImages = readerImages + loaded
+                }
+            }
     }
 
     LaunchedEffect(book, chapter, lines.size) {
@@ -324,9 +370,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value) })
                         }
                     }
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    LazyColumn(Modifier.weight(1f), state = searchState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         items(searchResults, key = { "search-${it.id}" }) { f ->
-                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
                         }
                     }
                 }
@@ -485,6 +531,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             }
         }
     }
+
+    zoomedImage?.let { encoded -> ZoomableFactImage(encoded, onDismiss = { zoomedImage = null }) }
 
     if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -652,7 +700,7 @@ private fun tableColumnWidth(name: String): androidx.compose.ui.unit.Dp =
 private fun ReaderFactLine(
     fact: FactEntity, marker: String, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
-    image: String? = null,
+    image: String? = null, onImageClick: (String) -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -673,7 +721,7 @@ private fun ReaderFactLine(
             Column(Modifier.weight(1f)) {
                 Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
                     style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
-                image?.let { ReaderFactImage(it, 190.dp) }
+                image?.let { ReaderFactImage(it, null) { onImageClick(it) } }
                 if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -690,7 +738,7 @@ private fun ReaderFactLine(
 private fun ReaderTableCell(
     fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     modifier: Modifier = Modifier, onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
-    image: String? = null,
+    image: String? = null, onImageClick: (String) -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -706,7 +754,7 @@ private fun ReaderTableCell(
             Text(cellText, modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp,
                 style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                     textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
-            image?.let { ReaderFactImage(it, 96.dp) }
+            image?.let { ReaderFactImage(it, 96.dp) { onImageClick(it) } }
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
             if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -719,7 +767,7 @@ private fun ReaderTableCell(
 }
 
 @Composable
-private fun ReaderFactImage(encoded: String, maxHeight: androidx.compose.ui.unit.Dp) {
+private fun ReaderFactImage(encoded: String, maxHeight: androidx.compose.ui.unit.Dp?, onClick: () -> Unit) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, encoded) {
         value = withContext(Dispatchers.IO) {
             runCatching {
@@ -737,7 +785,7 @@ private fun ReaderFactImage(encoded: String, maxHeight: androidx.compose.ui.unit
         }
     }
     bitmap?.let {
-        Image(it, "Fact illustration", Modifier.fillMaxWidth().heightIn(max = maxHeight))
+        Image(it, "Fact illustration", Modifier.fillMaxWidth().then(if (maxHeight == null) Modifier else Modifier.heightIn(max = maxHeight)).clickable(onClick = onClick), contentScale = ContentScale.Fit)
     }
 }
 
