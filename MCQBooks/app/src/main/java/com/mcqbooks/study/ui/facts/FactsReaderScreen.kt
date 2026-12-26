@@ -193,8 +193,13 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             runCatching {
-                val texts = uris.map { u -> context.contentResolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read file.") }
-                repo.importFiles(texts)
+                val streams = mutableListOf<java.io.InputStream>()
+                try {
+                    uris.forEach { u -> streams += context.contentResolver.openInputStream(u) ?: error("Could not read file.") }
+                    repo.importStreams(streams)
+                } finally {
+                    streams.forEach { runCatching { it.close() } }
+                }
             }.onSuccess { message = "Imported: ${it.new} new, ${it.updated} updated; your choices were preserved." }
                 .onFailure { message = it.message ?: "Import failed." }
         }
