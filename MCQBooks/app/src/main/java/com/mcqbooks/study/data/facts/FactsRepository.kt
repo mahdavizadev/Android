@@ -106,7 +106,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
                                         require(ids.add(incoming.id)) { "File ${fileIndex + 1}, record $recordIndex: duplicate id '${incoming.id}' in the selected files." }
                                         val old = dao.findFact(incoming.id)
                                         if (old != null) {
-                                            factsImportConflict(old, incoming)?.let { conflicts[incoming.id] = it }
+                                            factsImportConflict(old, incoming)?.let { conflicts[incoming.id] = it.copy(incoming = it.incoming?.copy(image = null)) }
                                             if (old.book == incoming.book && old.topic == incoming.topic) {
                                                 importedChapters.getOrPut(old.book to old.topic) { linkedSetOf() }.add(incoming.chapter)
                                             }
@@ -126,6 +126,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
                                 "remove" -> {
                                     reader.beginArray()
                                     while (reader.hasNext()) {
+                                        require(reader.peek() == JsonToken.STRING) { "File ${fileIndex + 1}: remove ids must be text." }
                                         val id = reader.nextString()
                                         require(id.isNotBlank()) { "File ${fileIndex + 1}: remove contains an empty id." }
                                         removeIds += id
