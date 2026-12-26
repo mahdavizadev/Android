@@ -2,6 +2,10 @@ package com.mcqbooks.study.data.facts
 
 import android.content.Context
 import androidx.room.withTransaction
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.InputStream
+import java.io.InputStreamReader
 import com.mcqbooks.study.data.db.AppDatabase
 import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.db.FactForgotEntity
@@ -18,6 +22,8 @@ import java.io.OutputStreamWriter
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -280,6 +286,94 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             put("chapterStates", buildJsonArray { chapterStates.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("chapter", JsonPrimitive(it.chapter)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } })
             put("meta", buildJsonArray { meta.forEach { add(buildJsonObject { put("key", JsonPrimitive(it.key)); put("value", JsonPrimitive(it.value)) }) } })
         }.toString()
+    }
+
+    /**
+     * Streaming restore for large backups. Facts are decoded and inserted in
+     * bounded batches inside one Room transaction; malformed input rolls back
+     * every delete/insert, preserving the previous Facts data.
+     */
+    suspend fun restoreBackup(input: InputStream): Int = withContext(Dispatchers.IO) {
+        val reader = JsonReader(InputStreamReader(input, Charsets.UTF_8))
+        var format: String? = null
+        var version: Int? = null
+        var sawFacts = false
+        var sawRounds = false
+        var sawStates = false
+        var sawForgot = false
+        var sawMeta = false
+        var rounds = emptyList<FactsRoundEntity>()
+        var states = emptyList<FactsTopicStateEntity>()
+        var forgot = emptyList<FactForgotEntity>()
+        var meta = emptyList<FactsMetaEntity>()
+        var hardMarks: List<FactHardEntity>? = null
+        var chapterStates: List<FactsChapterStateEntity>? = null
+        val legacyFacts = ArrayList<FactEntity>()
+        var factCount = 0
+
+        fun readArray(): JsonArray = readBackupJsonValue(reader).jsonArray
+        try {
+            db.withTransaction {
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    when (reader.nextName()) {
+                        "format" -> format = reader.nextString()
+                        "version" -> version = reader.nextInt()
+                        "facts" -> {
+                            require(!sawFacts) { "Backup contains duplicate facts arrays." }
+                            sawFacts = true
+                            dao.clearFacts(); dao.clearFactsRounds(); dao.clearTopicStates()
+                            dao.clearAllForgot(); dao.clearMeta(); readerDao.clearHardMarks(); readerDao.clearChapterStates()
+                            reader.beginArray()
+                            val batch = ArrayList<FactEntity>(25)
+                            while (reader.hasNext()) {
+                                val fact = parseFactFromBackup(readBackupJsonValue(reader).jsonObject)
+                                legacyFacts += fact.copy(image = null)
+                                batch += fact
+                                factCount++
+                                if (batch.size == 25) {
+                                    dao.upsertFacts(batch.toList())
+                                    batch.clear()
+                                }
+                            }
+                            if (batch.isNotEmpty()) dao.upsertFacts(batch)
+                            reader.endArray()
+                        }
+                        "rounds" -> {
+                            sawRounds = true
+                            rounds = readArray().map { e -> e.jsonObject.let { FactsRoundEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("startedAt").jsonPrimitive.content.toLong()) } }
+                        }
+                        "topicStates" -> {
+                            sawStates = true
+                            states = readArray().map { e -> e.jsonObject.let { FactsTopicStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("topic").jsonPrimitive.content, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong(), it["chapter"]?.jsonPrimitive?.intOrNull ?: 0) } }
+                        }
+                        "forgot" -> {
+                            sawForgot = true
+                            forgot = readArray().map { e -> e.jsonObject.let { FactForgotEntity(it.getValue("factId").jsonPrimitive.content, it.getValue("markedAt").jsonPrimitive.content.toLong()) } }
+                        }
+                        "meta" -> {
+                            sawMeta = true
+                            meta = readArray().map { e -> e.jsonObject.let { FactsMetaEntity(it.getValue("key").jsonPrimitive.content, it.getValue("value").jsonPrimitive.content) } }
+                        }
+                        "hardMarks" -> hardMarks = readArray().map { e -> e.jsonObject.let { FactHardEntity(it.getValue("factId").jsonPrimitive.content, it.getValue("roundNumber").jsonPrimitive.int, it.getValue("markedAt").jsonPrimitive.content.toLong()) } }
+                        "chapterStates" -> chapterStates = readArray().map { e -> e.jsonObject.let { FactsChapterStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("chapter").jsonPrimitive.int, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong()) } }
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endObject()
+                require(format == "mcqbooks-facts-backup" && version == 1) { "This is not a supported Facts backup." }
+                require(sawFacts && sawRounds && sawStates && sawForgot && sawMeta) { "Backup is missing a required section." }
+                rounds.forEach { dao.upsertFactsRound(it) }
+                states.forEach { dao.upsertTopicState(it) }
+                forgot.forEach { dao.upsertForgot(it) }
+                meta.forEach { dao.upsertMeta(it) }
+                (hardMarks ?: forgot.map { FactHardEntity(it.factId, 1, it.markedAt) }).forEach { readerDao.upsertHardMark(it) }
+                (chapterStates ?: legacyDoneChapterStates(states, legacyFacts)).forEach { readerDao.upsertChapterState(it) }
+            }
+        } finally {
+            reader.close()
+        }
+        factCount
     }
 
     suspend fun restoreBackup(text: String): Int = withContext(Dispatchers.IO) {
