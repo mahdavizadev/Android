@@ -13,6 +13,9 @@ import com.mcqbooks.study.data.db.FactsTopicStateEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import android.util.JsonWriter
+import java.io.OutputStream
+import java.io.OutputStreamWriter
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -210,6 +213,40 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         val book = prefs.getString("last_book", null) ?: return null
         val topic = prefs.getString("last_topic", null) ?: return null
         return LastFactsReview(book, topic, prefs.getInt("last_from", 0), prefs.getInt("last_to", 0))
+    }
+
+    /**
+     * Writes the unchanged v1 backup schema incrementally. Fact rows (including
+     * base64 images) are fetched in small batches rather than retained together.
+     */
+    suspend fun backupTo(output: OutputStream) = withContext(Dispatchers.IO) {
+        val writer = JsonWriter(OutputStreamWriter(output, Charsets.UTF_8))
+        writer.beginObject()
+        writer.name("format").value("mcqbooks-facts-backup")
+        writer.name("version").value(1)
+        writer.name("facts").beginArray()
+        var offset = 0
+        while (true) {
+            val batch = dao.factsBatch(limit = 20, offset = offset)
+            if (batch.isEmpty()) break
+            batch.forEach { writer.jsonValue(factToBackupJson(it).toString()) }
+            offset += batch.size
+        }
+        writer.endArray()
+        val rounds = dao.allFactsRounds()
+        val states = dao.allTopicStates()
+        val forgot = dao.allForgot()
+        val meta = dao.allMeta()
+        val hardMarks = readerDao.allHardMarks()
+        val chapterStates = readerDao.allChapterStates()
+        writer.name("rounds").jsonValue(buildJsonArray { rounds.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("startedAt", JsonPrimitive(it.startedAt)) }) } }.toString())
+        writer.name("topicStates").jsonValue(buildJsonArray { states.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("topic", JsonPrimitive(it.topic)); put("chapter", JsonPrimitive(it.chapter)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } }.toString())
+        writer.name("forgot").jsonValue(buildJsonArray { forgot.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) } }.toString())
+        writer.name("hardMarks").jsonValue(buildJsonArray { hardMarks.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("roundNumber", JsonPrimitive(it.roundNumber)); put("markedAt", JsonPrimitive(it.markedAt)) }) } }.toString())
+        writer.name("chapterStates").jsonValue(buildJsonArray { chapterStates.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("chapter", JsonPrimitive(it.chapter)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } }.toString())
+        writer.name("meta").jsonValue(buildJsonArray { meta.forEach { add(buildJsonObject { put("key", JsonPrimitive(it.key)); put("value", JsonPrimitive(it.value)) }) } }.toString())
+        writer.endObject()
+        writer.flush()
     }
 
     suspend fun backupJson(): String = withContext(Dispatchers.IO) {
