@@ -71,6 +71,10 @@ class FactsPrintPdfRendererInstrumentedTest {
         for (line in 0 until layout.lineCount) {
             assertEquals("Line $line must end at the right edge", layout.width.toFloat(), layout.getLineRight(line), 0.5f)
         }
+
+        // English book/chapter headings also sit at the right edge without forcing RTL glyph order.
+        val bookTitle = buildPdfParagraphLayout("01 Pulmonology", width, 12f, true, rtl = false, alignRight = true)
+        assertEquals(width, bookTitle.getLineRight(0), 0.5f)
     }
 
     @Test
