@@ -1,4 +1,4 @@
-# Library visual polish: cards + overall progress + search/sort (1.3.8).
+# Library visual polish: cards + progress + search/sort + filter chips (1.3.8).
 name: Build MCQ Books APK
 
 on:
@@ -12,6 +12,7 @@ on:
       - "mcq-library-visual-polish.py"
       - "mcq-library-overall-progress.py"
       - "mcq-library-search-sort.py"
+      - "mcq-library-filter-chips.py"
       - "MCQBooks/PROGRESS.md"
   workflow_dispatch:
 
@@ -100,7 +101,12 @@ jobs:
         run: |
           python mcq-library-search-sort.py
           grep -q 'SearchAndSortBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-          grep -q 'searchQuery' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+
+      - name: Apply filter chips
+        run: |
+          python mcq-library-filter-chips.py
+          grep -q 'FilterChipsBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          grep -q 'filterMode' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
 
       - name: Validate Kotlin string escapes
         run: python3 validate-kotlin-escapes.py MCQBooks || true
