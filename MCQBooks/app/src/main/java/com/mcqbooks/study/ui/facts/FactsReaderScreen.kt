@@ -252,21 +252,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(search, searchResults, searchState) {
-        if (!search) return@LaunchedEffect
-        snapshotFlow { searchState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
-            .collect { visibleKeys ->
-                val ids = searchResults.asSequence().filter { "search-${it.id}" in visibleKeys && it.image != null }.map { it.id }.toSet()
-                readerImages = readerImages.filterKeys { it in ids }
-                val missing = ids.filterNot { it in noReaderImage || it in readerImages }
-                if (missing.isNotEmpty()) {
-                    val loaded = withContext(Dispatchers.IO) { repo.readerImages(missing.toList()) }
-                    noReaderImage = noReaderImage + (missing - loaded.keys)
-                    readerImages = readerImages + loaded
-                }
-            }
-    }
-
     LaunchedEffect(book, chapter, lines.size) {
         if (chapter >= 0) {
             readerScrollReady = false
@@ -334,6 +319,21 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 else -> true
             }
         }
+    }
+
+    LaunchedEffect(search, searchResults, searchState) {
+        if (!search) return@LaunchedEffect
+        snapshotFlow { searchState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
+            .collect { visibleKeys ->
+                val ids = searchResults.asSequence().filter { "search-${it.id}" in visibleKeys && it.image != null }.map { it.id }.toSet()
+                readerImages = readerImages.filterKeys { it in ids }
+                val missing = ids.filterNot { it in noReaderImage || it in readerImages }
+                if (missing.isNotEmpty()) {
+                    val loaded = withContext(Dispatchers.IO) { repo.readerImages(missing.toList()) }
+                    noReaderImage = noReaderImage + (missing - loaded.keys)
+                    readerImages = readerImages + loaded
+                }
+            }
     }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
