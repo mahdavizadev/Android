@@ -136,6 +136,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
     var pdfTextSize by rememberSaveable { mutableIntStateOf(10) }
     var printSelection by rememberSaveable { mutableStateOf(FactsPrintSelection.FINAL_70) }
+    var joinBooks by rememberSaveable { mutableStateOf(false) }
     var printCounted by rememberSaveable { mutableStateOf(false) }
     var printOptions by remember { mutableStateOf(false) }
     var printSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
@@ -304,7 +305,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             scope.launch(Dispatchers.IO) {
                 val result = runCatching {
                     val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
-                    output.use { FactsPrintPdfRenderer(pdfTextSize, printSelection).write(sourceFacts, currentHard, it) }
+                    output.use { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).write(sourceFacts, currentHard, it) }
                 }
                 withContext(Dispatchers.Main) {
                     pdfFacts = null
@@ -374,7 +375,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     if (!printCounted) scope.launch {
                         val source = withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
                         pdfFacts = source
-                        val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(source, currentHard) } }
+                        val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
                         result.onSuccess { printSummary = it; printCounted = true }
                             .onFailure { message = it.message ?: "Could not count pages." }
                     }
@@ -597,7 +598,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     }
                                     pdfFacts = fullFacts
                                     withContext(Dispatchers.Default) {
-                                        FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(fullFacts, currentHard)
+                                        FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(fullFacts, currentHard)
                                     }
                                 }
                                 result.onSuccess { printSummary = it; printCounted = true }
@@ -630,12 +631,26 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             scope.launch {
                                 val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
                                 pdfFacts = source
-                                val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(size, printSelection).measure(source, currentHard) } }
+                                val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(size, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
                                 result.onSuccess { printSummary = it; printCounted = true }
                                     .onFailure { message = it.message ?: "Could not count pages." }
                             }
                         }, label = { Text("$size pt") })
                     }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = joinBooks, onCheckedChange = { checked ->
+                        joinBooks = checked
+                        printCounted = false
+                        scope.launch {
+                            val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+                            pdfFacts = source
+                            val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
+                            result.onSuccess { printSummary = it; printCounted = true }
+                                .onFailure { message = it.message ?: "Could not count pages." }
+                        }
+                    })
+                    Text("Join books (Tables)")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(FactsPrintSelection.FINAL_70 to "Final 70", FactsPrintSelection.TABLES to "Tables", FactsPrintSelection.BOTH to "Both").forEach { (value, label) ->
@@ -645,7 +660,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             scope.launch {
                                 val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
                                 pdfFacts = source
-                                val result = runCatching { withContext(Dispatchers.Default) { FactsPrintPdfRenderer(pdfTextSize, printSelection).measure(source, currentHard) } }
+                                val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
                                 result.onSuccess { printSummary = it; printCounted = true }
                                     .onFailure { message = it.message ?: "Could not count pages." }
                             }
