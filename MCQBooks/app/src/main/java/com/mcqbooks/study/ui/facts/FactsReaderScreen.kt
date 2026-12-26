@@ -16,6 +16,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -325,7 +326,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         if (!search) return@LaunchedEffect
         snapshotFlow { searchState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
             .collect { visibleKeys ->
-                val ids = searchResults.asSequence().filter { "search-${it.id}" in visibleKeys && it.image != null }.map { it.id }.toSet()
+                val ids = searchResults.asSequence().filter { "search-${it.id}" in visibleKeys }.map { it.id }.toSet()
                 readerImages = readerImages.filterKeys { it in ids }
                 val missing = ids.filterNot { it in noReaderImage || it in readerImages }
                 if (missing.isNotEmpty()) {
