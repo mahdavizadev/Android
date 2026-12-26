@@ -19,18 +19,28 @@ def ensure_import(src: str, imp: str) -> str:
     end = src.find("\n", last + 1)
     return src[:end + 1] + imp + "\n" + src[end + 1:]
 
-if "incompleteStarredForRound" in source and "canAdvanceRound" in source:
-    print("Flexible rounds already present")
-    path.write_text(source, encoding="utf-8")
-    raise SystemExit(0)
-
-if "trySetRound" not in source:
-    raise SystemExit("trySetRound not found — run facts-round-progress patch first")
+# Strip a bad nested helper from earlier attempts
+source = re.sub(
+    r"\nprivate fun factsForStudyFocus\([\s\S]*?\n\}\n",
+    "\n",
+    source,
+    count=1,
+)
+# Also strip non-private nested copy if present inside composable (best-effort)
+source = re.sub(
+    r"\nfun factsForStudyFocus\([\s\S]*?\n\}\n",
+    "\n",
+    source,
+    count=1,
+)
 
 source = ensure_import(source, "import androidx.compose.runtime.saveable.rememberSaveable")
 source = ensure_import(source, "import androidx.compose.foundation.horizontalScroll")
 source = ensure_import(source, "import androidx.compose.foundation.rememberScrollState")
 source = ensure_import(source, "import kotlin.random.Random")
+
+if "trySetRound" not in source:
+    raise SystemExit("trySetRound not found — run facts-round-progress patch first")
 
 anchor = "val allChaptersDoneForRound = incompleteForRound.isEmpty() && active.isNotEmpty()"
 if anchor not in source:
@@ -55,6 +65,8 @@ if "incompleteStarredForRound" not in source:
 '''
     source = source.replace(anchor, anchor + extra, 1)
     print("Starred incompletes + canAdvanceRound added")
+else:
+    print("Starred incompletes already present")
 
 old_gate = '''        if (!allChaptersDoneForRound) {
             val sample = incompleteForRound.take(5).joinToString("; ") { (b, ch) ->
@@ -156,8 +168,10 @@ if "Starred only" not in source and "var studyFocus" in source:
         source = source.replace(marker, marker + chips_ui, 1)
         print("Study focus chips added")
 
-if "fun factsForStudyFocus" not in source:
+# File-scope helper only (append once at EOF)
+if "fun factsForStudyFocus(" not in source:
     helper = '''
+
 private fun factsForStudyFocus(
     facts: List<FactEntity>,
     focus: String,
@@ -175,18 +189,12 @@ private fun factsForStudyFocus(
     )
     return (starred + sample).distinctBy { it.id }.sortedBy { it.sortOrder }
 }
-
 '''
-    idx = source.find("private fun isFactHardNow")
-    if idx < 0:
-        idx = source.rfind("\n}")
-    if idx > 0:
-        source = source[:idx] + helper + source[idx:]
-        print("factsForStudyFocus helper added")
+    source = source.rstrip() + helper + "\n"
+    print("factsForStudyFocus helper appended at file scope")
 
 if "canAdvanceRound" not in source:
     raise SystemExit("canAdvanceRound missing after patch")
 
 path.write_text(source, encoding="utf-8")
 print("Facts flexible rounds applied.")
-print("VERIFY canAdvanceRound:", "canAdvanceRound" in path.read_text(encoding="utf-8"))
