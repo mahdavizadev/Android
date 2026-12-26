@@ -43,10 +43,7 @@ class FactsPrintPdfRendererInstrumentedTest {
         val context = instrumentation.targetContext
         val testContext = instrumentation.context
         val pdfFile = File(context.cacheDir, "facts-print-test-page.pdf")
-        val imageFile = File(testContext.filesDir, "facts-print-test-page.png")
-        check(imageFile.parentFile?.mkdirs() == true || imageFile.parentFile?.isDirectory == true) {
-            "Could not create instrumentation files directory: ${imageFile.parent}"
-        }
+        val imageFile = File(testContext.cacheDir, "facts-print-test-page.png")
         pdfFile.outputStream().use { output -> FactsPrintPdfRenderer(10, FactsPrintSelection.FINAL_70).write(sample, emptySet(), output) }
         ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
             PdfRenderer(descriptor).use { renderer ->
@@ -61,6 +58,19 @@ class FactsPrintPdfRendererInstrumentedTest {
         }
         assertTrue(imageFile.exists() && imageFile.length() > 1000)
         println("FACTS_PRINT_TEST_PAGE=" + imageFile.absolutePath)
+    }
+
+    @Test
+    fun longPersianMixedWithEnglishWrapsEveryLineToTheRightEdge() {
+        val width = 180f
+        val text = ("در بیمار مبتلا به hypoxemia، مقدار PaCO2 و A-a gradient باید بررسی شود؛ " +
+            "تشخیص و درمان بر اساس clinical findings انجام می‌شود. ").repeat(5)
+        val layout = buildPdfParagraphLayout(text, width, 10f, false, rtl = true)
+
+        assertTrue("The sample must wrap onto multiple lines", layout.lineCount > 1)
+        for (line in 0 until layout.lineCount) {
+            assertEquals("Line $line must end at the right edge", layout.width.toFloat(), layout.getLineRight(line), 0.5f)
+        }
     }
 
     @Test
