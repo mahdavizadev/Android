@@ -1,5 +1,5 @@
-"""UI pack 2: star undo snackbar, pin books, density, Facts today/batch.
-Safe string ops only (no broken regex literals).
+"""UI pack 2: star undo, pin books, density, Facts today/batch.
+Uses libraryUiContext to avoid clashing with existing LocalContext vals.
 """
 from pathlib import Path
 
@@ -46,7 +46,6 @@ if "onStarToggle" not in st:
     )
     print("StudyPager signature + call updated")
 
-# Replace star IconButton onClick variants
 variants = [
     """                            IconButton(
                                 onClick = {
@@ -81,7 +80,7 @@ ss.write_text(st, encoding="utf-8")
 print("Study star undo done")
 
 # =============================================================================
-# Library: pin + density (conservative)
+# Library: pin + density
 # =============================================================================
 lib = Path("MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt")
 ls = lib.read_text(encoding="utf-8")
@@ -99,15 +98,38 @@ for imp in [
 ]:
     ls = ensure_import(ls, imp)
 
-if "pinned_book_ids" not in ls:
+if "pinned_book_ids" not in ls and "libraryUiContext" not in ls:
     needle = "fun LibraryScreen"
     idx = ls.find(needle)
     if idx < 0:
         raise SystemExit("LibraryScreen not found")
     brace = ls.find("{", idx)
-    inject = """
-    val context = LocalContext.current
+    # Prefer reusing existing LocalContext.current if already named context
+    if "val context = LocalContext.current" in ls:
+        inject = """
     val pinPrefs = remember { context.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
+    var pinnedIds by remember {
+        mutableStateOf(
+            pinPrefs.getStringSet("pinned_book_ids", emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet()
+                ?: emptySet()
+        )
+    }
+    var compactCards by remember { mutableStateOf(pinPrefs.getBoolean("compact_cards", false)) }
+    fun togglePin(id: Long) {
+        val next = if (id in pinnedIds) pinnedIds - id else (pinnedIds + id).toList().takeLast(3).toSet()
+        pinnedIds = next
+        pinPrefs.edit().putStringSet("pinned_book_ids", next.map { it.toString() }.toSet()).apply()
+    }
+    fun setCompact(v: Boolean) {
+        compactCards = v
+        pinPrefs.edit().putBoolean("compact_cards", v).apply()
+    }
+"""
+        print("Reusing existing context for pin prefs")
+    else:
+        inject = """
+    val libraryUiContext = LocalContext.current
+    val pinPrefs = remember { libraryUiContext.getSharedPreferences("library_ui", Context.MODE_PRIVATE) }
     var pinnedIds by remember {
         mutableStateOf(
             pinPrefs.getStringSet("pinned_book_ids", emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet()
@@ -127,8 +149,9 @@ if "pinned_book_ids" not in ls:
 """
     ls = ls[: brace + 1] + inject + ls[brace + 1 :]
     print("Pin/density state injected")
+elif "pinned_book_ids" in ls:
+    print("Pin state already present")
 
-# BookCard signature
 if "onPin:" not in ls and "fun BookCard" in ls:
     ls = ls.replace(
         "private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit)",
@@ -137,7 +160,6 @@ if "onPin:" not in ls and "fun BookCard" in ls:
     )
     print("BookCard signature extended")
 
-# Pin emoji next to rename
 if 'text = "✎"' in ls and "onPin != null" not in ls:
     old_rename = """                        Text(
                             text = "✎",
@@ -168,9 +190,14 @@ if 'text = "✎"' in ls and "onPin != null" not in ls:
         ls = ls.replace(old_rename, new_rename, 1)
         print("Pin control added on BookCard")
     else:
-        print("WARNING: rename glyph block not found")
+        # try padding already bumped by pack1
+        old_rename2 = old_rename.replace("2.dp", "6.dp")
+        if old_rename2 in ls:
+            ls = ls.replace(old_rename2, new_rename, 1)
+            print("Pin control added (6.dp variant)")
+        else:
+            print("WARNING: rename glyph block not found")
 
-# Compact padding
 for old_p, new_p in [
     (
         "modifier = Modifier.padding(horizontal = Dimens.md, vertical = Dimens.md),",
@@ -186,7 +213,6 @@ for old_p, new_p in [
         print("Compact padding wired")
         break
 
-# Density chip before first LazyColumn
 if "Comfortable" not in ls and "setCompact" in ls and "LazyColumn(" in ls:
     chip = """
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -200,7 +226,6 @@ if "Comfortable" not in ls and "setCompact" in ls and "LazyColumn(" in ls:
     ls = ls.replace("LazyColumn(", chip + "            LazyColumn(", 1)
     print("Density chip added")
 
-# Wire common BookCard(book = x, onClick = ..., onRename = ...) calls
 if "onPin = { togglePin" not in ls:
     token = "BookCard(book = "
     start = 0
@@ -209,7 +234,6 @@ if "onPin = { togglePin" not in ls:
         i = ls.find(token, start)
         if i < 0:
             break
-        # find closing paren of this call — naive: first ")\n" after
         j = ls.find(")", i)
         if j < 0:
             break
@@ -217,7 +241,6 @@ if "onPin = { togglePin" not in ls:
         if "onPin" in call:
             start = j + 1
             continue
-        # extract book variable: BookCard(book = NAME,
         rest = call[len(token) :]
         name = rest.split(",", 1)[0].strip()
         if name and name.isidentifier():
@@ -242,7 +265,6 @@ if "Mark all done" not in ft and "fun TopicList" in ft:
     anchor = "topics done"
     idx = ft.find(anchor)
     if idx > 0:
-        # insert after end of that Text(...) line
         nl = ft.find("\n", idx)
         batch = """
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
