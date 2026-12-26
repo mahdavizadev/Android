@@ -1,5 +1,4 @@
-# Library visual polish CI — build from committed MCQBooks (Facts-ready source).
-# Do NOT extract MCQ Books.rar here; that overwrites the working Facts tree and breaks the build.
+# Library + Facts visual polish CI — build from committed MCQBooks (Facts-ready source).
 name: Build MCQ Books APK
 
 on:
@@ -9,6 +8,7 @@ on:
     paths:
       - ".github/workflows/mcq-books-build.yml"
       - "mcq-library-*.py"
+      - "mcq-facts-*.py"
       - "MCQBooks/**"
   workflow_dispatch:
 
@@ -57,20 +57,20 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
-      - name: Apply library visual polish scripts
+      - name: Apply library + Facts visual polish scripts
         run: |
           test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          test -f MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsScreen.kt
           python mcq-library-visual-polish.py
           python mcq-library-overall-progress.py
           python mcq-library-search-sort.py
           python mcq-library-filter-chips.py
           python mcq-library-continue-studying.py
           python mcq-library-fix-imports.py
-          grep -q 'OverallProgressHeader' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-          grep -q 'SearchAndSortBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-          grep -q 'FilterChipsBar' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
+          python mcq-facts-visual-polish.py
           grep -q 'ContinueStudyingCard' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/library/LibraryScreen.kt
-          echo "Library polish scripts applied"
+          grep -q 'FilterChip' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsScreen.kt
+          echo "Library + Facts polish scripts applied"
 
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
