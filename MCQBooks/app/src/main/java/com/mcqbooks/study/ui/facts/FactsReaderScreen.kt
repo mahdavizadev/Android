@@ -244,7 +244,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             }
         }
     }
-    val tableScrolls = remember(book, chapter) { HashMap<String, ScrollState>() }
+    val tableScrolls = remember(book, chapter, selectedTableName, tablesBookChoice) { HashMap<String, ScrollState>() }
 
     // The main reader query intentionally omits image blobs. Fetch only image data
     // belonging to visible fact lines or visible table rows, and cache each lookup.
@@ -268,7 +268,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(book, chapter, lines.size) {
+    LaunchedEffect(book, chapter, lines.size, selectedTableName, tablesBookChoice) {
         if (chapter != -1) {
             readerScrollReady = false
             val requestedIndex = if (restoreReaderPosition) prefs.getInt("scroll_index", 0) else 0
@@ -463,7 +463,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 else -> {
                     if (chapterRows.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text("No facts in this chapter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (chapter == -2) "No rows in this table." else "No facts in this chapter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else LazyColumn(state = readerState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                         var lastTopic = ""
@@ -509,7 +509,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     }
                                 }
                                 else -> item(line.key) {
-                                    val rowCells = line.table.associateBy { it.colName.trim() }
+                                    val rowCells = line.table.associateBy { it.colName.trim().lowercase(java.util.Locale.ROOT) }
                                     val rowRtl = containsPersianArabic(line.rowName.orEmpty() + line.table.joinToString(" ") { it.displayText() })
                                     val rowNumber = line.table.firstOrNull()?.let { factNumbers[it.id] } ?: 0
                                     val rowIn70 = line.table.all { it.displayFinal70() }
@@ -536,7 +536,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                     style = LocalTextStyle.current.copy(textDirection = if (nameRtl) TextDirection.Rtl else TextDirection.Ltr))
                                             }
                                             line.tableColumns.forEach { col ->
-                                                val cell = rowCells[col]
+                                                val cell = rowCells[col.trim().lowercase(java.util.Locale.ROOT)]
                                                 if (cell == null) {
                                                     Box(Modifier.width(tableColumnWidth(col)).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
                                                         .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant))
