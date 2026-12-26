@@ -5,7 +5,7 @@
 - Goal: make the main Library page (list of ~27 books) neater and more professional.
 
 ### Slice 1 — Refined cards + cleaner header (done)
-- Circular progress with percentage, better spacing, soft corners, two-line titles, quieter rename glyph.
+- Circular progress with percentage, better spacing, soft corners, two-line titles.
 - Script: `mcq-library-visual-polish.py`
 
 ### Slice 2 — Overall progress header (done)
@@ -13,12 +13,15 @@
 - Script: `mcq-library-overall-progress.py`
 
 ### Slice 3 — Search + proper sort menu (done)
-- Search field filters books by name (live).
-- Sort button with clear labels: Name A	o Z, Name Z	o A, Most questions, Most progress, Least progress.
+- Live search by book name + sort dropdown (Name, Questions, Progress).
 - Script: `mcq-library-search-sort.py`
 
-### Next planned slices
-4. Filter chips (All / In progress / Completed / Starred)
+### Slice 4 — Filter chips (done)
+- Chips: All / In progress / Completed / Starred.
+- Works together with search + sort.
+- Script: `mcq-library-filter-chips.py`
+
+### Next
 5. "Continue studying" quick action
 
-- CI applies all three polish scripts and uploads a focused APK for visual review.
+- CI applies all polish scripts and uploads `MCQ-Books-library-polish-debug-APK`.
