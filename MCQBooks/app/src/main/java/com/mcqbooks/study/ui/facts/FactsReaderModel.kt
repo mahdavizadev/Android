@@ -152,6 +152,39 @@ internal fun buildWholeBookTableLines(facts: List<FactEntity>, tableName: String
     return result
 }
 
+/** Join same-named tables across books; each source book/page remains explicit on its row. */
+internal fun buildAllBooksTableLines(facts: List<FactEntity>, tableName: String): List<ReaderLine> {
+    val normalizedTable = tableName.trim().lowercase(Locale.ROOT)
+    val cells = facts.asSequence()
+        .filter { it.tableName.trim().lowercase(Locale.ROOT) == normalizedTable }
+        .sortedWith(compareBy<FactEntity>({ it.book.lowercase(Locale.ROOT) }, { it.page }, { it.sortOrder }, { it.id }))
+        .toList()
+    if (cells.isEmpty()) return emptyList()
+    fun normalize(value: String) = value.trim().lowercase(Locale.ROOT)
+    val columns = cells.distinctBy { normalize(it.colName) }.map { it.colName.trim() }
+    val first = cells.first()
+    val key = "all-books-table:$normalizedTable"
+    val result = arrayListOf(
+        ReaderLine("all-books-title:${first.id}", key, first.page, "", first.sortOrder,
+            tableTitle = first.tableName.trim(), table = cells, tableColumns = columns)
+    )
+    cells.groupBy { it.book to normalize(it.rowName) }.values.forEach { sourceRow ->
+        val ordered = sourceRow.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id }))
+        val rowFirst = ordered.first()
+        result += ReaderLine(
+            key = "all-books-row:${rowFirst.book}:${normalize(rowFirst.rowName)}:${rowFirst.id}",
+            tableKey = key,
+            page = rowFirst.page,
+            topic = "",
+            order = rowFirst.sortOrder,
+            rowName = "${rowFirst.book} · p.${rowFirst.page} · ${rowFirst.rowName}",
+            table = ordered,
+            tableColumns = columns,
+        )
+    }
+    return result.sortedWith(compareBy<ReaderLine>({ if (it.tableTitle != null) Int.MIN_VALUE else it.page }, { it.order }, { it.key }))
+}
+
 /** Clamp a saved scroll position to the current chapter's available lazy items. */
 internal fun safeReaderStartIndex(requested: Int, itemCount: Int): Int =
     if (itemCount <= 0) 0 else requested.coerceIn(0, itemCount - 1)
