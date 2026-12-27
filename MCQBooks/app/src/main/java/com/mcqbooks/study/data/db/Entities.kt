@@ -224,3 +224,10 @@ data class FactReadProgressEntity(
     val lastReadFactId: String?,
     val updatedAt: Long,
 )
+
+/** Per-fact studied mark. Screen-order sequential rules use this set. */
+@Entity(tableName = "facts_studied")
+data class FactStudiedEntity(
+    @androidx.room.PrimaryKey val factId: String,
+    val markedAt: Long,
+)
