@@ -33,3 +33,7 @@
 
 ## 1.4.4: Facts books in name order
 - Facts reader lists books by natural name order (01, 02, ... 10) instead of import order.
+
+## 1.5.0: Focus view and page count with tables
+- Focus (default from round 3) shows 70, Hard and not-yet-studied items; others fold under each topic.
+- The 70 counter includes marked table rows; each book shows a page limit by size.

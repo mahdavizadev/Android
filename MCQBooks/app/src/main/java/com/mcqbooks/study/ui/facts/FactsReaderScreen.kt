@@ -144,6 +144,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var printCounted by rememberSaveable { mutableStateOf(false) }
     var printOptions by remember { mutableStateOf(false) }
     var printSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
+    var countSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
     var pdfFacts by remember { mutableStateOf<List<FactEntity>?>(null) }
     var editing by remember { mutableStateOf<FactEntity?>(null) }
     var deleting by remember { mutableStateOf<FactEntity?>(null) }
@@ -164,6 +165,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     LaunchedEffect(active) {
         printCounted = false
         printSummary = FactsFinal70PdfSummary(0, emptyMap(), emptyMap())
+        countSummary = FactsFinal70PdfSummary(0, emptyMap(), emptyMap())
         pdfFacts = null
     }
 
@@ -279,23 +281,30 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(book, chapter, lines.size, selectedTableName, tablesBookChoice, jumpToFactId) {
+    var focusChoice by remember(round) { mutableStateOf(prefs.getBoolean("focus_r$round", round >= 3)) }
+    var openTopics by remember(book, chapter, round) { mutableStateOf(emptySet<String>()) }
+    val focusOn = focusChoice && chapter >= 0
+    val kept = if (focusOn) focusLines(lines, active.filter { isFactHardNow(it, hardMarks, chapterDone, round) }.map { it.id }.toSet(), studiedIds) else lines
+    val keptKeys = kept.mapTo(HashSet()) { it.key }
+    val shown = if (focusOn) lines.filter { it.key in keptKeys || it.topic in openTopics } else lines
+
+    LaunchedEffect(book, chapter, shown.size, selectedTableName, tablesBookChoice, jumpToFactId) {
         if (chapter != -1) {
             readerScrollReady = false
             val jumpId = jumpToFactId
             val jumpIndex = if (jumpId != null) {
-                lines.indexOfFirst { line ->
+                shown.indexOfFirst { line ->
                     line.fact?.id == jumpId || line.table.any { it.id == jumpId }
                 }.takeIf { it >= 0 }
             } else null
             if (jumpIndex != null) {
-                if (lines.isNotEmpty()) readerState.scrollToItem(jumpIndex, 0)
+                if (shown.isNotEmpty()) readerState.scrollToItem(jumpIndex, 0)
                 jumpToFactId = null
             } else {
                 val requestedIndex = if (restoreReaderPosition) prefs.getInt("scroll_index", 0) else 0
-                val safeIndex = safeReaderStartIndex(requestedIndex, lines.size)
+                val safeIndex = safeReaderStartIndex(requestedIndex, shown.size)
                 val offset = if (safeIndex == requestedIndex) prefs.getInt("scroll_offset", 0).coerceAtLeast(0) else 0
-                if (lines.isNotEmpty()) readerState.scrollToItem(safeIndex, offset)
+                if (shown.isNotEmpty()) readerState.scrollToItem(safeIndex, offset)
             }
             readerScrollReady = true
             restoreReaderPosition = false
@@ -542,14 +551,17 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 }
                 if (chapter >= 0) TextButton(onClick = {
                     printOptions = true
-                    if (!printCounted) scope.launch {
+                    if (!printCounted || countSummary.totalPages == 0) scope.launch {
                         val source = withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
                         pdfFacts = source
                         val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
                         result.onSuccess { printSummary = it; printCounted = true }
+                        runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, FactsPrintSelection.BOTH, imageLoader = repo::imageForPdf).measure(source, currentHard) } }
+                            .onSuccess { countSummary = it }
                             .onFailure { message = it.message ?: "Could not count pages." }
                     }
-                }) { Text(if (!printCounted) "70: tap to count" else "70: ${printSummary.final70Pages}/70") }
+                }) { Text(if (countSummary.totalPages == 0) "70: tap to count" else "70: ${countSummary.totalPages}/70") }
+                if (chapter >= 0) TextButton(onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() }) { Text(if (focusChoice) "Focus ✓" else "Focus") }
                 Text(
                     "R$round",
                     fontWeight = FontWeight.Bold,
@@ -647,7 +659,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                         )
                                     }
                                     val studied = rows.count { isFactSequentiallyRead(it) }
-                                    Text("$studied/$count studied  ·  $hard Hard  ·  ${printSummary.pagesByBook[name] ?: 0} pages in 70", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("$studied/$count studied  ·  $hard Hard  ·  ${countSummary.totalByBook[name] ?: "?"}/${bookPageLimit(rows.maxOfOrNull { it.page } ?: 0)} pages (70 + tables)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             HorizontalDivider()
@@ -708,6 +720,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     } else LazyColumn(state = readerState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                         var lastTopic = ""
                         lines.forEach { line ->
+                            val visible = !focusOn || line.key in keptKeys || line.topic in openTopics
                             if (line.topic != lastTopic) {
                                 item("topic-${line.key}") {
                                     val headingRtl = containsPersianArabic(line.topic)
@@ -717,9 +730,15 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                         textAlign = if (headingRtl) TextAlign.Right else TextAlign.Left,
                                         style = LocalTextStyle.current.copy(textDirection = if (headingRtl) TextDirection.Rtl else TextDirection.Ltr))
                                 }
+                                val hidden = if (focusOn) lines.count { it.topic == line.topic && it.tableTitle == null && it.key !in keptKeys } else 0
+                                if (hidden > 0) item("hidden-${line.key}") {
+                                    TextButton(onClick = { openTopics = if (line.topic in openTopics) openTopics - line.topic else openTopics + line.topic }) {
+                                        Text(if (line.topic in openTopics) "Hide $hidden again" else "+$hidden hidden · tap to show", fontSize = 11.sp)
+                                    }
+                                }
                                 lastTopic = line.topic
                             }
-                            when {
+                            if (visible) when {
                                 line.fact != null -> item(line.key) {
                                     val f = line.fact
                                     ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { toggleStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { unmarkStudied(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } })
