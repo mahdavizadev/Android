@@ -376,15 +376,33 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 
     fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates(); studiedIds = repo.studiedIds() } }
     fun isFactSequentiallyRead(f: FactEntity): Boolean = f.id in studiedIds
+    // Screen-order units by book, recomputed only when active facts change.
+    val screenUnitsByBook = remember(active) {
+        active.map { it.book }.distinct().associateWith { b -> repo.screenOrderUnits(active, b) }
+    }
     fun canMarkFactStudied(f: FactEntity): Boolean {
         if (f.deleted || f.id in studiedIds) return false
-        val units = repo.screenOrderUnits(active, f.book)
+        val units = screenUnitsByBook[f.book] ?: return false
         val idx = units.indexOfFirst { f.id in it }
         if (idx < 0) return false
         for (i in 0 until idx) {
             if (units[i].any { it !in studiedIds }) return false
         }
         return true
+    }
+    fun isRowStudied(cells: List<FactEntity>): Boolean =
+        cells.isNotEmpty() && cells.all { it.id in studiedIds }
+    fun canMarkRowStudied(cells: List<FactEntity>): Boolean {
+        val first = cells.firstOrNull() ?: return false
+        return canMarkFactStudied(first)
+    }
+    fun markRowStudied(cells: List<FactEntity>) {
+        val first = cells.firstOrNull() ?: return
+        markStudied(first)
+    }
+    fun unmarkRowStudied(cells: List<FactEntity>) {
+        val first = cells.firstOrNull() ?: return
+        unmarkStudied(first)
     }
     fun markStudied(f: FactEntity) {
         scope.launch {
@@ -406,8 +424,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         scope.launch {
             val book = ch.facts.firstOrNull()?.book ?: return@launch
             val chapter = ch.facts.firstOrNull()?.chapter ?: return@launch
-            repo.markChapterStudied(book, chapter)
+            val ok = repo.markChapterStudied(book, chapter)
             studiedIds = repo.studiedIds()
+            if (!ok) {
+                message = "Mark earlier facts first (screen order). Nothing was changed."
+            }
         }
     }
     fun unmarkChapterStudied(ch: ReaderChapter) {
@@ -738,6 +759,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                     .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant).padding(6.dp),
                                                 verticalArrangement = Arrangement.Center
                                             ) {
+                                                val rowStudied = isRowStudied(line.table)
+                                                val rowCanMark = canMarkRowStudied(line.table)
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(rowNumber.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     TextButton(onClick = {
@@ -746,12 +769,30 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                     }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
                                                         Text("Tables", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
+                                                    // Small check to mark/unmark the whole table row as studied
+                                                    TextButton(
+                                                        onClick = {
+                                                            if (rowStudied) unmarkRowStudied(line.table)
+                                                            else if (rowCanMark) markRowStudied(line.table)
+                                                        },
+                                                        enabled = rowStudied || rowCanMark,
+                                                        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
+                                                        modifier = Modifier.height(20.dp),
+                                                    ) {
+                                                        Text(
+                                                            if (rowStudied) "✓" else "○",
+                                                            fontSize = 11.sp,
+                                                            color = if (rowStudied) MaterialTheme.colorScheme.primary
+                                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
                                                 }
                                                 val nameRtl = containsPersianArabic(line.rowName.orEmpty())
                                                 Text(readerBidiText(line.rowName.orEmpty(), nameRtl), fontSize = (textSize - 1).sp,
                                                     fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth(),
                                                     textAlign = if (rowRtl) TextAlign.Right else TextAlign.Left,
-                                                    style = LocalTextStyle.current.copy(textDirection = if (nameRtl) TextDirection.Rtl else TextDirection.Ltr))
+                                                    style = LocalTextStyle.current.copy(textDirection = if (nameRtl) TextDirection.Rtl else TextDirection.Ltr),
+                                                    color = if (rowStudied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                             }
                                             line.tableColumns.forEach { col ->
                                                 val cell = rowCells[col.trim().lowercase(java.util.Locale.ROOT)]
@@ -765,7 +806,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                                                         onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } }, onImageClick = { zoomedImage = it },
                                                         on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
-                                                        onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id]
+                                                        onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id],
+                                                        rowStudied = isRowStudied(line.table),
+                                                        canMarkRow = canMarkRowStudied(line.table),
+                                                        onMarkRowStudied = { markRowStudied(line.table) },
+                                                        onUnmarkRowStudied = { unmarkRowStudied(line.table) },
                                                     )
                                                 }
                                             }
@@ -1039,6 +1084,8 @@ private fun ReaderTableCell(
     fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     modifier: Modifier = Modifier, onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
     image: String? = null, onImageClick: (String) -> Unit = {},
+    rowStudied: Boolean = false, canMarkRow: Boolean = false,
+    onMarkRowStudied: () -> Unit = {}, onUnmarkRowStudied: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -1060,6 +1107,8 @@ private fun ReaderTableCell(
         }
     }
     DropdownMenu(menu, { menu = false }) {
+        if (canMarkRow) DropdownMenuItem(text = { Text("Mark studied") }, onClick = { menu = false; onMarkRowStudied() })
+        if (rowStudied) DropdownMenuItem(text = { Text("Unmark studied") }, onClick = { menu = false; onUnmarkRowStudied() })
         DropdownMenuItem(text = { Text("Tables") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })

@@ -337,27 +337,23 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
      * Screen-order units for a book: chapter ascending, then within chapter the
      * order of lines. A table row (same tableName+rowName) is one unit.
      */
+    /**
+     * Screen-order units for one book, matching [com.mcqbooks.study.ui.facts.buildFactsReaderLines].
+     * A plain fact is one unit; a whole table row (all cells) is one unit. Table grouping uses
+     * lowercase table name + topic (exact topic string), then rowName as in the reader.
+     */
     fun screenOrderUnits(facts: List<FactEntity>, book: String): List<List<String>> {
         val bookFacts = facts.filter { !it.deleted && it.book == book }
         val units = mutableListOf<List<String>>()
         val byChapter = bookFacts.groupBy { it.chapter }.toSortedMap()
         for ((_, chFacts) in byChapter) {
-            val seenRows = mutableSetOf<String>()
-            val ordered = chFacts.sortedWith(
-                compareBy<FactEntity> { it.page }.thenBy { it.sortOrder }.thenBy { it.id },
-            )
-            for (f in ordered) {
-                if (f.tableName.isNotBlank()) {
-                    val key = f.tableName.lowercase() + "\u0000" + f.rowName.lowercase()
-                    if (key in seenRows) continue
-                    seenRows += key
-                    val rowIds = chFacts.filter {
-                        it.tableName.equals(f.tableName, ignoreCase = true) &&
-                            it.rowName.equals(f.rowName, ignoreCase = true)
-                    }.map { it.id }
-                    units += rowIds
-                } else {
-                    units += listOf(f.id)
+            val lines = com.mcqbooks.study.ui.facts.buildFactsReaderLines(chFacts)
+            for (line in lines) {
+                when {
+                    line.fact != null -> units += listOf(line.fact.id)
+                    line.rowName != null && line.table.isNotEmpty() ->
+                        units += line.table.map { it.id }
+                    // table title lines are not markable units
                 }
             }
         }
@@ -402,15 +398,31 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         if (toClear.isNotEmpty()) dao.clearStudiedIds(toClear)
     }
 
-    suspend fun markChapterStudied(book: String, chapter: Int) {
+    /**
+     * Mark every unit in [chapter] that is still unstudied, only if everything
+     * before the first unit of that chapter is already studied (screen order).
+     * Returns false when the in-order rule blocks the batch.
+     */
+    suspend fun markChapterStudied(book: String, chapter: Int): Boolean {
         val all = dao.allFacts()
         val units = screenOrderUnits(all, book)
         val studied = studiedIds().toMutableSet()
+        var firstIdx = -1
+        for ((i, unit) in units.withIndex()) {
+            if (all.any { it.id in unit && it.chapter == chapter }) {
+                firstIdx = i
+                break
+            }
+        }
+        if (firstIdx < 0) return true
+        for (i in 0 until firstIdx) {
+            if (units[i].any { it !in studied }) return false
+        }
         val now = System.currentTimeMillis()
         val toAdd = mutableListOf<FactStudiedEntity>()
-        for (unit in units) {
-            val inChapter = all.any { it.id in unit && it.chapter == chapter }
-            if (!inChapter) continue
+        for (i in firstIdx until units.size) {
+            val unit = units[i]
+            if (!all.any { it.id in unit && it.chapter == chapter }) break
             for (id in unit) {
                 if (id !in studied) {
                     toAdd += FactStudiedEntity(id, now)
@@ -419,6 +431,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             }
         }
         if (toAdd.isNotEmpty()) dao.upsertStudiedAll(toAdd)
+        return true
     }
 
     suspend fun unmarkChapterStudied(book: String, chapter: Int) {
@@ -470,14 +483,22 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     suspend fun unmarkFactReadSequential(fact: FactEntity) = unmarkFactStudied(fact)
 
 
+    /**
+     * When the backup contains a "studied" array, replace all current marks with it
+     * (inside the caller's transaction when possible). An old backup without the key
+     * leaves existing marks unchanged.
+     */
     private suspend fun restoreStudiedFromJson(root: JsonObject) {
         val arr = root["studied"]?.jsonArray ?: return
         val rows = arr.mapNotNull { el ->
             val o = el.jsonObject
             val id = o["factId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+            val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull()
+                ?: o["markedAt"]?.jsonPrimitive?.longOrNull
+                ?: 0L
             FactStudiedEntity(id, at)
         }
+        dao.clearAllStudied()
         if (rows.isNotEmpty()) dao.upsertStudiedAll(rows)
     }
 
@@ -638,9 +659,13 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
                             val rows = readArray().mapNotNull { e ->
                                 val o = e.jsonObject
                                 val id = o["factId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                                val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                                val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull()
+                                    ?: o["markedAt"]?.jsonPrimitive?.longOrNull
+                                    ?: 0L
                                 FactStudiedEntity(id, at)
                             }
+                            // Replace marks when the key is present (even if empty).
+                            dao.clearAllStudied()
                             if (rows.isNotEmpty()) dao.upsertStudiedAll(rows)
                         }
                         else -> reader.skipValue()
@@ -682,8 +707,8 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             meta.forEach { dao.upsertMeta(it) }
             hardMarks.forEach { readerDao.upsertHardMark(it) }
             chapterStates.forEach { readerDao.upsertChapterState(it) }
+            restoreStudiedFromJson(root)
         }
-        restoreStudiedFromJson(root)
         factsRows.size
     }
 
