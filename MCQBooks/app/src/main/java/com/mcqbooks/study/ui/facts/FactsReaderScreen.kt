@@ -380,11 +380,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val screenUnitsByBook = remember(active) {
         active.map { it.book }.distinct().associateWith { b -> repo.screenOrderUnits(active, b) }
     }
+    /** Unit is markable when anything in it is still unstudied and every prior unit is fully studied. */
     fun canMarkFactStudied(f: FactEntity): Boolean {
-        if (f.deleted || f.id in studiedIds) return false
+        if (f.deleted) return false
         val units = screenUnitsByBook[f.book] ?: return false
         val idx = units.indexOfFirst { f.id in it }
         if (idx < 0) return false
+        val unit = units[idx]
+        if (unit.all { it in studiedIds }) return false
         for (i in 0 until idx) {
             if (units[i].any { it !in studiedIds }) return false
         }
@@ -392,17 +395,12 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     fun isRowStudied(cells: List<FactEntity>): Boolean =
         cells.isNotEmpty() && cells.all { it.id in studiedIds }
+    /** Row has any studied cell (so Unmark remains available after a partial import). */
+    fun isRowPartiallyOrFullyStudied(cells: List<FactEntity>): Boolean =
+        cells.any { it.id in studiedIds }
     fun canMarkRowStudied(cells: List<FactEntity>): Boolean {
-        val first = cells.firstOrNull() ?: return false
-        return canMarkFactStudied(first)
-    }
-    fun markRowStudied(cells: List<FactEntity>) {
-        val first = cells.firstOrNull() ?: return
-        markStudied(first)
-    }
-    fun unmarkRowStudied(cells: List<FactEntity>) {
-        val first = cells.firstOrNull() ?: return
-        unmarkStudied(first)
+        val probe = cells.firstOrNull { it.id !in studiedIds } ?: cells.firstOrNull() ?: return false
+        return canMarkFactStudied(probe)
     }
     fun markStudied(f: FactEntity) {
         scope.launch {
@@ -415,6 +413,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             repo.unmarkFactStudied(f)
             studiedIds = repo.studiedIds()
         }
+    }
+    fun markRowStudied(cells: List<FactEntity>) {
+        val probe = cells.firstOrNull { it.id !in studiedIds } ?: cells.firstOrNull() ?: return
+        markStudied(probe)
+    }
+    fun unmarkRowStudied(cells: List<FactEntity>) {
+        val probe = cells.firstOrNull { it.id in studiedIds } ?: cells.firstOrNull() ?: return
+        unmarkStudied(probe)
     }
     fun toggleStudied(f: FactEntity) {
         if (isFactSequentiallyRead(f)) unmarkStudied(f)
@@ -760,6 +766,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                 verticalArrangement = Arrangement.Center
                                             ) {
                                                 val rowStudied = isRowStudied(line.table)
+                                                val rowHasStudied = isRowPartiallyOrFullyStudied(line.table)
                                                 val rowCanMark = canMarkRowStudied(line.table)
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(rowNumber.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -772,10 +779,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                     // Small check to mark/unmark the whole table row as studied
                                                     TextButton(
                                                         onClick = {
-                                                            if (rowStudied) unmarkRowStudied(line.table)
+                                                            if (rowHasStudied) unmarkRowStudied(line.table)
                                                             else if (rowCanMark) markRowStudied(line.table)
                                                         },
-                                                        enabled = rowStudied || rowCanMark,
+                                                        enabled = rowHasStudied || rowCanMark,
                                                         contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
                                                         modifier = Modifier.height(20.dp),
                                                     ) {
@@ -807,7 +814,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                         onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } }, onImageClick = { zoomedImage = it },
                                                         on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
                                                         onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id],
-                                                        rowStudied = isRowStudied(line.table),
+                                                        rowStudied = isRowPartiallyOrFullyStudied(line.table),
                                                         canMarkRow = canMarkRowStudied(line.table),
                                                         onMarkRowStudied = { markRowStudied(line.table) },
                                                         onUnmarkRowStudied = { unmarkRowStudied(line.table) },

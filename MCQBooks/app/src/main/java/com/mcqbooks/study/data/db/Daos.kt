@@ -279,6 +279,16 @@ interface FactsDao {
     @Query("SELECT * FROM facts ORDER BY sortOrder, book COLLATE NOCASE, page, id")
     suspend fun allFacts(): List<FactEntity>
 
+    /** Same rows as allFacts but image column forced null — for mark/order paths. */
+    @Query("""
+        SELECT id, book, topic, page, text, stars, type, drugs, tableName, rowName, colName,
+               final70, mine, q, NULL AS image, overridesJson, deleted, sortOrder, importedAt,
+               chapter, chapterTitle
+        FROM facts
+        ORDER BY sortOrder, book COLLATE NOCASE, page, id
+        """)
+    suspend fun allFactsWithoutImages(): List<FactEntity>
+
     @Query("SELECT MAX(sortOrder) FROM facts")
     suspend fun maxFactSortOrder(): Long?
 

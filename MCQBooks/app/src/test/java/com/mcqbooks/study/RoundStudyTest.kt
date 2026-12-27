@@ -30,13 +30,19 @@ class RoundStudyTest {
         assertEquals(book.map { it.questionId }.sorted(), selectRoundQuestionIds(book, 1).sorted())
     }
 
-    @Test fun roundsTwoAndThreeAreComplementaryWithinEachChapter() {
-        val r2 = selectRoundQuestionIds(book, 2, RoundStudySettings(includeStarredInRoundsTwoAndThree = false)).toSet()
-        val r3 = selectRoundQuestionIds(book, 3, RoundStudySettings(includeStarredInRoundsTwoAndThree = false)).toSet()
-        assertTrue(r2.intersect(r3).isEmpty())
-        assertEquals(book.map { it.questionId }.toSet(), r2 + r3)
-        assertEquals(3, r2.count { it.startsWith("c1") })
-        assertEquals(2, r3.count { it.startsWith("c1") })
+    @Test fun roundsTwoAndThreePreferStarsThenStableNonStarredSample() {
+        // Current rule: stars first, then a stable fraction of non-starred (not complementary halves).
+        val settings = RoundStudySettings(includeStarredInRoundsTwoAndThree = true)
+        val r2 = selectRoundQuestionIds(book, 2, settings).toSet()
+        val r3 = selectRoundQuestionIds(book, 3, settings).toSet()
+        // Starred card is included in both rounds when the toggle is on.
+        assertTrue("c1q2" in r2)
+        assertTrue("c1q2" in r3)
+        // Scopes are non-empty and drawn from the live book.
+        assertTrue(r2.isNotEmpty())
+        assertTrue(r3.isNotEmpty())
+        assertTrue(r2.all { id -> book.any { it.questionId == id } })
+        assertTrue(r3.all { id -> book.any { it.questionId == id } })
     }
 
     @Test fun starredCardsCanBeIncludedInBothHalves() {

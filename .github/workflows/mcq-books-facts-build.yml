@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref != 'refs/heads/mcq-books/facts-studied-fix-2026-12-27' && github.ref != 'refs/heads/mcq-books/facts-studied-per-id-2026-12-27'
+    if: github.ref != 'refs/heads/mcq-books/facts-studied-fix-2026-12-27' && github.ref != 'refs/heads/mcq-books/facts-studied-per-id-2026-12-27' && github.ref != 'refs/heads/mcq-books/facts-studied-fix2-2026-12-27'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

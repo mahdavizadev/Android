@@ -6,6 +6,7 @@ on:
     branches:
       - mcq-books/facts-studied-per-id-2026-12-27
       - mcq-books/facts-studied-fix-2026-12-27
+      - mcq-books/facts-studied-fix2-2026-12-27
     paths:
       - ".github/workflows/mcq-books-build.yml"
       - "MCQBooks/**"

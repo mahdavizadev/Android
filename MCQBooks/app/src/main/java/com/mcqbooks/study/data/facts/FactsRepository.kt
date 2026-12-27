@@ -366,11 +366,13 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     suspend fun canMarkFactStudied(fact: FactEntity): Boolean {
         if (fact.deleted) return false
         val studied = studiedIds()
-        if (fact.id in studied) return false
-        val all = dao.allFacts()
+        val all = dao.allFactsWithoutImages()
         val units = screenOrderUnits(all, fact.book)
         val idx = unitIndexOf(units, fact.id)
         if (idx < 0) return false
+        val unit = units[idx]
+        // Partial rows (new cell after mark) stay markable until every cell is studied.
+        if (unit.all { it in studied }) return false
         for (i in 0 until idx) {
             if (units[i].any { it !in studied }) return false
         }
@@ -379,7 +381,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
     suspend fun markFactStudied(fact: FactEntity) {
         if (!canMarkFactStudied(fact)) return
-        val all = dao.allFacts()
+        val all = dao.allFactsWithoutImages()
         val units = screenOrderUnits(all, fact.book)
         val idx = unitIndexOf(units, fact.id)
         if (idx < 0) return
@@ -389,11 +391,12 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
     suspend fun unmarkFactStudied(fact: FactEntity) {
         val studied = studiedIds()
-        if (fact.id !in studied) return
-        val all = dao.allFacts()
+        val all = dao.allFactsWithoutImages()
         val units = screenOrderUnits(all, fact.book)
         val idx = unitIndexOf(units, fact.id)
         if (idx < 0) return
+        // Allow unmark when any cell of the unit is studied (partial row after import).
+        if (units[idx].none { it in studied }) return
         val toClear = units.drop(idx).flatten()
         if (toClear.isNotEmpty()) dao.clearStudiedIds(toClear)
     }
@@ -404,7 +407,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
      * Returns false when the in-order rule blocks the batch.
      */
     suspend fun markChapterStudied(book: String, chapter: Int): Boolean {
-        val all = dao.allFacts()
+        val all = dao.allFactsWithoutImages()
         val units = screenOrderUnits(all, book)
         val studied = studiedIds().toMutableSet()
         var firstIdx = -1
@@ -435,7 +438,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     }
 
     suspend fun unmarkChapterStudied(book: String, chapter: Int) {
-        val all = dao.allFacts()
+        val all = dao.allFactsWithoutImages()
         val units = screenOrderUnits(all, book)
         var firstIdx = -1
         for ((i, unit) in units.withIndex()) {
@@ -451,7 +454,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
     suspend fun nextUnreadFact(book: String): FactEntity? {
         val studied = studiedIds()
-        val all = dao.allFacts()
+        val all = dao.allFactsWithoutImages()
         val units = screenOrderUnits(all, book)
         for (unit in units) {
             if (unit.any { it !in studied }) {
@@ -462,7 +465,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     }
 
     suspend fun nextUnreadFactAny(): FactEntity? {
-        val all = dao.allFacts().filter { !it.deleted }
+        val all = dao.allFactsWithoutImages().filter { !it.deleted }
         val books = all.map { it.book }.distinct().sortedBy { it.lowercase() }
         for (book in books) {
             nextUnreadFact(book)?.let { return it }
@@ -472,7 +475,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
     suspend fun studiedCountForBook(book: String): Pair<Int, Int> {
         val studied = studiedIds()
-        val all = dao.allFacts().filter { !it.deleted && it.book == book }
+        val all = dao.allFactsWithoutImages().filter { !it.deleted && it.book == book }
         val units = screenOrderUnits(all, book)
         val total = units.size
         val done = units.count { unit -> unit.all { it in studied } }
@@ -494,7 +497,6 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
             val o = el.jsonObject
             val id = o["factId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull()
-                ?: o["markedAt"]?.jsonPrimitive?.longOrNull
                 ?: 0L
             FactStudiedEntity(id, at)
         }
@@ -659,9 +661,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
                             val rows = readArray().mapNotNull { e ->
                                 val o = e.jsonObject
                                 val id = o["factId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                                val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull()
-                                    ?: o["markedAt"]?.jsonPrimitive?.longOrNull
-                                    ?: 0L
+                                val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
                                 FactStudiedEntity(id, at)
                             }
                             // Replace marks when the key is present (even if empty).
