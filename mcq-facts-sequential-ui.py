@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wire sequential read UI into FactsReaderScreen: mark/unmark, resume, indicators.
+"""Wire sequential read UI into FactsReaderScreen AFTER polish scripts.
 Scrolling never marks a fact studied.
 """
 from pathlib import Path
@@ -10,11 +10,10 @@ SCREEN = ROOT / "MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsRea
 
 def must_replace(text: str, old: str, new: str, label: str) -> str:
     if old not in text:
-        probe = new.strip().splitlines()[0] if new.strip() else ""
-        if probe and probe in text:
+        if label in ("already",) or (new.strip() and new.strip().splitlines()[0] in text):
             print(f"skip {label} (already applied)")
             return text
-        raise SystemExit(f"marker missing for {label}:\n---\n{old[:180]!r}\n---")
+        raise SystemExit(f"marker missing for {label}:\n---\n{old[:220]!r}\n---")
     print(f"patched {label}")
     return text.replace(old, new, 1)
 
@@ -84,43 +83,33 @@ def main():
 
     text = must_replace(
         text,
-        "                        TextButton(onClick = {\n"
-        "                            val b = prefs.getString(\"last_book\", null)\n"
-        "                            val c = prefs.getInt(\"last_chapter\", -1)\n"
-        "                            if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)\n"
-        "                        }) { Text(\"Continue\") }\n",
-        "                        TextButton(onClick = {\n"
-        "                            scope.launch {\n"
-        "                                val next = repo.nextUnreadFactAny()\n"
-        "                                if (next != null) {\n"
-        "                                    jumpToFactId = next.id\n"
-        "                                    openChapter(next.book, next.chapter, restorePosition = false)\n"
-        "                                } else {\n"
-        "                                    val b = prefs.getString(\"last_book\", null)\n"
-        "                                    val c = prefs.getInt(\"last_chapter\", -1)\n"
-        "                                    if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)\n"
-        "                                    else message = \"All facts are marked studied.\"\n"
+        "                            TextButton(onClick = {\n"
+        "                                val b = prefs.getString(\"last_book\", null)\n"
+        "                                val c = prefs.getInt(\"last_chapter\", -1)\n"
+        "                                if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)\n"
+        "                            }) { Text(\"Continue\") }\n",
+        "                            TextButton(onClick = {\n"
+        "                                scope.launch {\n"
+        "                                    val next = repo.nextUnreadFactAny()\n"
+        "                                    if (next != null) {\n"
+        "                                        jumpToFactId = next.id\n"
+        "                                        openChapter(next.book, next.chapter, restorePosition = false)\n"
+        "                                    } else {\n"
+        "                                        val b = prefs.getString(\"last_book\", null)\n"
+        "                                        val c = prefs.getInt(\"last_chapter\", -1)\n"
+        "                                        if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)\n"
+        "                                        else message = \"All facts are marked studied.\"\n"
+        "                                    }\n"
         "                                }\n"
-        "                            }\n"
-        "                        }) { Text(\"Continue\") }\n",
+        "                            }) { Text(\"Continue\") }\n",
         "Continue sequential",
     )
 
     text = must_replace(
         text,
-        "                            TextButton(onClick = { book = name }) {\n"
-        "                                Column(Modifier.fillMaxWidth()) {\n"
-        "                                    Text(name, fontWeight = FontWeight.SemiBold)\n"
-        "                                    Text(\"$count facts  ·  $hard Hard  ·  ${printSummary.pagesByBook[name] ?: 0} pages in 70  ·  $completed/${bookChapters.size} done\", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)\n"
-        "                                }\n"
-        "                            }\n",
-        "                            val studied = rows.count { isFactSequentiallyRead(it) }\n"
-        "                            TextButton(onClick = { book = name }) {\n"
-        "                                Column(Modifier.fillMaxWidth()) {\n"
-        "                                    Text(name, fontWeight = FontWeight.SemiBold)\n"
-        "                                    Text(\"$studied/$count studied  ·  $hard Hard  ·  ${printSummary.pagesByBook[name] ?: 0} pages in 70  ·  $completed/${bookChapters.size} done\", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)\n"
-        "                                }\n"
-        "                            }\n",
+        '                                    Text("$count facts  ·  $hard Hard  ·  ${printSummary.pagesByBook[name] ?: 0} pages in 70", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)\n',
+        '                                    val studied = rows.count { isFactSequentiallyRead(it) }\n'
+        '                                    Text("$studied/$count studied  ·  $hard Hard  ·  ${printSummary.pagesByBook[name] ?: 0} pages in 70", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)\n',
         "book studied count",
     )
 
@@ -137,21 +126,23 @@ def main():
         "open chapter jump",
     )
 
-    text = must_replace(
-        text,
+    old_scroll = (
         "    LaunchedEffect(book, chapter, lines.size, selectedTableName, tablesBookChoice) {\n"
         "        if (chapter != -1) {\n"
         "            readerScrollReady = false\n"
         "            val requestedIndex = if (restoreReaderPosition) prefs.getInt(\"scroll_index\", 0) else 0\n"
         "            val safeIndex = safeReaderStartIndex(requestedIndex, lines.size)\n"
         "            val offset = if (safeIndex == requestedIndex) prefs.getInt(\"scroll_offset\", 0).coerceAtLeast(0) else 0\n"
-        "            if (lines.isNotEmpty()) readerState.scrollToItem(safeIndex, offset)\n"
-        "            readerScrollReady = true\n"
-        "            restoreReaderPosition = false\n"
-        "        } else {\n"
-        "            readerScrollReady = false\n"
-        "        }\n"
-        "    }\n",
+    )
+    if old_scroll not in text:
+        raise SystemExit("marker missing for scroll jump start")
+    start = text.find(old_scroll)
+    end_marker = "            restoreReaderPosition = false\n        } else {\n            readerScrollReady = false\n        }\n    }\n"
+    end = text.find(end_marker, start)
+    if end < 0:
+        raise SystemExit("marker missing for scroll jump end")
+    end = end + len(end_marker)
+    new_scroll = (
         "    LaunchedEffect(book, chapter, lines.size, selectedTableName, tablesBookChoice, jumpToFactId) {\n"
         "        if (chapter != -1) {\n"
         "            readerScrollReady = false\n"
@@ -175,9 +166,10 @@ def main():
         "        } else {\n"
         "            readerScrollReady = false\n"
         "        }\n"
-        "    }\n",
-        "scroll jump",
+        "    }\n"
     )
+    text = text[:start] + new_scroll + text[end:]
+    print("patched scroll jump")
 
     text = must_replace(
         text,
@@ -239,8 +231,7 @@ def main():
         "studied visual",
     )
 
-    text = must_replace(
-        text,
+    old_menu = (
         "    DropdownMenu(menu, { menu = false }) {\n"
         "        DropdownMenuItem(text = { Text(\"Edit\") }, onClick = { menu = false; onEdit() })\n"
         "        DropdownMenuItem(text = { Text(\"Delete\") }, onClick = { menu = false; onDelete() })\n"
@@ -249,7 +240,9 @@ def main():
         "\n"
         "@OptIn(ExperimentalFoundationApi::class)\n"
         "@Composable\n"
-        "private fun ReaderTableCell(\n",
+        "private fun ReaderTableCell(\n"
+    )
+    new_menu = (
         "    DropdownMenu(menu, { menu = false }) {\n"
         "        if (canMarkStudied) DropdownMenuItem(text = { Text(\"Mark studied\") }, onClick = { menu = false; onMarkStudied() })\n"
         "        if (studied) DropdownMenuItem(text = { Text(\"Unmark studied\") }, onClick = { menu = false; onUnmarkStudied() })\n"
@@ -260,9 +253,15 @@ def main():
         "\n"
         "@OptIn(ExperimentalFoundationApi::class)\n"
         "@Composable\n"
-        "private fun ReaderTableCell(\n",
-        "menu mark unmark",
+        "private fun ReaderTableCell(\n"
     )
+    if "Mark studied" in text and "Unmark studied" in text:
+        print("skip menu mark unmark (already applied)")
+    elif old_menu not in text:
+        raise SystemExit("marker missing for menu mark unmark")
+    else:
+        text = text.replace(old_menu, new_menu, 1)
+        print("patched menu mark unmark")
 
     SCREEN.write_text(text, encoding="utf-8")
     print("FactsReaderScreen sequential UI patch complete")
