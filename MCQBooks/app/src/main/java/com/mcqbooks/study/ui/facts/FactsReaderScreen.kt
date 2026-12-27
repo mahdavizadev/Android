@@ -162,6 +162,21 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var noMarkOnly by rememberSaveable { mutableStateOf(false) }
     var bookMenu by remember { mutableStateOf(false) }
     var returnToSearch by rememberSaveable { mutableStateOf(false) }
+    // Where Search was opened from, so Back after a search jump returns there.
+    var fromBook by rememberSaveable { mutableStateOf<String?>(null) }
+    var fromChapter by rememberSaveable { mutableIntStateOf(-1) }
+    var fromTable by rememberSaveable { mutableStateOf<String?>(null) }
+    var fromTablesBook by rememberSaveable { mutableStateOf<String?>(null) }
+    var fromTablesView by rememberSaveable { mutableStateOf(false) }
+    fun backToSearch() {
+        returnToSearch = false
+        book = fromBook
+        chapter = fromChapter
+        selectedTableName = fromTable
+        tablesBookChoice = fromTablesBook
+        tablesView = fromTablesView
+        search = true
+    }
     var revealId by rememberSaveable { mutableStateOf<String?>(null) }
     var pageCounts by remember { mutableStateOf(parsePageCounts(prefs.getString("book_pages", "").orEmpty())) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
@@ -379,7 +394,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         when {
             deletedView -> deletedView = false
             search -> { search = false; query = "" }
-            returnToSearch && chapter >= 0 -> { returnToSearch = false; chapter = -1; book = null; search = true }
+            returnToSearch && chapter >= 0 -> backToSearch()
             chapter == -2 -> { chapter = -1; selectedTableName = null; tablesView = true }
             chapter >= 0 -> chapter = -1
             tablesView -> { tablesView = false; tablesBookChoice = null; selectedTableName = null }
@@ -491,7 +506,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             else -> hint("Mark earlier items first, or long press: Studied up to here.")
         }
     }
-    fun markRowStudied(cells: List<FactEntity>) { cells.firstOrNull { it.id !in studiedIds }?.let { markStudied(it) } }
+    fun markRowStudied(cells: List<FactEntity>) { cells.firstOrNull { it.id !in studiedIds && canMarkFactStudied(it) }?.let { markStudied(it) } }
     fun isFactSequentiallyRead(f: FactEntity): Boolean = f.id in studiedIds
     fun nextUnread(name: String): FactEntity? {
         val units = screenUnitsByBook[name] ?: return null
@@ -606,7 +621,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     TextButton(onClick = {
                         if (deletedView) deletedView = false
                         else if (search) { search = false; query = "" }
-                        else if (returnToSearch && chapter >= 0) { returnToSearch = false; chapter = -1; book = null; search = true }
+                        else if (returnToSearch && chapter >= 0) backToSearch()
                         else if (chapter == -2) { chapter = -1; selectedTableName = null; tablesView = true }
                         else if (chapter >= 0) chapter = -1
                         else if (tablesView) { tablesView = false; tablesBookChoice = null }
@@ -683,6 +698,12 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     LazyColumn(Modifier.weight(1f), state = searchState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         itemsIndexed(searchResults, key = { _, f -> "search-${f.id}" }) { index, f ->
                             val open = {
+                                fromBook = book
+                                fromChapter = chapter
+                                fromTable = selectedTableName
+                                fromTablesBook = tablesBookChoice
+                                fromTablesView = tablesView
+                                tablesView = false
                                 jumpToFactId = f.id
                                 openChapter(f.book, f.chapter)
                                 revealId = f.id
@@ -960,10 +981,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                         onTap = { tapStudied(cell) }, onImageClick = { zoomedImage = it },
                                                         on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
                                                         onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id],
-                                                        rowStudied = isRowPartiallyOrFullyStudied(line.table),
+                                                        rowStudied = cell.id in studiedIds,
                                                         canMarkRow = canMarkRowStudied(line.table),
                                                         onMarkRowStudied = { markRowStudied(line.table) },
-                                                        onUnmarkRowStudied = { line.table.firstOrNull { it.id in studiedIds }?.let { askUnmark(it) } },
+                                                        onUnmarkRowStudied = { askUnmark(cell) },
                                                         onStudiedUpTo = { studiedUpTo(cell) },
                                                         onToggleHard = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
                                                     )

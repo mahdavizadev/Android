@@ -110,12 +110,13 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
                                         require(ids.add(incoming.id)) { "File ${fileIndex + 1}, record $recordIndex: duplicate id '${incoming.id}' in the selected files." }
                                         val old = dao.findFact(incoming.id)
                                         if (old != null) {
-                                            factsImportConflict(old, incoming)?.let { conflicts[incoming.id] = it.copy(incoming = it.incoming?.copy(image = null)) }
                                             if (old.book == incoming.book && old.topic == incoming.topic) {
                                                 importedChapters.getOrPut(old.book to old.topic) { linkedSetOf() }.add(incoming.chapter)
                                             }
                                         }
                                         val merged = mergeImportedFact(old, incoming, nextOrder, now)
+                                        // "Yours" is what stays in the app after the merge, so "Keep mine" is exact.
+                                        if (old != null) factsImportConflict(merged.fact, incoming)?.let { conflicts[incoming.id] = it.copy(incoming = it.incoming?.copy(image = null)) }
                                         if (old == null) nextOrder++
                                         dao.upsertFact(merged.fact)
                                         when (merged.kind) {
