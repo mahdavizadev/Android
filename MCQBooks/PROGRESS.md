@@ -30,3 +30,6 @@
 5. "Continue studying" quick action
 
 - CI applies all polish scripts and uploads `MCQ-Books-library-polish-debug-APK`.
+
+## 1.4.4: Facts books in name order
+- Facts reader lists books by natural name order (01, 02, ... 10) instead of import order.

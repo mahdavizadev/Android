@@ -53,6 +53,7 @@ import com.mcqbooks.study.McqApp
 import com.mcqbooks.study.CrashReportStore
 import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.facts.*
+import com.mcqbooks.study.engine.DirNames
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -116,7 +117,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val repo = remember { (context.applicationContext as McqApp).facts }
     val all by repo.readerFacts.collectAsStateWithLifecycle(initialValue = emptyList())
     val active = remember(all) { all.filterNot { it.deleted }.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })) }
-    val books = remember(active) { active.groupBy { it.book }.entries.sortedBy { entry -> entry.value.minOfOrNull { it.sortOrder } ?: Long.MAX_VALUE }.map { it.key } }
+    val books = remember(active) { active.groupBy { it.book }.keys.sortedWith { a, b -> DirNames.naturalCompare(a, b) } }
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("facts_reader", 0) }
     var round by remember { mutableIntStateOf(2) }
