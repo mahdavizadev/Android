@@ -27,6 +27,7 @@ data class StudyState(
     /** The session's questions in order, with their current star and seen values. Removed ones are left out. */
     val items: List<QuestionEntity>,
     val startIndex: Int,
+    val roundNumber: Int = 1,
 )
 
 class StudyViewModel(application: Application) : AndroidViewModel(application) {

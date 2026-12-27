@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
-enum class ThemePalette { ROSE, OCEAN, FOREST, LAVENDER, AMBER }
+enum class ThemePalette { ROSE, OCEAN, FOREST, LAVENDER, AMBER, SLATE, CRIMSON, MINT, MIDNIGHT }
 
 enum class QuestionTextSize { COMPACT, COMFORTABLE, LARGE }
 

@@ -122,6 +122,24 @@ fun StudyScreen(
     val undoText = stringResource(R.string.study_undo)
 
     // Lives here, not in the pager, so the Undo bar survives when the last question is removed.
+
+    val onStarToggle: (QuestionEntity) -> Unit = { question ->
+        thump()
+        val wasStarred = question.starred
+        viewModel.toggleStar(question)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message = if (wasStarred) "Unstarred" else "Starred",
+                actionLabel = undoText,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.toggleStar(question)
+            }
+        }
+    }
+
     val onRemove: (QuestionEntity) -> Unit = { question ->
         thump()
         viewModel.setRemoved(question, true)
@@ -164,6 +182,7 @@ fun StudyScreen(
                     state = state,
                     onBack = onBack,
                     onRemove = onRemove,
+                    onStarToggle = onStarToggle,
                     onMessage = onMessage,
                     pendingJump = pendingJump,
                     questionTextSize = questionTextSize,
@@ -197,8 +216,15 @@ private fun EmptySession(onBack: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(Dimens.sm))
+        Text(
+            text = "No questions match this session. Try another round, clear filters, or pick different chapters.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
         Spacer(Modifier.height(Dimens.md))
-        FilledTonalButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) {
+        FilledTonalButton(onClick = onBack, modifier = Modifier.heightIn(min = 52.dp)) {
             Text(stringResource(R.string.back))
         }
     }
@@ -213,6 +239,7 @@ private fun StudyPager(
     state: StudyState,
     onBack: () -> Unit,
     onRemove: (QuestionEntity) -> Unit,
+    onStarToggle: (QuestionEntity) -> Unit,
     onMessage: (String) -> Unit,
     pendingJump: String?,
     questionTextSize: QuestionTextSize,
@@ -372,8 +399,9 @@ private fun StudyPager(
                                 )
                             }
                             AnimatedVisibility(visible = showChrome) {
+                                val starredLeft = items.count { it.starred }
                                 Text(
-                                    text = "  ·  Chapter ${question.chapter} · Question ${question.number}",
+                                    text = "  ·  R${state.roundNumber}  ·  Ch ${question.chapter}  ·  ★$starredLeft",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -385,10 +413,8 @@ private fun StudyPager(
                     this@Row.AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) {
                         ChromeCircle {
                             IconButton(
-                                onClick = {
-                                    thump()
-                                    viewModel.toggleStar(question)
-                                },
+                                onClick = { onStarToggle(question) },
+                                modifier = Modifier.size(52.dp),
                             ) {
                                 AnimatedContent(
                                     targetState = question.starred,

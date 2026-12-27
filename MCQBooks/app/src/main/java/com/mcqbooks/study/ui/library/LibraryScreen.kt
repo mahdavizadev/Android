@@ -66,6 +66,20 @@ import com.mcqbooks.study.ui.common.StatusPill
 import com.mcqbooks.study.ui.common.rememberAnimatedInt
 import com.mcqbooks.study.ui.common.rememberTick
 import com.mcqbooks.study.ui.theme.Dimens
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +95,7 @@ fun LibraryScreen(
     val haptics by viewModel.haptics.collectAsStateWithLifecycle()
     val questionSearch by viewModel.questionSearch.collectAsStateWithLifecycle()
     val tick = rememberTick(haptics)
+    val context = LocalContext.current
 
     val importing = importState is ImportState.Running
     val cutting = engineState is EngineState.Running
@@ -92,6 +107,8 @@ fun LibraryScreen(
     var showQuestionSearch by rememberSaveable { mutableStateOf(false) }
     var sortOrder by rememberSaveable { mutableStateOf("name_asc") }
     var showSortMenu by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var filterMode by rememberSaveable { mutableStateOf("all") }
     var renameBook by remember { mutableStateOf<LibraryBook?>(null) }
     var renameText by rememberSaveable { mutableStateOf("") }
     var renameError by remember { mutableStateOf<String?>(null) }
@@ -165,16 +182,9 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.library_title) + " · " + sortOrder,
-                        style = MaterialTheme.typography.headlineLarge,
+                        text = stringResource(R.string.library_title),
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable {
-                            sortOrder = if (sortOrder == "name_asc") "name_desc"
-                                else if (sortOrder == "name_desc") "questions"
-                                else if (sortOrder == "questions") "progress_desc"
-                                else if (sortOrder == "progress_desc") "progress_asc"
-                                else "name_asc"
-                        },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onOpenFacts) { Text("Facts") }
@@ -213,19 +223,71 @@ fun LibraryScreen(
                 }
             }
             val list = books
+                                    // Continue studying: last opened in-progress, else most progressed incomplete
+            val continueBook = run {
+                val all = list.orEmpty()
+                val prefs = context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
+                val lastId = prefs.getLong("last_book_id", -1L)
+                val last = all.firstOrNull { it.id == lastId && it.total > 0 && it.seen < it.total }
+                last ?: all
+                    .filter { it.total > 0 && it.seen > 0 && it.seen < it.total }
+                    .maxByOrNull { it.seen }
+            }
+            if (continueBook != null) {
+                item(key = "continue_studying") {
+                    ContinueStudyingCard(
+                        book = continueBook,
+                        onContinue = {
+                            context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
+                                .edit()
+                                .putLong("last_book_id", continueBook.id)
+                                .apply()
+                            onOpenBook(continueBook.id)
+                        },
+                    )
+                }
+            }
+            item(key = "search_sort") {
+                SearchAndSortBar(
+                    searchQuery = searchQuery,
+                    onSearchChange = { searchQuery = it },
+                    sortOrder = sortOrder,
+                    onSortChange = { sortOrder = it },
+                    showSortMenu = showSortMenu,
+                    onShowSortMenu = { showSortMenu = it },
+                )
+            }
             if (list != null && list.isEmpty()) item(key = "empty") { EmptyLibrary() }
-            val sortedBooks=run {
-                val source=list.orEmpty()
-                when(sortOrder) {
-                    "name_desc"->source.sortedByDescending{it.name.lowercase()}
-                    "questions"->source.sortedWith(compareByDescending<LibraryBook>{it.total}.thenBy{it.name.lowercase()})
-                    "progress_desc"->source.sortedWith(compareByDescending<LibraryBook>{if(it.total==0)0.0 else it.seen.toDouble()/it.total}.thenBy{it.name.lowercase()})
-                    "progress_asc"->source.sortedWith(compareBy<LibraryBook>{if(it.total==0)0.0 else it.seen.toDouble()/it.total}.thenBy{it.name.lowercase()})
-                    else->source.sortedBy{it.name.lowercase()}
+            if (!list.isNullOrEmpty()) {
+                            item(key = "filter_chips") {
+                FilterChipsBar(
+                    filterMode = filterMode,
+                    onFilterChange = { filterMode = it },
+                )
+            }
+            item(key = "overall_progress") {
+                    OverallProgressHeader(books = list.orEmpty())
+                }
+            }
+            val sortedBooks = run {
+                val q = searchQuery.trim().lowercase()
+                var filtered = if (q.isEmpty()) list.orEmpty() else list.orEmpty().filter { it.name.lowercase().contains(q) }
+                filtered = when (filterMode) {
+                    "in_progress" -> filtered.filter { it.total > 0 && it.seen > 0 && it.seen < it.total }
+                    "completed" -> filtered.filter { it.total > 0 && it.seen >= it.total }
+                    "starred" -> filtered.filter { it.starred > 0 }
+                    else -> filtered
+                }
+                when (sortOrder) {
+                    "name_desc" -> filtered.sortedByDescending { it.name.lowercase() }
+                    "questions" -> filtered.sortedWith(compareByDescending<LibraryBook> { it.total }.thenBy { it.name.lowercase() })
+                    "progress_desc" -> filtered.sortedWith(compareByDescending<LibraryBook> { if (it.total == 0) 0.0 else it.seen.toDouble() / it.total }.thenBy { it.name.lowercase() })
+                    "progress_asc" -> filtered.sortedWith(compareBy<LibraryBook> { if (it.total == 0) 0.0 else it.seen.toDouble() / it.total }.thenBy { it.name.lowercase() })
+                    else -> filtered.sortedBy { it.name.lowercase() }
                 }
             }
             items(sortedBooks,key={it.id}) { book ->
-                BookCard(book,onClick={onOpenBook(book.id)},onRename={renameBook=book;renameText=book.name;renameError=null})
+                BookCard(book,onClick={context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE).edit().putLong("last_book_id", book.id).apply(); onOpenBook(book.id)},onRename={renameBook=book;renameText=book.name;renameError=null})
             }
         }
     }
@@ -567,91 +629,351 @@ private fun EmptyLibrary() {
     }
 }
 
+
+
+
+
 @Composable
-private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit) {
-    val total = rememberAnimatedInt(book.total)
+private fun ContinueStudyingCard(
+    book: LibraryBook,
+    onContinue: () -> Unit,
+) {
+    val progress = if (book.total == 0) 0f else book.seen.toFloat() / book.total.toFloat()
+    val progressPct = (progress * 100).toInt()
+    val remaining = (book.total - book.seen).coerceAtLeast(0)
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Dimens.corner))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(Dimens.corner),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onContinue),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Continue studying",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                )
+                Text(
+                    text = book.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$progressPct% · $remaining left",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f),
+                )
+            }
+            Text(
+                text = "▶",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterChipsBar(
+    filterMode: String,
+    onFilterChange: (String) -> Unit,
+) {
+    val options = listOf(
+        "all" to "All",
+        "in_progress" to "In progress",
+        "completed" to "Completed",
+        "starred" to "Starred",
+    )
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(options) { (key, label) ->
+            FilterChip(
+                selected = filterMode == key,
+                onClick = { onFilterChange(key) },
+                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchAndSortBar(
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    sortOrder: String,
+    onSortChange: (String) -> Unit,
+    showSortMenu: Boolean,
+    onShowSortMenu: (Boolean) -> Unit,
+) {
+    val sortLabel = when (sortOrder) {
+        "name_desc" -> "Name Z→A"
+        "questions" -> "Most questions"
+        "progress_desc" -> "Most progress"
+        "progress_asc" -> "Least progress"
+        else -> "Name A→Z"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchChange,
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            placeholder = { Text("Search books…") },
+            leadingIcon = {
+                Icon(
+                    painterResource(R.drawable.ic_ui_search),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    Text(
+                        text = "✕",
+                        modifier = Modifier
+                            .clickable { onSearchChange("") }
+                            .padding(8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
+        )
+
+        Box {
+            TextButton(onClick = { onShowSortMenu(true) }) {
+                Text(sortLabel, style = MaterialTheme.typography.labelMedium)
+            }
+            DropdownMenu(
+                expanded = showSortMenu,
+                onDismissRequest = { onShowSortMenu(false) },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Name A→Z") },
+                    onClick = { onSortChange("name_asc"); onShowSortMenu(false) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Name Z→A") },
+                    onClick = { onSortChange("name_desc"); onShowSortMenu(false) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Most questions") },
+                    onClick = { onSortChange("questions"); onShowSortMenu(false) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Most progress") },
+                    onClick = { onSortChange("progress_desc"); onShowSortMenu(false) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Least progress") },
+                    onClick = { onSortChange("progress_asc"); onShowSortMenu(false) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverallProgressHeader(books: List<LibraryBook>) {
+    val totalQuestions = books.sumOf { it.total }
+    val seenQuestions = books.sumOf { it.seen }
+    val starredQuestions = books.sumOf { it.starred }
+    val progress = if (totalQuestions == 0) 0f else seenQuestions.toFloat() / totalQuestions.toFloat()
+    val progressPct = (progress * 100).toInt()
+    val bookCount = books.size
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = Dimens.md, vertical = Dimens.sm),
-            verticalArrangement = Arrangement.spacedBy(Dimens.xs),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "$bookCount books",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "$seenQuestions / $totalQuestions questions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    text = "$progressPct%",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 6.dp, max = 6.dp),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            if (starredQuestions > 0) {
+                Text(
+                    text = "$starredQuestions starred",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit) {
+    val total = rememberAnimatedInt(book.total)
+    val progress = if (book.total == 0) 0f else book.seen.toFloat() / book.total.toFloat()
+    val progressPct = (progress * 100).toInt()
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Top row: name + rename | circular progress
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = book.name,
-                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
-                            maxLines = 1,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                textDirection = TextDirection.Content,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "✎",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                             modifier = Modifier
                                 .clickable(onClick = onRename)
-                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                                .padding(4.dp),
                         )
                     }
                     Text(
                         text = stringResource(R.string.ui_book_chapters, book.chapters),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    Text(
-                        text = total.toString(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
+
+                // Circular progress with percentage in the center
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(52.dp),
+                ) {
+                    CircularProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.size(52.dp),
+                        strokeWidth = 4.dp,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = stringResource(R.string.ui_questions_word),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = if (book.total == 0) "—" else "$progressPct%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
+
+            // Empty book hint
             if (book.total == 0) {
                 Text(
-                    text = if (book.style == "text") "No questions are currently available in this text book." else stringResource(R.string.book_empty_hint),
+                    text = stringResource(R.string.book_empty_hint),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            if (book.missingAnswers > 0 || book.optionProblems > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (book.missingAnswers > 0) Text(
-                        text = "⚠ ${book.missingAnswers} missing answers",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    if (book.optionProblems > 0) Text(
-                        text = "⚠ ${book.optionProblems} option issues",
-                        color = MaterialTheme.colorScheme.tertiary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-            }
-            SoftProgress(if (book.total == 0) 0f else book.seen.toFloat() / book.total)
+
+            // Soft progress bar
+            SoftProgress(progress)
+
+            // Bottom stats row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -659,7 +981,7 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
             ) {
                 Text(
                     text = stringResource(R.string.book_seen, book.seen, book.total),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 StatusPill(

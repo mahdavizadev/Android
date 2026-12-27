@@ -166,6 +166,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             ThemePalette.FOREST -> "Forest"
                             ThemePalette.LAVENDER -> "Lavender"
                             ThemePalette.AMBER -> "Amber"
+                            ThemePalette.SLATE -> "Slate"
+                            ThemePalette.CRIMSON -> "Crimson"
+                            ThemePalette.MINT -> "Mint"
+                            ThemePalette.MIDNIGHT -> "Midnight"
                         }
                         FilterChip(selected = palette == preset, onClick = { tick(); viewModel.setThemePalette(preset) }, label = { Text(label) })
                     }
@@ -219,7 +223,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     checked = roundStudySettings.includeStarredInRoundsTwoAndThree,
                     onChange = { tick(); viewModel.setIncludeStarredInRoundsTwoAndThree(it) },
                 )
-                Text("Round 4 and later", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = Dimens.sm))
+                Text("Rounds 2 and later", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = Dimens.sm))
                 listOf(
                     RoundFourPlusMode.STARRED_FIRST to "Starred first",
                     RoundFourPlusMode.CURRENTLY_STARRED to "Currently starred only",
@@ -232,7 +236,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = Dimens.sm),
                     )
                 }
-                Text("Default selection: ${roundStudySettings.roundFourPlusLimitPercent}% of the book", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = Dimens.sm))
+                Text("Spare-time non-starred sample: ${roundStudySettings.roundFourPlusLimitPercent}% (after stars)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = Dimens.sm))
                 Slider(
                     value = roundStudySettings.roundFourPlusLimitPercent.toFloat(),
                     onValueChange = { viewModel.setRoundFourPlusLimitPercent(it.toInt()) },

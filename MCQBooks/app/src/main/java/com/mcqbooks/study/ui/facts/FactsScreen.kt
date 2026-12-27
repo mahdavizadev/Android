@@ -27,6 +27,9 @@ import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.facts.*
 import kotlinx.coroutines.launch
 import java.util.Base64
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 @Composable
 private fun FactOutlinedTextField(
@@ -229,8 +232,16 @@ fun FactsScreen(onBack: () -> Unit) {
             if (topic == null) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf("Today", "Books", "Forgot", "Deleted", "Easy to forget", "By drug", "Pathology", "All tables", "Search", "Final 70").forEach { label ->
-                        if (tab == label) Button(onClick = { tab = label }) { Text(label) } else OutlinedButton(onClick = { tab = label }) { Text(label) }
+                    listOf("Today", "Books", "Forgot", "Deleted", "Easy to forget", "By drug", "Pathology", "All tables", "Search").forEach { label ->
+                        FilterChip(
+                            selected = tab == label,
+                            onClick = { tab = label },
+                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                        )
                     }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -240,7 +251,7 @@ fun FactsScreen(onBack: () -> Unit) {
                     OutlinedButton(onClick = { final70ExportPicker.launch("MCQ-Books-Final-70.json") }) { Text("Export Final 70 (JSON)") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Round $round", style = MaterialTheme.typography.titleSmall)
+                    Text("Round $round", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     TextButton(onClick = { scope.launch { round = repo.newRound(); status = "Round $round started. History and Forgot marks were kept." } }) { Text("New round") }
                 }
                 when (tab) {
@@ -268,6 +279,11 @@ fun FactsScreen(onBack: () -> Unit) {
                                     Text("${r.book} · ${r.from}–${r.to}", style = MaterialTheme.typography.bodySmall)
                                     TextButton(onClick = { ranges.removeAt(i) }) { Text("Remove") }
                                 } }
+                                Text(
+                                    "Today's plan · ${todayTopics.size} topics from ${ranges.size} range(s)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                                 Button(onClick = { openTopics(todayTopics, 0) }, enabled = todayTopics.isNotEmpty()) { Text("Start review · ${todayTopics.size} topics") }
                                 repo.lastReview()?.let { last ->
                                     TextButton(onClick = {
@@ -509,7 +525,7 @@ fun FactsScreen(onBack: () -> Unit) {
                 s.conflicts.forEach { conflict ->
                     val resolved = conflict.id in resolvedImportIds
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("${conflict.id}", fontWeight = FontWeight.SemiBold)
                             Text("Your version: ${conflict.mineText}", style = MaterialTheme.typography.bodySmall)
                             Text("Your Final 70: ${if (conflict.mineFinal70) "Yes" else "No"}", style = MaterialTheme.typography.bodySmall)
@@ -594,7 +610,33 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
     var doneCount by remember(round, keys) { mutableIntStateOf(0) }
     LaunchedEffect(round, keys) { doneCount = keys.count { repo.topicDone(round, it.book, it.topic, it.chapter) } }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("$doneCount of ${keys.size} topics done", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("$doneCount of ${keys.size} topics done · ${if (keys.isEmpty()) 0 else (doneCount * 100 / keys.size)}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        keys.forEach { key ->
+                            repo.setTopicDone(round, key.book, key.topic, true, key.chapter)
+                        }
+                        doneCount = keys.size
+                    }
+                },
+                enabled = doneCount < keys.size,
+            ) { Text("Mark all done") }
+            if (doneCount > 0) {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            keys.forEach { key ->
+                                repo.setTopicDone(round, key.book, key.topic, false, key.chapter)
+                            }
+                            doneCount = 0
+                        }
+                    },
+                ) { Text("Clear done") }
+            }
+        }
         keys.groupBy { it.book to it.chapter }.toList()
             .sortedWith(compareBy({ it.first.first.lowercase() }, { it.first.second }))
             .forEach { (group, chapterKeys) ->
@@ -610,8 +652,8 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
             var done by remember(round, key) { mutableStateOf(false) }
             LaunchedEffect(round, key) { done = repo.topicDone(round, key.book, key.topic, key.chapter) }
             val q = rows.mapNotNull { it.q }.maxOrNull() ?: 0
-            Card(Modifier.fillMaxWidth().clickable { onOpen(key) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Card(Modifier.fillMaxWidth().clickable { onOpen(key) }, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = if (done) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(done, {
                 val changed = it != done
                 done = it
@@ -674,7 +716,7 @@ private fun Section(title: String, count: Int, open: Boolean, onClick: () -> Uni
 private fun FactRow(f: FactEntity, hide: Boolean, isForgot: Boolean, onForgot: (String) -> Unit, onEdit: (FactEntity) -> Unit, onDelete: (FactEntity) -> Unit, on70: (FactEntity, Boolean) -> Unit, onZoom: (String) -> Unit) {
     var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
     var actionsOpen by remember(f.id, hide) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (reveal) f.displayText() else "Tap to reveal", Modifier.fillMaxWidth().clickable {
                 if (hide && !reveal) reveal = true else actionsOpen = !actionsOpen
