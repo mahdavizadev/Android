@@ -37,3 +37,8 @@
 ## 1.5.0: Focus view and page count with tables
 - Focus (default from round 3) shows 70, Hard and not-yet-studied items; others fold under each topic.
 - The 70 counter includes marked table rows; each book shows a page limit by size.
+
+## 1.6.0: suggested shares, speed, book cards
+- Live page estimate per book (70 lines + marked rows) against a suggested share (exam questions + size). Not a limit.
+- Cached Hard calculations; APK is now a non-debuggable release build with the same signing key.
+- Book list shown as cards with progress.

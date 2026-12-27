@@ -7,6 +7,9 @@ import com.mcqbooks.study.data.db.FactEntity
 
 @Dao
 interface FactsReaderDao {
+    @Query("SELECT id FROM facts WHERE image IS NOT NULL AND image != ''")
+    suspend fun idsWithImage(): List<String>
+
     /** Reader projection omits base64 image payloads; PDF generation loads full rows only on demand. */
     @Query(
         """

@@ -47,6 +47,8 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
     suspend fun allFactsForPdf(): List<FactEntity> = readerDao.allReaderFacts()
     /** Must be called from Dispatchers.IO; only one image blob is read per request. */
     fun imageForPdf(id: String): String? = readerDao.imageForPrint(id)
+    suspend fun imageIds(): Set<String> = readerDao.idsWithImage().toSet()
+
     suspend fun readerImages(ids: List<String>): Map<String, String> {
         if (ids.isEmpty()) return emptyMap()
         return readerDao.visibleFactsWithImages(ids).mapNotNull { fact ->

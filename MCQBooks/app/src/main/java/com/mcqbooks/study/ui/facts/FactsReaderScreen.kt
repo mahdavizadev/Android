@@ -144,7 +144,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var printCounted by rememberSaveable { mutableStateOf(false) }
     var printOptions by remember { mutableStateOf(false) }
     var printSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
-    var countSummary by remember { mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap())) }
     var pdfFacts by remember { mutableStateOf<List<FactEntity>?>(null) }
     var editing by remember { mutableStateOf<FactEntity?>(null) }
     var deleting by remember { mutableStateOf<FactEntity?>(null) }
@@ -165,7 +164,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     LaunchedEffect(active) {
         printCounted = false
         printSummary = FactsFinal70PdfSummary(0, emptyMap(), emptyMap())
-        countSummary = FactsFinal70PdfSummary(0, emptyMap(), emptyMap())
         pdfFacts = null
     }
 
@@ -284,9 +282,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var focusChoice by remember(round) { mutableStateOf(prefs.getBoolean("focus_r$round", round >= 3)) }
     var openTopics by remember(book, chapter, round) { mutableStateOf(emptySet<String>()) }
     val focusOn = focusChoice && chapter >= 0
-    val kept = if (focusOn) focusLines(lines, active.filter { isFactHardNow(it, hardMarks, chapterDone, round) }.map { it.id }.toSet(), studiedIds) else lines
-    val keptKeys = kept.mapTo(HashSet()) { it.key }
-    val shown = if (focusOn) lines.filter { it.key in keptKeys || it.topic in openTopics } else lines
+    val kept = remember(lines, focusOn, hardMarks, chapterDone, studiedIds, active) {
+        if (focusOn) focusLines(lines, active.filter { isFactHardNow(it, hardMarks, chapterDone, round) }.map { it.id }.toSet(), studiedIds) else lines
+    }
+    val keptKeys = remember(kept) { kept.mapTo(HashSet()) { it.key } }
+    val shown = remember(lines, keptKeys, openTopics, focusOn) { if (focusOn) lines.filter { it.key in keptKeys || it.topic in openTopics } else lines }
 
     LaunchedEffect(book, chapter, shown.size, selectedTableName, tablesBookChoice, jumpToFactId) {
         if (chapter != -1) {
@@ -323,9 +323,22 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             book != null -> book = null
         }
     }
-    val currentHard = active.filter { isFactHardNow(it, hardMarks, chapterDone, round) }.map { it.id }.toSet()
-    val wasHard = active.filter { wasFactHard(it, hardMarks, chapterDone, round) }.map { it.id }.toSet()
-    val allMarked = hardMarks.groupBy { it.factId }.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() }
+    val marksById = remember(hardMarks) { hardMarks.groupBy { it.factId } }
+    val statesByChapter = remember(chapterDone) { chapterDone.groupBy { it.book to it.chapter } }
+    val currentHard = remember(active, marksById, statesByChapter, round) {
+        active.filter { f -> marksById[f.id]?.let { isFactHardNow(f, it, statesByChapter[f.book to f.chapter].orEmpty(), round) } == true }.mapTo(HashSet()) { it.id }
+    }
+    val wasHard = remember(active, marksById, statesByChapter, round) {
+        active.filter { f -> marksById[f.id]?.let { wasFactHard(f, it, statesByChapter[f.book to f.chapter].orEmpty(), round) } == true }.mapTo(HashSet()) { it.id }
+    }
+    val allMarked = remember(marksById) { marksById.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() } }
+    val byBook = remember(active) { active.groupBy { it.book } }
+    var withImage by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(active) { withImage = repo.imageIds() }
+    val pagesUsed = remember(byBook, withImage) { byBook.mapValues { estimatePages(it.value, withImage) } }
+    val shares = remember(byBook) {
+        bookShares(byBook.entries.mapNotNull { (name, rows) -> bookNumber(name)?.let { n -> n to rows.maxOf { it.page } } }.toMap())
+    }
     // Do not build a complete PDF while entering Facts. Large fact collections and
     // embedded images made this eager background calculation an avoidable crash risk.
     // The exact page count is calculated only when the user opens Print / Save PDF.
@@ -551,16 +564,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 }
                 if (chapter >= 0) TextButton(onClick = {
                     printOptions = true
-                    if (!printCounted || countSummary.totalPages == 0) scope.launch {
+                    if (!printCounted) scope.launch {
                         val source = withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
                         pdfFacts = source
                         val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
                         result.onSuccess { printSummary = it; printCounted = true }
-                        runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, FactsPrintSelection.BOTH, imageLoader = repo::imageForPdf).measure(source, currentHard) } }
-                            .onSuccess { countSummary = it }
                             .onFailure { message = it.message ?: "Could not count pages." }
                     }
-                }) { Text(if (countSummary.totalPages == 0) "70: tap to count" else "70: ${countSummary.totalPages}/70") }
+                }) { Text("70: ≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70") }
                 if (chapter >= 0) TextButton(onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() }) { Text(if (focusChoice) "Focus ✓" else "Focus") }
                 Text(
                     "R$round",
@@ -641,28 +652,33 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         )
                     }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                        item("total") {
+                            Text("Final 70 so far: ≈ %.1f pages (suggested 70)".format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
+                        }
                         items(books, key = { it }) { name ->
-                            val rows = active.filter { it.book == name }
-                            val count = rows.size
+                            val rows = byBook[name].orEmpty()
                             val hard = rows.count { it.id in currentHard }
                             val bookChapters = rows.map { it.chapter }.distinct()
-                            val completed = bookChapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == name && it.chapter == ch && it.done } }
-                            val bookDone = bookChapters.isNotEmpty() && completed == bookChapters.size
-                            TextButton(onClick = { book = name }) {
-                                Column(Modifier.fillMaxWidth()) {
+                            val completed = bookChapters.count { ch -> statesByChapter[name to ch].orEmpty().any { it.roundNumber == round && it.done } }
+                            val studied = rows.count { isFactSequentiallyRead(it) }
+                            val used = pagesUsed[name] ?: 0.0
+                            val share = bookNumber(name)?.let { shares[it] }
+                            Card(onClick = { book = name }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                        Text(
-                                            if (bookDone) "Round $round ✓" else "Round $round · $completed/${bookChapters.size}",
-                                            color = if (bookDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
+                                        Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                        Text(if (completed == bookChapters.size) "Round $round ✓" else "$completed/${bookChapters.size} chapters", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                                     }
-                                    val studied = rows.count { isFactSequentiallyRead(it) }
-                                    Text("$studied/$count studied  ·  $hard Hard  ·  ${countSummary.totalByBook[name] ?: "?"}/${bookPageLimit(rows.maxOfOrNull { it.page } ?: 0)} pages (70 + tables)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    LinearProgressIndicator(progress = { if (rows.isEmpty()) 0f else studied.toFloat() / rows.size }, modifier = Modifier.fillMaxWidth())
+                                    Text("$studied/${rows.size} studied  ·  $hard Hard", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (share == null) "≈ %.1f pages".format(used)
+                                        else "≈ %.1f of %.1f suggested pages  ·  %.1f %s".format(used, share, kotlin.math.abs(used - share), if (used > share) "over" else "to spare"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (share != null && used > share) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
-                            HorizontalDivider()
                         }
                     }
                 }
