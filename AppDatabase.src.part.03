@@ -1,0 +1,21 @@
+datedAt) SELECT s.roundNumber, s.book, COALESCE(f.chapter, 0), s.done, s.updatedAt FROM facts_topic_state s LEFT JOIN (SELECT DISTINCT book, chapter, topic FROM facts) f ON f.book = s.book AND f.topic = s.topic WHERE s.done = 1")
+            }
+        }
+
+        /** M8 to M9. Sequential read progress frontier per Facts book. */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS facts_read_progress (" +
+                        "book TEXT NOT NULL, " +
+                        "lastReadSortOrder INTEGER NOT NULL, " +
+                        "lastReadFactId TEXT, " +
+                        "updatedAt INTEGER NOT NULL, " +
+                        "PRIMARY KEY(book))"
+                )
+            }
+        }
+
+    }
+}
+

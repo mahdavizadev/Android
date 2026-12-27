@@ -1,13 +1,26 @@
 #!/usr/bin/env python3
-"""Wire sequential-read methods into FactsRepository; Room sources must already be present."""
+"""Restore Room sources from *.src.part.* then wire sequential methods."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MCQ = ROOT / "MCQBooks"
+DB_DIR = MCQ / "app/src/main/java/com/mcqbooks/study/data/db"
+
+def restore_from_parts(prefix: str, dest: Path) -> bool:
+    parts = sorted(ROOT.glob(f"{prefix}.src.part.*"))
+    if not parts:
+        return False
+    data = "".join(p.read_text(encoding="utf-8") for p in parts)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(data, encoding="utf-8")
+    print(f"restored {dest.name} from {len(parts)} parts ({len(data)} bytes)")
+    return True
 
 def main():
-    db_path = MCQ / "app/src/main/java/com/mcqbooks/study/data/db/AppDatabase.kt"
-    daos_path = MCQ / "app/src/main/java/com/mcqbooks/study/data/db/Daos.kt"
+    db_path = DB_DIR / "AppDatabase.kt"
+    daos_path = DB_DIR / "Daos.kt"
+    restore_from_parts("AppDatabase", db_path)
+    restore_from_parts("Daos", daos_path)
     if not db_path.is_file() or not daos_path.is_file():
         raise SystemExit("AppDatabase.kt / Daos.kt missing")
     db = db_path.read_text(encoding="utf-8")
@@ -16,7 +29,7 @@ def main():
         raise SystemExit("Room sources incomplete (need MIGRATION_8_9 + allReadProgress)")
     print("AppDatabase + Daos OK")
 
-    ent = MCQ / "app/src/main/java/com/mcqbooks/study/data/db/Entities.kt"
+    ent = DB_DIR / "Entities.kt"
     et = ent.read_text(encoding="utf-8")
     if "FactReadProgressEntity" not in et:
         et = et.rstrip() + """
