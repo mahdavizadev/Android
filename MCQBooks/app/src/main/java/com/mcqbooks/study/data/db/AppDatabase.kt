@@ -24,8 +24,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FactHardEntity::class,
         FactsChapterStateEntity::class,
         FactReadProgressEntity::class,
+        FactStudiedEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -40,7 +41,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "mcq.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
 
         /** M1 to M2. Keeps all books, stars and progress. */
@@ -98,9 +99,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_round_visits_bookId_roundNumber` ON `round_visits` (`bookId`, `roundNumber`)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `star_events` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookId` INTEGER NOT NULL, `questionId` TEXT NOT NULL, `roundNumber` INTEGER NOT NULL, `starred` INTEGER NOT NULL, `changedAt` INTEGER NOT NULL)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_star_events_bookId_questionId_roundNumber` ON `star_events` (`bookId`, `questionId`, `roundNumber`)")
-                // Preserve resumable sessions while adding the round dimension to their keys.
                 db.execSQL("UPDATE `session_state` SET `mode` = `mode` || ';d=1'")
-                // Preserve the installed user's existing state as round-one history.
                 db.execSQL("INSERT OR IGNORE INTO `study_rounds` (`bookId`, `roundNumber`, `scopeQuestionIds`, `startedAt`, `completedAt`) SELECT b.id, 1, '[]', b.importedAt, NULL FROM books b")
                 db.execSQL("INSERT OR IGNORE INTO `round_visits` (`bookId`, `roundNumber`, `questionId`, `visitedAt`) SELECT bookId, 1, questionId, COALESCE(lastSeenAt, 0) FROM questions WHERE seen = 1")
                 db.execSQL("INSERT INTO `star_events` (`bookId`, `questionId`, `roundNumber`, `starred`, `changedAt`) SELECT bookId, questionId, 1, 1, COALESCE(lastSeenAt, 0) FROM questions WHERE starred = 1")
@@ -114,7 +113,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `facts_topic_state` (`roundNumber` INTEGER NOT NULL, `book` TEXT NOT NULL, `topic` TEXT NOT NULL, `done` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`roundNumber`, `book`, `topic`))")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `facts_forgot` (`factId` TEXT NOT NULL, `markedAt` INTEGER NOT NULL, PRIMARY KEY(`factId`))")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `facts_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
-                db.execSQL("INSERT INTO `facts_rounds` (`roundNumber`, `startedAt`) VALUES (1, ${System.currentTimeMillis()})")
+                db.execSQL("INSERT INTO `facts_rounds` (`roundNumber`, `startedAt`) VALUES (1, 0)")
             }
         }
 
@@ -130,16 +129,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-
         /** M7 to M8. Adds independent per-round hard marks and chapter completion. */
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS facts_hard (factId TEXT NOT NULL, roundNumber INTEGER NOT NULL, markedAt INTEGER NOT NULL, PRIMARY KEY(factId, roundNumber))")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_facts_hard_roundNumber ON facts_hard (roundNumber)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS facts_chapter_state (roundNumber INTEGER NOT NULL, book TEXT NOT NULL, chapter INTEGER NOT NULL, done INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(roundNumber, book, chapter))")
-                // Preserve legacy Forgot marks as round-one Hard marks.
                 db.execSQL("INSERT OR IGNORE INTO facts_hard (factId, roundNumber, markedAt) SELECT factId, 1, markedAt FROM facts_forgot")
-                // Carry old topic-level Done ticks into the corresponding chapter(s).
                 db.execSQL("INSERT OR REPLACE INTO facts_chapter_state (roundNumber, book, chapter, done, updatedAt) SELECT s.roundNumber, s.book, COALESCE(f.chapter, 0), s.done, s.updatedAt FROM facts_topic_state s LEFT JOIN (SELECT DISTINCT book, chapter, topic FROM facts) f ON f.book = s.book AND f.topic = s.topic WHERE s.done = 1")
             }
         }
@@ -154,6 +150,24 @@ abstract class AppDatabase : RoomDatabase() {
                         "lastReadFactId TEXT, " +
                         "updatedAt INTEGER NOT NULL, " +
                         "PRIMARY KEY(book))"
+                )
+            }
+        }
+
+        /** M9 to M10. Per-fact studied marks; migrate from sequential frontier. */
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS facts_studied (" +
+                        "factId TEXT NOT NULL, " +
+                        "markedAt INTEGER NOT NULL, " +
+                        "PRIMARY KEY(factId))"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO facts_studied (factId, markedAt) " +
+                        "SELECT f.id, COALESCE(p.updatedAt, 0) FROM facts f " +
+                        "INNER JOIN facts_read_progress p ON p.book = f.book " +
+                        "WHERE f.deleted = 0 AND f.sortOrder <= p.lastReadSortOrder"
                 )
             }
         }
