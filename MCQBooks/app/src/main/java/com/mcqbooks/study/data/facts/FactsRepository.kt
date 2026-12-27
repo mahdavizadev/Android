@@ -337,28 +337,8 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
      * Screen-order units for a book: chapter ascending, then within chapter the
      * order of lines. A table row (same tableName+rowName) is one unit.
      */
-    /**
-     * Screen-order units for one book, matching [com.mcqbooks.study.ui.facts.buildFactsReaderLines].
-     * A plain fact is one unit; a whole table row (all cells) is one unit. Table grouping uses
-     * lowercase table name + topic (exact topic string), then rowName as in the reader.
-     */
-    fun screenOrderUnits(facts: List<FactEntity>, book: String): List<List<String>> {
-        val bookFacts = facts.filter { !it.deleted && it.book == book }
-        val units = mutableListOf<List<String>>()
-        val byChapter = bookFacts.groupBy { it.chapter }.toSortedMap()
-        for ((_, chFacts) in byChapter) {
-            val lines = com.mcqbooks.study.ui.facts.buildFactsReaderLines(chFacts)
-            for (line in lines) {
-                when {
-                    line.fact != null -> units += listOf(line.fact.id)
-                    line.rowName != null && line.table.isNotEmpty() ->
-                        units += line.table.map { it.id }
-                    // table title lines are not markable units
-                }
-            }
-        }
-        return units
-    }
+    fun screenOrderUnits(facts: List<FactEntity>, book: String): List<List<String>> =
+        com.mcqbooks.study.ui.facts.screenOrderUnitsForBook(facts, book)
 
     private fun unitIndexOf(units: List<List<String>>, factId: String): Int =
         units.indexOfFirst { factId in it }
@@ -369,14 +349,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         val all = dao.allFactsWithoutImages()
         val units = screenOrderUnits(all, fact.book)
         val idx = unitIndexOf(units, fact.id)
-        if (idx < 0) return false
-        val unit = units[idx]
-        // Partial rows (new cell after mark) stay markable until every cell is studied.
-        if (unit.all { it in studied }) return false
-        for (i in 0 until idx) {
-            if (units[i].any { it !in studied }) return false
-        }
-        return true
+        return com.mcqbooks.study.ui.facts.canMarkStudiedUnit(units, idx, studied)
     }
 
     suspend fun markFactStudied(fact: FactEntity) {

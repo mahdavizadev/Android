@@ -384,14 +384,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     fun canMarkFactStudied(f: FactEntity): Boolean {
         if (f.deleted) return false
         val units = screenUnitsByBook[f.book] ?: return false
-        val idx = units.indexOfFirst { f.id in it }
-        if (idx < 0) return false
-        val unit = units[idx]
-        if (unit.all { it in studiedIds }) return false
-        for (i in 0 until idx) {
-            if (units[i].any { it !in studiedIds }) return false
-        }
-        return true
+        val idx = unitIndexOfFact(units, f.id)
+        return canMarkStudiedUnit(units, idx, studiedIds)
     }
     fun isRowStudied(cells: List<FactEntity>): Boolean =
         cells.isNotEmpty() && cells.all { it.id in studiedIds }
@@ -779,10 +773,13 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                     // Small check to mark/unmark the whole table row as studied
                                                     TextButton(
                                                         onClick = {
-                                                            if (rowHasStudied) unmarkRowStudied(line.table)
-                                                            else if (rowCanMark) markRowStudied(line.table)
+                                                            when (studiedRowButtonAction(rowCanMark, rowHasStudied)) {
+                                                                StudiedRowButtonAction.MARK -> markRowStudied(line.table)
+                                                                StudiedRowButtonAction.UNMARK -> unmarkRowStudied(line.table)
+                                                                StudiedRowButtonAction.NONE -> Unit
+                                                            }
                                                         },
-                                                        enabled = rowHasStudied || rowCanMark,
+                                                        enabled = studiedRowButtonAction(rowCanMark, rowHasStudied) != StudiedRowButtonAction.NONE,
                                                         contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
                                                         modifier = Modifier.height(20.dp),
                                                     ) {

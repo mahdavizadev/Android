@@ -100,8 +100,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `star_events` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookId` INTEGER NOT NULL, `questionId` TEXT NOT NULL, `roundNumber` INTEGER NOT NULL, `starred` INTEGER NOT NULL, `changedAt` INTEGER NOT NULL)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_star_events_bookId_questionId_roundNumber` ON `star_events` (`bookId`, `questionId`, `roundNumber`)")
                 db.execSQL("UPDATE `session_state` SET `mode` = `mode` || ';d=1'")
-                val now = System.currentTimeMillis()
-                db.execSQL("INSERT OR IGNORE INTO `study_rounds` (`bookId`, `roundNumber`, `scopeQuestionIds`, `startedAt`, `completedAt`) SELECT b.id, 1, '[]', $now, NULL FROM books b")
+                db.execSQL("INSERT OR IGNORE INTO `study_rounds` (`bookId`, `roundNumber`, `scopeQuestionIds`, `startedAt`, `completedAt`) SELECT b.id, 1, '[]', b.importedAt, NULL FROM books b")
                 db.execSQL("INSERT OR IGNORE INTO `round_visits` (`bookId`, `roundNumber`, `questionId`, `visitedAt`) SELECT bookId, 1, questionId, COALESCE(lastSeenAt, 0) FROM questions WHERE seen = 1")
                 db.execSQL("INSERT INTO `star_events` (`bookId`, `questionId`, `roundNumber`, `starred`, `changedAt`) SELECT bookId, questionId, 1, 1, COALESCE(lastSeenAt, 0) FROM questions WHERE starred = 1")
             }
@@ -114,7 +113,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `facts_topic_state` (`roundNumber` INTEGER NOT NULL, `book` TEXT NOT NULL, `topic` TEXT NOT NULL, `done` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`roundNumber`, `book`, `topic`))")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `facts_forgot` (`factId` TEXT NOT NULL, `markedAt` INTEGER NOT NULL, PRIMARY KEY(`factId`))")
                 db.execSQL("CREATE TABLE IF NOT EXISTS `facts_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
-                db.execSQL("INSERT INTO `facts_rounds` (`roundNumber`, `startedAt`) VALUES (1, 0)")
+                db.execSQL("INSERT INTO `facts_rounds` (`roundNumber`, `startedAt`) VALUES (1, ${System.currentTimeMillis()})")
             }
         }
 
