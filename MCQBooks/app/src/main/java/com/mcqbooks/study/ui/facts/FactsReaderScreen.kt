@@ -122,6 +122,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var round by remember { mutableIntStateOf(2) }
     var hardMarks by remember { mutableStateOf(emptyList<com.mcqbooks.study.data.db.FactHardEntity>()) }
     var chapterDone by remember { mutableStateOf(emptyList<com.mcqbooks.study.data.db.FactsChapterStateEntity>()) }
+    var studiedIds by remember { mutableStateOf(setOf<String>()) }
+    var jumpToFactId by remember { mutableStateOf<String?>(null) }
+    var chapterBatchTarget by remember { mutableStateOf<ReaderChapter?>(null) } // CHAPTER_BATCH_STUDIED
     var book by rememberSaveable { mutableStateOf<String?>(null) }
     var chapter by rememberSaveable { mutableIntStateOf(-1) }
     var tablesView by rememberSaveable { mutableStateOf(false) }
@@ -167,6 +170,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         round = prefs.getInt("round", 2).coerceIn(2, 4)
         hardMarks = repo.allHardMarks()
         chapterDone = repo.allChapterStates()
+        studiedIds = repo.studiedIds()
     }
     LaunchedEffect(readerState, book, chapter, readerScrollReady) {
         if (chapter == -1 || !readerScrollReady) return@LaunchedEffect
@@ -274,13 +278,24 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(book, chapter, lines.size, selectedTableName, tablesBookChoice) {
+    LaunchedEffect(book, chapter, lines.size, selectedTableName, tablesBookChoice, jumpToFactId) {
         if (chapter != -1) {
             readerScrollReady = false
-            val requestedIndex = if (restoreReaderPosition) prefs.getInt("scroll_index", 0) else 0
-            val safeIndex = safeReaderStartIndex(requestedIndex, lines.size)
-            val offset = if (safeIndex == requestedIndex) prefs.getInt("scroll_offset", 0).coerceAtLeast(0) else 0
-            if (lines.isNotEmpty()) readerState.scrollToItem(safeIndex, offset)
+            val jumpId = jumpToFactId
+            val jumpIndex = if (jumpId != null) {
+                lines.indexOfFirst { line ->
+                    line.fact?.id == jumpId || line.table.any { it.id == jumpId }
+                }.takeIf { it >= 0 }
+            } else null
+            if (jumpIndex != null) {
+                if (lines.isNotEmpty()) readerState.scrollToItem(jumpIndex, 0)
+                jumpToFactId = null
+            } else {
+                val requestedIndex = if (restoreReaderPosition) prefs.getInt("scroll_index", 0) else 0
+                val safeIndex = safeReaderStartIndex(requestedIndex, lines.size)
+                val offset = if (safeIndex == requestedIndex) prefs.getInt("scroll_offset", 0).coerceAtLeast(0) else 0
+                if (lines.isNotEmpty()) readerState.scrollToItem(safeIndex, offset)
+            }
             readerScrollReady = true
             restoreReaderPosition = false
         } else {
@@ -324,7 +339,125 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     val done = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == chapter && it.done }
 
-    fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates() } }
+    // Every (book, chapter) pair that still has facts and is not Done for the current round.
+    val incompleteForRound = remember(active, chapterDone, round) {
+        active
+            .map { it.book to it.chapter }
+            .distinct()
+            .filter { (b, ch) ->
+                chapterDone.none { it.roundNumber == round && it.book == b && it.chapter == ch && it.done }
+            }
+            .sortedWith(compareBy({ it.first.lowercase() }, { it.second }))
+    }
+    val allChaptersDoneForRound = incompleteForRound.isEmpty() && active.isNotEmpty()
+    // Round 2+: only chapters that still have starred facts need to be Done.
+    val incompleteStarredForRound = remember(active, chapterDone, round) {
+        active
+            .map { it.book to it.chapter }
+            .distinct()
+            .filter { (b, ch) ->
+                val hasStars = active.any { it.book == b && it.chapter == ch && it.displayStars() > 0 }
+                if (!hasStars) false
+                else chapterDone.none { it.roundNumber == round && it.book == b && it.chapter == ch && it.done }
+            }
+            .sortedWith(compareBy({ it.first.lowercase() }, { it.second }))
+    }
+    val allStarredChaptersDoneForRound = incompleteStarredForRound.isEmpty() && active.isNotEmpty()
+    val canAdvanceRound = if (round <= 1) allChaptersDoneForRound else allStarredChaptersDoneForRound
+
+    val booksDoneCount = remember(active, chapterDone, round) {
+        books.count { name ->
+            val chs = active.filter { it.book == name }.map { it.chapter }.distinct()
+            chs.isNotEmpty() && chs.all { ch ->
+                chapterDone.any { it.roundNumber == round && it.book == name && it.chapter == ch && it.done }
+            }
+        }
+    }
+
+    fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates(); studiedIds = repo.studiedIds() } }
+    fun isFactSequentiallyRead(f: FactEntity): Boolean = f.id in studiedIds
+    fun canMarkFactStudied(f: FactEntity): Boolean {
+        if (f.deleted || f.id in studiedIds) return false
+        val units = repo.screenOrderUnits(active, f.book)
+        val idx = units.indexOfFirst { f.id in it }
+        if (idx < 0) return false
+        for (i in 0 until idx) {
+            if (units[i].any { it !in studiedIds }) return false
+        }
+        return true
+    }
+    fun markStudied(f: FactEntity) {
+        scope.launch {
+            repo.markFactStudied(f)
+            studiedIds = repo.studiedIds()
+        }
+    }
+    fun unmarkStudied(f: FactEntity) {
+        scope.launch {
+            repo.unmarkFactStudied(f)
+            studiedIds = repo.studiedIds()
+        }
+    }
+    fun toggleStudied(f: FactEntity) {
+        if (isFactSequentiallyRead(f)) unmarkStudied(f)
+        else if (canMarkFactStudied(f)) markStudied(f)
+    }
+    fun markChapterStudied(ch: ReaderChapter) {
+        scope.launch {
+            val book = ch.facts.firstOrNull()?.book ?: return@launch
+            val chapter = ch.facts.firstOrNull()?.chapter ?: return@launch
+            repo.markChapterStudied(book, chapter)
+            studiedIds = repo.studiedIds()
+        }
+    }
+    fun unmarkChapterStudied(ch: ReaderChapter) {
+        scope.launch {
+            val book = ch.facts.firstOrNull()?.book ?: return@launch
+            val chapter = ch.facts.firstOrNull()?.chapter ?: return@launch
+            repo.unmarkChapterStudied(book, chapter)
+            studiedIds = repo.studiedIds()
+        }
+    }
+    fun trySetRound(target: Int) {
+        val next = target.coerceIn(2, 4)
+        if (next == round) {
+            message = "Already on round $round."
+            return
+        }
+        if (next < round) {
+            // Going backward is always allowed (review an earlier round).
+            round = next
+            prefs.edit().putInt("round", round).apply()
+            scope.launch { repo.ensureRound(round); refreshMarks() }
+            message = "Back to round $round (review)."
+            return
+        }
+        // Only one step forward at a time, and only when every chapter of every book is Done.
+        if (next > round + 1) {
+            message = "Move one round at a time. Finish round $round, then go to ${round + 1}."
+            return
+        }
+        if (!canAdvanceRound) {
+            if (round <= 1) {
+                val sample = incompleteForRound.take(5).joinToString("; ") { (b, ch) ->
+                    if (ch == 0) "$b · unchaptered" else "$b · ch.$ch"
+                }
+                val more = if (incompleteForRound.size > 5) " (+${incompleteForRound.size - 5} more)" else ""
+                message = "Round 1 needs every chapter Done before round 2 ($booksDoneCount/${books.size} books). Still open: $sample$more"
+            } else {
+                val sample = incompleteStarredForRound.take(5).joinToString("; ") { (b, ch) ->
+                    if (ch == 0) "$b · unchaptered" else "$b · ch.$ch"
+                }
+                val more = if (incompleteStarredForRound.size > 5) " (+${incompleteStarredForRound.size - 5} more)" else ""
+                message = "Round $round → next: finish chapters that still have stars ($sample$more). Non-starred chapters are optional."
+            }
+            return
+        }
+        round = next
+        prefs.edit().putInt("round", round).apply()
+        scope.launch { repo.ensureRound(round); refreshMarks() }
+        message = "Now on round $round. All books move together."
+    }
     fun openChapter(name: String, n: Int, restorePosition: Boolean = false) {
         readerScrollReady = false
         restoreReaderPosition = restorePosition
@@ -375,6 +508,16 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     TextButton(onClick = { search = true }) { Text("Search") }
                 } else TextButton(onClick = { search = true }) { Text("Search") }
                 if (chapter == -1 && !tablesView) TextButton(onClick = { tablesBookChoice = book; tablesView = true }) { Text("Tables") }
+                if (chapter >= 0 && book != null) {
+                    val bookFacts = active.filter { it.book == book }
+                    val studiedN = bookFacts.count { isFactSequentiallyRead(it) }
+                    Text(
+                        "$studiedN/${bookFacts.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
                 if (chapter >= 0) TextButton(onClick = {
                     printOptions = true
                     if (!printCounted) scope.launch {
@@ -385,6 +528,12 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             .onFailure { message = it.message ?: "Could not count pages." }
                     }
                 }) { Text(if (!printCounted) "70: tap to count" else "70: ${printSummary.final70Pages}/70") }
+                Text(
+                    "R$round",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
                 TextButton(onClick = { menu = true }) { Text("Menu") }
             }
             when {
@@ -397,7 +546,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                     LazyColumn(Modifier.weight(1f), state = searchState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         items(searchResults, key = { "search-${it.id}" }) { f ->
-                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { toggleStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { unmarkStudied(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } })
                         }
                     }
                 }
@@ -418,16 +567,44 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                 }
                 chapter == -1 && book == null -> {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Round", fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(8.dp))
-                        (2..4).forEach { n -> FilterChip(selected = round == n, onClick = { round = n; prefs.edit().putInt("round", n).apply(); scope.launch { repo.ensureRound(n); refreshMarks() } }, label = { Text("$n") }) }
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = {
-                            val b = prefs.getString("last_book", null)
-                            val c = prefs.getInt("last_chapter", -1)
-                            if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)
-                        }) { Text("Continue") }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Round $round", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            (2..4).forEach { n ->
+                                FilterChip(
+                                    selected = round == n,
+                                    onClick = { trySetRound(n) },
+                                    enabled = n <= round || (n == round + 1 && canAdvanceRound),
+                                    label = { Text("$n") },
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val next = repo.nextUnreadFactAny()
+                                    if (next != null) {
+                                        jumpToFactId = next.id
+                                        openChapter(next.book, next.chapter, restorePosition = false)
+                                    } else {
+                                        val b = prefs.getString("last_book", null)
+                                        val c = prefs.getInt("last_chapter", -1)
+                                        if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)
+                                        else message = "All facts are marked studied."
+                                    }
+                                }
+                            }) { Text("Continue") }
+                        }
+                        Text(
+                            when {
+                                canAdvanceRound -> "Round $round ready — you can move to the next round."
+                                round <= 1 -> "Round 1: mark every chapter Done (see all facts). Progress: $booksDoneCount/${books.size} books."
+                                else -> "Round $round: mark Done on chapters that still have stars (${incompleteStarredForRound.size} left)."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
                     }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         items(books, key = { it }) { name ->
@@ -436,10 +613,19 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             val hard = rows.count { it.id in currentHard }
                             val bookChapters = rows.map { it.chapter }.distinct()
                             val completed = bookChapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == name && it.chapter == ch && it.done } }
+                            val bookDone = bookChapters.isNotEmpty() && completed == bookChapters.size
                             TextButton(onClick = { book = name }) {
                                 Column(Modifier.fillMaxWidth()) {
-                                    Text(name, fontWeight = FontWeight.SemiBold)
-                                    Text("$count facts  ·  $hard Hard  ·  ${printSummary.pagesByBook[name] ?: 0} pages in 70  ·  $completed/${bookChapters.size} done", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                        Text(
+                                            if (bookDone) "Round $round ✓" else "Round $round · $completed/${bookChapters.size}",
+                                            color = if (bookDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    }
+                                    val studied = rows.count { isFactSequentiallyRead(it) }
+                                    Text("$studied/$count studied  ·  $hard Hard  ·  ${printSummary.pagesByBook[name] ?: 0} pages in 70", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             HorizontalDivider()
@@ -447,20 +633,46 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                 }
                 chapter == -1 && book != null -> {
-                    TextButton(onClick = { book = null }) { Text("All books") }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        TextButton(onClick = { book = null }) { Text("All books") }
+                        Text(
+                            "Round $round · ${chapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done } }}/${chapters.size} chapters done",
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(chapters, key = { it.number }) { ch ->
                             val hard = ch.facts.count { it.id in currentHard }
                             val pages = printSummary.pagesByChapter[factsPdfChapterKey(book!!, ch.number)] ?: 0
                             val isDone = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done }
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { openChapter(book!!, ch.number) }, modifier = Modifier.weight(1f)) {
-                                    Column(Modifier.fillMaxWidth()) {
-                                        Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}: ${embeddedBidiText(ch.title)}", fontWeight = FontWeight.SemiBold)
-                                        Text("${ch.facts.size} facts  ·  $hard Hard  ·  $pages pages in 70", style = MaterialTheme.typography.bodySmall)
-                                    }
+                            val chStudied = ch.facts.count { isFactSequentiallyRead(it) }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            scope.launch {
+                                                val next = repo.nextUnreadFact(book!!)
+                                                if (next != null && next.chapter == ch.number) jumpToFactId = next.id
+                                                openChapter(book!!, ch.number)
+                                            }
+                                        },
+                                        onLongClick = { chapterBatchTarget = ch },
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 4.dp)) {
+                                    Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}: ${embeddedBidiText(ch.title)}", fontWeight = FontWeight.SemiBold)
+                                    Text("$chStudied/${ch.facts.size} studied  ·  $hard Hard  ·  $pages in 70", style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (isDone) Text("✓", color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    if (isDone) "Done ✓" else "Open",
+                                    color = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
                             }
                             HorizontalDivider()
                         }
@@ -488,7 +700,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             when {
                                 line.fact != null -> item(line.key) {
                                     val f = line.fact
-                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f })
+                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { toggleStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { unmarkStudied(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } })
                                 }
                                 line.tableTitle != null -> item(line.key) {
                                     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
@@ -610,7 +822,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     .onFailure { pdfFacts = null; message = it.message ?: "Could not calculate the PDF page count." }
                             }
                         }
-                        "Round" -> { round = if (round >= 4) 2 else round + 1; prefs.edit().putInt("round", round).apply(); scope.launch { repo.ensureRound(round); refreshMarks() } }
+                        "Round" -> {
+                            // Advance one step when allowed; otherwise explain what is left.
+                            val target = if (round >= 4) 2 else round + 1
+                            trySetRound(target)
+                        }
                         "Deleted" -> deletedView = true
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
                         "Add fact" -> adding = true
@@ -733,6 +949,30 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     restoreUri?.let { uri -> AlertDialog(onDismissRequest = { restoreUri = null }, title = { Text("Restore Facts backup?") }, text = { Text("This replaces Facts data only. MCQ books and question progress are not affected.") },
         confirmButton = { TextButton(onClick = { restoreUri = null; scope.launch { runCatching { context.contentResolver.openInputStream(uri)?.use { repo.restoreBackup(it) } ?: error("Could not read backup.") }.onSuccess { refreshMarks(); message = "Restored $it Facts." }.onFailure { message = it.message } } }) { Text("Restore") } },
         dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
+
+    chapterBatchTarget?.let { ch ->
+        AlertDialog(
+            onDismissRequest = { chapterBatchTarget = null },
+            title = { Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}") },
+            text = { Text("Mark every fact in this chapter as studied, or clear studied for this chapter (and later facts in order).") },
+            confirmButton = {
+                TextButton(onClick = {
+                    markChapterStudied(ch)
+                    chapterBatchTarget = null
+                }) { Text("Mark all studied") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        unmarkChapterStudied(ch)
+                        chapterBatchTarget = null
+                    }) { Text("Mark all unread") }
+                    TextButton(onClick = { chapterBatchTarget = null }) { Text("Cancel") }
+                }
+            },
+        )
+    }
+
     message?.let { AlertDialog(onDismissRequest = { message = null }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
@@ -756,6 +996,8 @@ private fun ReaderFactLine(
     fact: FactEntity, marker: String, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
     onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
     image: String? = null, onImageClick: (String) -> Unit = {},
+    studied: Boolean = false, canMarkStudied: Boolean = false, onMarkStudied: () -> Unit = {}, onUnmarkStudied: () -> Unit = {},
+    onToggleHard: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -766,7 +1008,7 @@ private fun ReaderFactLine(
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(end = 5.dp, top = 2.dp)) {
-                Text(marker, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (studied) "✓$marker" else marker, color = if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { on70(!fact.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
                     Text("70", color = if (fact.displayFinal70()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                 }
@@ -783,6 +1025,9 @@ private fun ReaderFactLine(
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     DropdownMenu(menu, { menu = false }) {
+        DropdownMenuItem(text = { Text(if (hard) "Clear Hard" else "Mark Hard") }, onClick = { menu = false; onToggleHard() })
+        if (canMarkStudied) DropdownMenuItem(text = { Text("Mark studied") }, onClick = { menu = false; onMarkStudied() })
+        if (studied) DropdownMenuItem(text = { Text("Unmark studied") }, onClick = { menu = false; onUnmarkStudied() })
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
     }
