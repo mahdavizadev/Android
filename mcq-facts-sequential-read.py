@@ -1,21 +1,32 @@
 #!/usr/bin/env python3
-"""Restore Room sources from AppDatabase.b64.* + Daos.b64.* parts, then wire sequential methods."""
+"""Restore Room sources from room-sources.b64.txt, then wire sequential methods."""
 from pathlib import Path
 import base64
 
 ROOT = Path(__file__).resolve().parent
 MCQ = ROOT / "MCQBooks"
 
-def restore(name: str, dest: Path):
-    parts = sorted(ROOT.glob(f"{name}.b64.*"))
-    if not parts:
-        raise SystemExit(f"missing {name}.b64.*")
-    data = base64.b64decode("".join(p.read_text() for p in parts))
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(data)
-    print(f"restored {dest.name} ({len(data)} bytes)")
-
 def main():
+    blob = (ROOT / "room-sources.b64.txt").read_text()
+    parts = {}
+    for section in blob.split("\n--PART--\n"):
+        lines = section.split("\n", 2)
+        if len(lines) < 3:
+            continue
+        name, length, content = lines[0].strip(), int(lines[1].strip()), lines[2]
+        if len(content) != length and len(content.rstrip("\n")) == length:
+            content = content.rstrip("\n")
+        parts[name] = content
+
+    def restore(prefix, dest):
+        keys = sorted(k for k in parts if k.startswith(prefix + ".b64."))
+        if not keys:
+            raise SystemExit(f"missing {prefix} parts in room-sources.b64.txt")
+        data = base64.b64decode("".join(parts[k] for k in keys))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        print(f"restored {dest.name} ({len(data)} bytes)")
+
     restore("AppDatabase", MCQ / "app/src/main/java/com/mcqbooks/study/data/db/AppDatabase.kt")
     restore("Daos", MCQ / "app/src/main/java/com/mcqbooks/study/data/db/Daos.kt")
     db = (MCQ / "app/src/main/java/com/mcqbooks/study/data/db/AppDatabase.kt").read_text(encoding="utf-8")
