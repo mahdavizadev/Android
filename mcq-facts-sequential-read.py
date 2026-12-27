@@ -1,1 +1,2 @@
-PLACEHOLDER2
+#!/usr/bin/env python3
+print('bad')
