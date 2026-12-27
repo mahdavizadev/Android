@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Restore Room sources from *.src.part.* then wire sequential methods."""
+"""Wire sequential-read methods. Prefer already-complete Room sources; only restore from parts if needed."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MCQ = ROOT / "MCQBooks"
 DB_DIR = MCQ / "app/src/main/java/com/mcqbooks/study/data/db"
+
 
 def restore_from_parts(prefix: str, dest: Path) -> bool:
     parts = sorted(ROOT.glob(f"{prefix}.src.part.*"))
@@ -16,16 +17,28 @@ def restore_from_parts(prefix: str, dest: Path) -> bool:
     print(f"restored {dest.name} from {len(parts)} parts ({len(data)} bytes)")
     return True
 
+
+def sources_complete(db_path: Path, daos_path: Path) -> bool:
+    if not db_path.is_file() or not daos_path.is_file():
+        return False
+    db = db_path.read_text(encoding="utf-8")
+    daos = daos_path.read_text(encoding="utf-8")
+    return "MIGRATION_8_9" in db and "allReadProgress" in daos
+
+
 def main():
     db_path = DB_DIR / "AppDatabase.kt"
     daos_path = DB_DIR / "Daos.kt"
-    restore_from_parts("AppDatabase", db_path)
-    restore_from_parts("Daos", daos_path)
-    if not db_path.is_file() or not daos_path.is_file():
-        raise SystemExit("AppDatabase.kt / Daos.kt missing")
-    db = db_path.read_text(encoding="utf-8")
-    daos = daos_path.read_text(encoding="utf-8")
-    if "MIGRATION_8_9" not in db or "allReadProgress" not in daos:
+
+    # Prefer the committed full sources (user-uploaded). Only rebuild from parts if incomplete.
+    if sources_complete(db_path, daos_path):
+        print("AppDatabase + Daos already complete — skipping part restore")
+    else:
+        print("Room sources incomplete — trying .src.part.* restore")
+        restore_from_parts("AppDatabase", db_path)
+        restore_from_parts("Daos", daos_path)
+
+    if not sources_complete(db_path, daos_path):
         raise SystemExit("Room sources incomplete (need MIGRATION_8_9 + allReadProgress)")
     print("AppDatabase + Daos OK")
 
@@ -142,6 +155,7 @@ data class FactReadProgressEntity(
     gp.write_text(gt2, encoding="utf-8")
     print("version", "30" if "versionCode = 30" in gt2 else "?")
     print("Sequential read data-layer OK")
+
 
 if __name__ == "__main__":
     main()
