@@ -475,9 +475,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         val rows = arr.mapNotNull { el ->
             val o = el.jsonObject
             val id = o["factId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val at = o["markedAt"]?.jsonPrimitive?.longOrNull
-                ?: o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull()
-                ?: 0L
+            val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
             FactStudiedEntity(id, at)
         }
         if (rows.isNotEmpty()) dao.upsertStudiedAll(rows)
