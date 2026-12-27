@@ -51,9 +51,7 @@ data class QuestionEntity(
     val answerImagePath: String?,
     val flagsJson: String,
     val starred: Boolean = false,
-    @ColumnInfo(defaultValue = "0") val starHits: Int = 0,
     val seen: Boolean = false,
-    @ColumnInfo(defaultValue = "0") val seenCount: Int = 0,
     val lastSeenAt: Long? = null,
     /** page*100000 + col*10000 + y. Added in database version 3. */
     @ColumnInfo(defaultValue = "0") val sortKey: Long = 0,
@@ -63,6 +61,8 @@ data class QuestionEntity(
     val page: Int? = null,
     /** "[x0,y0,x1,y1]" page fractions of the first piece. */
     val boxJson: String? = null,
+    @ColumnInfo(defaultValue = "0") val starHits: Int = 0,
+    @ColumnInfo(defaultValue = "0") val seenCount: Int = 0,
 )
 
 /** Per chapter: the typed "in the book" total, the manual green flag and the preview. */
@@ -115,23 +115,16 @@ data class SessionStateEntity(
     @ColumnInfo(defaultValue = "''") val questionIds: String,
 )
 
-
-/** A durable study round. scopeQuestionIds freezes the selected population for this round. */
 @Entity(tableName = "study_rounds", primaryKeys = ["bookId", "roundNumber"], indices = [Index(value = ["bookId"])])
 data class StudyRoundEntity(
     val bookId: Long,
     val roundNumber: Int,
-    @ColumnInfo(defaultValue = "[]") val scopeQuestionIds: String = "[]",
+    @ColumnInfo(defaultValue = "'[]'") val scopeQuestionIds: String = "[]",
     val startedAt: Long,
     val completedAt: Long? = null,
 )
 
-/** A question can be visited at most once in a given round. */
-@Entity(
-    tableName = "round_visits",
-    primaryKeys = ["bookId", "roundNumber", "questionId"],
-    indices = [Index(value = ["bookId", "roundNumber"])],
-)
+@Entity(tableName = "round_visits", primaryKeys = ["bookId", "roundNumber", "questionId"], indices = [Index(value = ["bookId", "roundNumber"])])
 data class RoundVisitEntity(
     val bookId: Long,
     val roundNumber: Int,
@@ -139,11 +132,7 @@ data class RoundVisitEntity(
     val visitedAt: Long,
 )
 
-/** Append-only star history; unstar actions are records too, not erasure. */
-@Entity(
-    tableName = "star_events",
-    indices = [Index(value = ["bookId", "questionId", "roundNumber"])],
-)
+@Entity(tableName = "star_events", indices = [Index(value = ["bookId", "questionId", "roundNumber"])])
 data class StarEventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val bookId: Long,
@@ -224,5 +213,14 @@ data class FactsChapterStateEntity(
     val book: String,
     val chapter: Int,
     val done: Boolean,
+    val updatedAt: Long,
+)
+
+/** Sequential read frontier per Facts book. Facts with sortOrder <= lastReadSortOrder are read. */
+@Entity(tableName = "facts_read_progress")
+data class FactReadProgressEntity(
+    @androidx.room.PrimaryKey val book: String,
+    val lastReadSortOrder: Long,
+    val lastReadFactId: String?,
     val updatedAt: Long,
 )
