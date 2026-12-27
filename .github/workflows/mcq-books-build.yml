@@ -81,7 +81,7 @@ jobs:
           retention-days: 14
 
       - name: Run Facts unit tests
-        run: gradle -p MCQBooks :app:testDebugUnitTest --stacktrace
+        run: gradle -p MCQBooks :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
       - name: Enable KVM
         run: |
