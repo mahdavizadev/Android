@@ -21,6 +21,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.*
@@ -109,6 +112,7 @@ private fun readerAnnotatedFactText(raw: String, hide: Boolean): AnnotatedString
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun FactsReaderScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -139,7 +143,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var hide by remember { mutableStateOf(repo.hideMode()) }
     var textSize by remember { mutableIntStateOf(prefs.getInt("text_size", 18)) }
     var pdfTextSize by rememberSaveable { mutableIntStateOf(10) }
-    var printSelection by rememberSaveable { mutableStateOf(FactsPrintSelection.FINAL_70) }
+    var printSelection by rememberSaveable { mutableStateOf(FactsPrintSelection.BOTH) }
     var joinBooks by rememberSaveable { mutableStateOf(false) }
     var printCounted by rememberSaveable { mutableStateOf(false) }
     var printOptions by remember { mutableStateOf(false) }
@@ -149,7 +153,17 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var deleting by remember { mutableStateOf<FactEntity?>(null) }
     var adding by remember { mutableStateOf(false) }
     var addingTableRow by remember { mutableStateOf(false) }
-    var importSummary by remember { mutableStateOf<String?>(null) }
+    var importSummary by remember { mutableStateOf<FactsImportSummary?>(null) }
+    var keptImportIds by remember { mutableStateOf(setOf<String>()) }
+    var resolvedImportIds by remember { mutableStateOf(setOf<String>()) }
+    var unmarkIds by remember { mutableStateOf<List<String>?>(null) }
+    var searchBook by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchStars by rememberSaveable { mutableIntStateOf(0) }
+    var noMarkOnly by rememberSaveable { mutableStateOf(false) }
+    var bookMenu by remember { mutableStateOf(false) }
+    var returnToSearch by rememberSaveable { mutableStateOf(false) }
+    var revealId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pageCounts by remember { mutableStateOf(parsePageCounts(prefs.getString("book_pages", "").orEmpty())) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var showToolbar by remember { mutableStateOf(true) }
@@ -205,7 +219,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 } finally {
                     streams.forEach { runCatching { it.close() } }
                 }
-            }.onSuccess { message = "Imported: ${it.new} new, ${it.updated} updated; your choices were preserved." }
+            }.onSuccess {
+                if (it.conflicts.isEmpty()) message = "Imported: ${it.new} new, ${it.updated} updated; your choices were preserved."
+                else { keptImportIds = emptySet(); resolvedImportIds = emptySet(); importSummary = it }
+            }
                 .onFailure { message = it.message ?: "Import failed." }
         }
     }
@@ -217,6 +234,30 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoreUri = it }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val json = repo.final70ExportJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(json) } ?: error("Could not write the export.")
+                }
+            }.onSuccess { message = "Final 70 JSON exported." }.onFailure { message = it.message ?: "Export failed." }
+        }
+    }
+    val pagesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+            }.orEmpty()
+            val counts = parsePageCounts(text)
+            if (counts.isEmpty()) message = "No book sizes found. Choose PAGES.txt from your UPLOAD folder."
+            else {
+                pageCounts = counts
+                prefs.edit().putString("book_pages", text).apply()
+                message = "Sizes saved for ${counts.size} books."
+            }
+        }
+    }
 
     val selectedBookFacts = active.filter { it.book == book }
     val chapters = remember(selectedBookFacts) {
@@ -279,50 +320,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
-    var focusChoice by remember(round) { mutableStateOf(prefs.getBoolean("focus_r$round", round >= 3)) }
-    var openTopics by remember(book, chapter, round) { mutableStateOf(emptySet<String>()) }
-    val focusOn = focusChoice && chapter >= 0
-    val kept = remember(lines, focusOn, hardMarks, chapterDone, studiedIds, active) {
-        if (focusOn) focusLines(lines, active.filter { isFactHardNow(it, hardMarks, chapterDone, round) }.map { it.id }.toSet(), studiedIds) else lines
-    }
-    val keptKeys = remember(kept) { kept.mapTo(HashSet()) { it.key } }
-    val shown = remember(lines, keptKeys, openTopics, focusOn) { if (focusOn) lines.filter { it.key in keptKeys || it.topic in openTopics } else lines }
-
-    LaunchedEffect(book, chapter, shown.size, selectedTableName, tablesBookChoice, jumpToFactId) {
-        if (chapter != -1) {
-            readerScrollReady = false
-            val jumpId = jumpToFactId
-            val jumpIndex = if (jumpId != null) {
-                shown.indexOfFirst { line ->
-                    line.fact?.id == jumpId || line.table.any { it.id == jumpId }
-                }.takeIf { it >= 0 }
-            } else null
-            if (jumpIndex != null) {
-                if (shown.isNotEmpty()) readerState.scrollToItem(jumpIndex, 0)
-                jumpToFactId = null
-            } else {
-                val requestedIndex = if (restoreReaderPosition) prefs.getInt("scroll_index", 0) else 0
-                val safeIndex = safeReaderStartIndex(requestedIndex, shown.size)
-                val offset = if (safeIndex == requestedIndex) prefs.getInt("scroll_offset", 0).coerceAtLeast(0) else 0
-                if (shown.isNotEmpty()) readerState.scrollToItem(safeIndex, offset)
-            }
-            readerScrollReady = true
-            restoreReaderPosition = false
-        } else {
-            readerScrollReady = false
-        }
-    }
-
-    BackHandler(enabled = search || deletedView || chapter != -1 || book != null || tablesView) {
-        when {
-            search -> { search = false; query = "" }
-            deletedView -> deletedView = false
-            chapter == -2 -> { chapter = -1; selectedTableName = null; tablesView = true }
-            chapter >= 0 -> chapter = -1
-            tablesView -> { tablesView = false; tablesBookChoice = null; selectedTableName = null }
-            book != null -> book = null
-        }
-    }
     val marksById = remember(hardMarks) { hardMarks.groupBy { it.factId } }
     val statesByChapter = remember(chapterDone) { chapterDone.groupBy { it.book to it.chapter } }
     val currentHard = remember(active, marksById, statesByChapter, round) {
@@ -331,13 +328,73 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val wasHard = remember(active, marksById, statesByChapter, round) {
         active.filter { f -> marksById[f.id]?.let { wasFactHard(f, it, statesByChapter[f.book to f.chapter].orEmpty(), round) } == true }.mapTo(HashSet()) { it.id }
     }
+    var focusChoice by remember(round) { mutableStateOf(prefs.getBoolean("focus_r$round", round >= 3)) }
+    var openTopics by remember(book, chapter, round) { mutableStateOf(emptySet<String>()) }
+    val focusOn = focusChoice && chapter >= 0
+    val kept = remember(lines, focusOn, currentHard, studiedIds) {
+        if (focusOn) focusLines(lines, currentHard, studiedIds) else lines
+    }
+    val keptKeys = remember(kept, lines, revealId) {
+        val keys = kept.mapTo(HashSet()) { it.key }
+        revealId?.let { id -> lines.filter { it.tableTitle == null && (it.fact?.id == id || it.table.any { c -> c.id == id }) }.forEach { row -> keys.add(row.key); lines.filter { it.tableTitle != null && it.tableKey == row.tableKey }.forEach { keys.add(it.key) } } }
+        keys as Set<String>
+    }
+    val itemKeys = remember(lines, keptKeys, openTopics, focusOn) { readerItemKeys(lines, if (focusOn) keptKeys else null, openTopics) }
+
+    var lastView by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(book, chapter, lines.isNotEmpty(), selectedTableName, tablesBookChoice, jumpToFactId, search) {
+        if (chapter == -1) lastView = ""
+        if (chapter != -1 && !search) {
+            readerScrollReady = false
+            val viewKey = "$book|$chapter|$selectedTableName|$tablesBookChoice"
+            val jumpId = jumpToFactId
+            val jumpIndex = if (jumpId != null) {
+                itemKeys.indexOfFirst { (_, line) ->
+                    line != null && line.tableTitle == null && (line.fact?.id == jumpId || line.table.any { it.id == jumpId })
+                }.takeIf { it >= 0 }
+            } else null
+            if (jumpIndex != null) {
+                readerState.scrollToItem(jumpIndex, 0)
+                lastView = viewKey
+                jumpToFactId = null
+            } else if (restoreReaderPosition && itemKeys.isNotEmpty()) {
+                val requestedIndex = prefs.getInt("scroll_index", 0)
+                val safeIndex = safeReaderStartIndex(requestedIndex, itemKeys.size)
+                val offset = if (safeIndex == requestedIndex) prefs.getInt("scroll_offset", 0).coerceAtLeast(0) else 0
+                readerState.scrollToItem(safeIndex, offset)
+                lastView = viewKey
+                restoreReaderPosition = false
+            } else if (lastView != viewKey && itemKeys.isNotEmpty()) {
+                readerState.scrollToItem(0)
+                lastView = viewKey
+            }
+            if (jumpId != null && itemKeys.isNotEmpty()) jumpToFactId = null
+            readerScrollReady = true
+        } else {
+            readerScrollReady = false
+        }
+    }
+
+    BackHandler(enabled = search || deletedView || chapter != -1 || book != null || tablesView) {
+        when {
+            deletedView -> deletedView = false
+            search -> { search = false; query = "" }
+            returnToSearch && chapter >= 0 -> { returnToSearch = false; chapter = -1; book = null; search = true }
+            chapter == -2 -> { chapter = -1; selectedTableName = null; tablesView = true }
+            chapter >= 0 -> chapter = -1
+            tablesView -> { tablesView = false; tablesBookChoice = null; selectedTableName = null }
+            book != null -> book = null
+        }
+    }
     val allMarked = remember(marksById) { marksById.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() } }
     val byBook = remember(active) { active.groupBy { it.book } }
     var withImage by remember { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(active) { withImage = repo.imageIds() }
+    val orderKey = remember(active) { screenOrderKey(active) }
+    LaunchedEffect(orderKey) { withImage = repo.imageIds() }
     val pagesUsed = remember(byBook, withImage) { byBook.mapValues { estimatePages(it.value, withImage) } }
-    val shares = remember(byBook) {
-        bookShares(byBook.entries.mapNotNull { (name, rows) -> bookNumber(name)?.let { n -> n to rows.maxOf { it.page } } }.toMap())
+    val shares = remember(byBook, pageCounts) {
+        val lastPages = byBook.entries.mapNotNull { (name, rows) -> bookNumber(name)?.let { n -> n to rows.maxOf { it.page } } }.toMap()
+        bookShares(pageCounts.ifEmpty { lastPages })
     }
     // Do not build a complete PDF while entering Facts. Large fact collections and
     // embedded images made this eager background calculation an avoidable crash risk.
@@ -398,69 +455,68 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
 
     fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates(); studiedIds = repo.studiedIds() } }
-    fun isFactSequentiallyRead(f: FactEntity): Boolean = f.id in studiedIds
-    // Screen-order units by book, recomputed only when active facts change.
-    val screenUnitsByBook = remember(active) {
+    // Screen-order units by book, recomputed only when screen order changes.
+    val screenUnitsByBook = remember(orderKey) {
         active.map { it.book }.distinct().associateWith { b -> repo.screenOrderUnits(active, b) }
     }
-    /** Unit is markable when anything in it is still unstudied and every prior unit is fully studied. */
-    fun canMarkFactStudied(f: FactEntity): Boolean {
-        if (f.deleted) return false
-        val units = screenUnitsByBook[f.book] ?: return false
-        val idx = unitIndexOfFact(units, f.id)
-        return canMarkStudiedUnit(units, idx, studiedIds)
+    val unitOfId = remember(screenUnitsByBook) {
+        HashMap<String, Int>().apply {
+            screenUnitsByBook.values.forEach { units -> units.forEachIndexed { i, unit -> unit.forEach { put(it, i) } } }
+        }
     }
+    val openUnitByBook = remember(screenUnitsByBook, studiedIds) { screenUnitsByBook.mapValues { firstOpenUnit(it.value, studiedIds) } }
+    /** Only the first unit that is not fully studied can be marked. */
+    fun canMarkFactStudied(f: FactEntity): Boolean = !f.deleted && unitOfId[f.id] != null && unitOfId[f.id] == openUnitByBook[f.book]
     fun isRowStudied(cells: List<FactEntity>): Boolean =
         cells.isNotEmpty() && cells.all { it.id in studiedIds }
-    /** Row has any studied cell (so Unmark remains available after a partial import). */
     fun isRowPartiallyOrFullyStudied(cells: List<FactEntity>): Boolean =
         cells.any { it.id in studiedIds }
-    fun canMarkRowStudied(cells: List<FactEntity>): Boolean {
-        val probe = cells.firstOrNull { it.id !in studiedIds } ?: cells.firstOrNull() ?: return false
-        return canMarkFactStudied(probe)
+    fun canMarkRowStudied(cells: List<FactEntity>): Boolean = cells.any { it.id !in studiedIds && canMarkFactStudied(it) }
+    fun addStudied(ids: List<String>) {
+        studiedIds = studiedIds + ids
+        scope.launch { repo.addStudied(ids) }
     }
     fun markStudied(f: FactEntity) {
-        scope.launch {
-            repo.markFactStudied(f)
-            studiedIds = repo.studiedIds()
+        val units = screenUnitsByBook[f.book] ?: return
+        unitOfId[f.id]?.let { addStudied(units[it]) }
+    }
+    fun studiedUpTo(f: FactEntity) { addStudied(idsThrough(screenUnitsByBook[f.book].orEmpty(), f.id)) }
+    fun askUnmark(f: FactEntity) { unmarkIds = idsFrom(screenUnitsByBook[f.book].orEmpty(), f.id).filter { it in studiedIds } }
+    fun hint(text: String) { android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show() }
+    /** A tap only ever adds a mark. */
+    fun tapStudied(f: FactEntity) {
+        when {
+            canMarkFactStudied(f) -> markStudied(f)
+            f.id in studiedIds -> hint("Already ✓. Long press to change.")
+            else -> hint("Mark earlier items first, or long press: Studied up to here.")
         }
     }
-    fun unmarkStudied(f: FactEntity) {
-        scope.launch {
-            repo.unmarkFactStudied(f)
-            studiedIds = repo.studiedIds()
-        }
-    }
-    fun markRowStudied(cells: List<FactEntity>) {
-        val probe = cells.firstOrNull { it.id !in studiedIds } ?: cells.firstOrNull() ?: return
-        markStudied(probe)
-    }
-    fun unmarkRowStudied(cells: List<FactEntity>) {
-        val probe = cells.firstOrNull { it.id in studiedIds } ?: cells.firstOrNull() ?: return
-        unmarkStudied(probe)
-    }
-    fun toggleStudied(f: FactEntity) {
-        if (isFactSequentiallyRead(f)) unmarkStudied(f)
-        else if (canMarkFactStudied(f)) markStudied(f)
+    fun markRowStudied(cells: List<FactEntity>) { cells.firstOrNull { it.id !in studiedIds }?.let { markStudied(it) } }
+    fun isFactSequentiallyRead(f: FactEntity): Boolean = f.id in studiedIds
+    fun nextUnread(name: String): FactEntity? {
+        val units = screenUnitsByBook[name] ?: return null
+        val index = openUnitByBook[name] ?: -1
+        if (index < 0) return null
+        val id = units[index].firstOrNull() ?: return null
+        return byBook[name]?.firstOrNull { it.id == id }
     }
     fun markChapterStudied(ch: ReaderChapter) {
-        scope.launch {
-            val book = ch.facts.firstOrNull()?.book ?: return@launch
-            val chapter = ch.facts.firstOrNull()?.chapter ?: return@launch
-            val ok = repo.markChapterStudied(book, chapter)
-            studiedIds = repo.studiedIds()
-            if (!ok) {
-                message = "Mark earlier facts first (screen order). Nothing was changed."
-            }
+        val name = ch.facts.firstOrNull()?.book ?: return
+        val units = screenUnitsByBook[name].orEmpty()
+        val ids = ch.facts.mapTo(HashSet()) { it.id }
+        val first = units.indexOfFirst { unit -> unit.any { it in ids } }
+        if (first < 0) return
+        if (units.take(first).any { unit -> unit.any { it !in studiedIds } }) {
+            message = "Mark earlier chapters first, or long press a line: Studied up to here. Nothing was changed."
+            return
         }
+        addStudied(units.drop(first).takeWhile { unit -> unit.any { it in ids } }.flatten())
     }
     fun unmarkChapterStudied(ch: ReaderChapter) {
-        scope.launch {
-            val book = ch.facts.firstOrNull()?.book ?: return@launch
-            val chapter = ch.facts.firstOrNull()?.chapter ?: return@launch
-            repo.unmarkChapterStudied(book, chapter)
-            studiedIds = repo.studiedIds()
-        }
+        val name = ch.facts.firstOrNull()?.book ?: return
+        val ids = ch.facts.mapTo(HashSet()) { it.id }
+        val first = screenUnitsByBook[name].orEmpty().firstOrNull { unit -> unit.any { it in ids } }?.firstOrNull() ?: return
+        unmarkIds = idsFrom(screenUnitsByBook[name].orEmpty(), first).filter { it in studiedIds }
     }
     fun trySetRound(target: Int) {
         val next = target.coerceIn(2, 4)
@@ -504,22 +560,28 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     fun openChapter(name: String, n: Int, restorePosition: Boolean = false) {
         readerScrollReady = false
+        revealId = null
+        returnToSearch = false
         restoreReaderPosition = restorePosition
         book = name
         chapter = n
         if (!restorePosition) prefs.edit().putString("last_book", name).putInt("last_chapter", n).putInt("scroll_index", 0).putInt("scroll_offset", 0).apply()
     }
 
-    val searchResults = remember(active, query, filter, currentHard, allMarked, wasHard) {
+    val searchResults = remember(active, query, filter, searchBook, searchStars, noMarkOnly, currentHard) {
         active.filter { f ->
-            val text = listOf(f.displayText(), f.topic, f.book, f.chapterTitle, f.tableName, f.rowName, f.colName, f.displayDrugs()).joinToString(" ")
-            (query.isBlank() || text.contains(query, true)) && when (filter) {
-                "Hard" -> f.id in currentHard
-                "In 70" -> f.displayFinal70()
-                "Hard but not in 70" -> f.id in currentHard && !f.displayFinal70()
-                else -> true
-            }
-        }
+            (searchBook == null || f.book == searchBook) &&
+                (searchStars == 0 || f.displayStars() == searchStars) &&
+                (!noMarkOnly || !hasQuestionMark(f.displayText())) &&
+                (query.isBlank() || listOf(f.displayText(), f.topic, f.book, f.chapterTitle, f.tableName, f.rowName, f.colName, f.displayDrugs()).joinToString(" ").contains(query, true)) &&
+                when (filter) {
+                    "Hard" -> f.id in currentHard
+                    "In 70" -> f.displayFinal70()
+                    "Not in 70" -> !f.displayFinal70()
+                    "Hard but not in 70" -> f.id in currentHard && !f.displayFinal70()
+                    else -> true
+                }
+        }.sortedWith(Comparator<FactEntity> { a, b -> DirNames.naturalCompare(a.book, b.book) }.thenBy { it.page }.thenBy { it.sortOrder })
     }
 
     LaunchedEffect(search, searchResults, searchState) {
@@ -539,59 +601,103 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (chapter < 0 || showToolbar || search || deletedView || tablesView) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { if (search) { search = false; query = "" } else if (deletedView) { deletedView = false } else if (chapter == -2) { chapter = -1; selectedTableName = null; tablesView = true } else if (chapter >= 0) chapter = -1 else if (tablesView) { tablesView = false; tablesBookChoice = null } else if (book != null) book = null else onBack() }) {
-                    Text(if (search || deletedView || chapter != -1 || book != null || tablesView) "‹ Back" else "Close")
-                }
-                Text(
-                    when { search -> "Search"; tablesView && tablesBookChoice == null -> "Tables · Choose book"; tablesView -> if (tablesBookChoice == ALL_BOOKS_TABLES) "Tables · All books" else "Tables · ${tablesBookChoice}"; chapter == -2 -> "Table: ${selectedTableName.orEmpty()}"; chapter >= 0 -> "Ch $chapter: ${embeddedBidiText(currentChapter?.title.orEmpty())}"; book != null -> book!!; else -> "Facts" },
-                    Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1
-                )
-                if (chapter >= 0) {
-                    TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
-                    TextButton(onClick = { search = true }) { Text("Search") }
-                } else TextButton(onClick = { search = true }) { Text("Search") }
-                if (chapter == -1 && !tablesView) TextButton(onClick = { tablesBookChoice = book; tablesView = true }) { Text("Tables") }
-                if (chapter >= 0 && book != null) {
-                    val bookFacts = active.filter { it.book == book }
-                    val studiedN = bookFacts.count { isFactSequentiallyRead(it) }
+            if (chapter < 0 || showToolbar || search || deletedView || tablesView) Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        if (deletedView) deletedView = false
+                        else if (search) { search = false; query = "" }
+                        else if (returnToSearch && chapter >= 0) { returnToSearch = false; chapter = -1; book = null; search = true }
+                        else if (chapter == -2) { chapter = -1; selectedTableName = null; tablesView = true }
+                        else if (chapter >= 0) chapter = -1
+                        else if (tablesView) { tablesView = false; tablesBookChoice = null }
+                        else if (book != null) book = null
+                        else onBack()
+                    }) { Text(if (search || deletedView || chapter != -1 || book != null || tablesView) "‹ Back" else "Close") }
                     Text(
-                        "$studiedN/${bookFacts.size}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        when { deletedView -> "Deleted"; search -> "Search"; tablesView && tablesBookChoice == null -> "Tables · Choose book"; tablesView -> if (tablesBookChoice == ALL_BOOKS_TABLES) "Tables · All books" else "Tables · ${tablesBookChoice}"; chapter == -2 -> "Table: ${selectedTableName.orEmpty()}"; chapter >= 0 -> "Ch $chapter: ${embeddedBidiText(currentChapter?.title.orEmpty())}"; book != null -> book!!; else -> "Facts" },
+                        Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
-                }
-                if (chapter >= 0) TextButton(onClick = {
-                    printOptions = true
-                    if (!printCounted) scope.launch {
-                        val source = withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
-                        pdfFacts = source
-                        val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
-                        result.onSuccess { printSummary = it; printCounted = true }
-                            .onFailure { message = it.message ?: "Could not count pages." }
+                    if (chapter >= 0 && book != null) {
+                        val bookFacts = byBook[book].orEmpty()
+                        Text("${bookFacts.count { it.id in studiedIds }}/${bookFacts.size}", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp))
                     }
-                }) { Text("70: ≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70") }
-                if (chapter >= 0) TextButton(onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() }) { Text(if (focusChoice) "Focus ✓" else "Focus") }
-                Text(
-                    "R$round",
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-                TextButton(onClick = { menu = true }) { Text("Menu") }
+                }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (chapter != -1 && !search) TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
+                    if (!search) TextButton(onClick = { deletedView = false; search = true }) { Text("Search") }
+                    if (chapter == -1 && !tablesView && !search) TextButton(onClick = { tablesBookChoice = book; tablesView = true }) { Text("Tables") }
+                    if (chapter >= 0) TextButton(onClick = {
+                        printOptions = true
+                        if (!printCounted) scope.launch {
+                            val source = withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+                            pdfFacts = source
+                            val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
+                            result.onSuccess { printSummary = it; printCounted = true }
+                                .onFailure { message = it.message ?: "Could not count pages." }
+                        }
+                    }) { Text("70: ≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70") }
+                    if (chapter >= 0) TextButton(onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() }) { Text(if (focusChoice) "Focus ✓" else "Focus") }
+                    Text("R$round", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = 4.dp))
+                    TextButton(onClick = { menu = true }) { Text("Menu") }
+                }
             }
             when {
-                search -> {
-                    ReaderField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), label = "Search facts", singleLine = true)
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("All", "Hard", "In 70", "Hard but not in 70").forEach { value ->
-                            FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value) })
+                deletedView -> {
+                    val removed = all.filter { it.deleted }.sortedWith(compareBy<FactEntity>({ it.book.lowercase() }, { it.page }, { it.sortOrder }))
+                    if (removed.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Nothing is deleted.") }
+                    else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        items(removed, key = { "deleted-${it.id}" }) { f ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall)
+                                    Text(f.displayText())
+                                }
+                                TextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
+                            }
+                            HorizontalDivider()
                         }
                     }
+                }
+                search -> {
+                    ReaderField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), label = "Search facts", singleLine = true)
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box {
+                            FilterChip(selected = searchBook != null, onClick = { bookMenu = true }, label = { Text(searchBook ?: "All books") })
+                            DropdownMenu(bookMenu, { bookMenu = false }) {
+                                DropdownMenuItem(text = { Text("All books") }, onClick = { searchBook = null; bookMenu = false })
+                                books.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { searchBook = name; bookMenu = false }) }
+                            }
+                        }
+                        listOf("All", "In 70", "Not in 70", "Hard", "Hard but not in 70").forEach { value ->
+                            FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value) })
+                        }
+                        (1..3).forEach { n ->
+                            FilterChip(selected = searchStars == n, onClick = { searchStars = if (searchStars == n) 0 else n }, label = { Text("★".repeat(n)) })
+                        }
+                        FilterChip(selected = noMarkOnly, onClick = { noMarkOnly = !noMarkOnly }, label = { Text("No # mark") })
+                    }
+                    Text("${searchResults.size} found · tap to open in its chapter", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
                     LazyColumn(Modifier.weight(1f), state = searchState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                        items(searchResults, key = { "search-${it.id}" }) { f ->
-                            ReaderFactLine(f, (searchResults.indexOf(f) + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { toggleStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { unmarkStudied(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } })
+                        itemsIndexed(searchResults, key = { _, f -> "search-${f.id}" }) { index, f ->
+                            val open = {
+                                jumpToFactId = f.id
+                                openChapter(f.book, f.chapter)
+                                revealId = f.id
+                                returnToSearch = true
+                                search = false
+                            }
+                            Column {
+                                Text(
+                                    "${f.book} · p.${f.page}" + (if (f.chapter > 0) " · ch.${f.chapter}" else "") +
+                                        (if (f.tableName.isNotBlank()) "\n${f.tableName} › ${f.rowName} › ${f.colName}" else "\n${f.topic}"),
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().clickable(onClick = open).padding(top = 6.dp),
+                                )
+                                ReaderFactLine(f, (index + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = open, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) })
+                            }
                         }
                     }
                 }
@@ -626,17 +732,16 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             }
                             Spacer(Modifier.weight(1f))
                             TextButton(onClick = {
-                                scope.launch {
-                                    val next = repo.nextUnreadFactAny()
-                                    if (next != null) {
-                                        jumpToFactId = next.id
-                                        openChapter(next.book, next.chapter, restorePosition = false)
-                                    } else {
-                                        val b = prefs.getString("last_book", null)
-                                        val c = prefs.getInt("last_chapter", -1)
-                                        if (b != null && c >= 0 && active.any { it.book == b && it.chapter == c }) openChapter(b, c, restorePosition = true)
-                                        else message = "All facts are marked studied."
-                                    }
+                                val last = prefs.getString("last_book", null)
+                                val order = if (last != null && last in books) listOf(last) + (books - last) else books
+                                val next = order.firstNotNullOfOrNull { nextUnread(it) }
+                                if (next != null) {
+                                    openChapter(next.book, next.chapter, restorePosition = false)
+                                    jumpToFactId = next.id
+                                } else {
+                                    val c = prefs.getInt("last_chapter", -1)
+                                    if (last != null && c >= 0 && active.any { it.book == last && it.chapter == c }) openChapter(last, c, restorePosition = true)
+                                    else message = "All facts are marked studied."
                                 }
                             }) { Text("Continue") }
                         }
@@ -653,7 +758,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         item("total") {
-                            Text("Final 70 so far: ≈ %.1f pages (suggested 70)".format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
+                            Column(Modifier.padding(bottom = 6.dp)) {
+                                Text("Final 70 so far: ≈ %.1f pages (suggested 70)".format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall)
+                                if (pageCounts.isEmpty()) Text("Suggested pages per book are rough. Menu › Book sizes to add PAGES.txt.", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         items(books, key = { it }) { name ->
                             val rows = byBook[name].orEmpty()
@@ -695,7 +803,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(chapters, key = { it.number }) { ch ->
                             val hard = ch.facts.count { it.id in currentHard }
-                            val pages = printSummary.pagesByChapter[factsPdfChapterKey(book!!, ch.number)] ?: 0
+                            val in70 = ch.facts.count { it.displayFinal70() }
                             val isDone = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done }
                             val chStudied = ch.facts.count { isFactSequentiallyRead(it) }
                             Row(
@@ -703,11 +811,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     .fillMaxWidth()
                                     .combinedClickable(
                                         onClick = {
-                                            scope.launch {
-                                                val next = repo.nextUnreadFact(book!!)
-                                                if (next != null && next.chapter == ch.number) jumpToFactId = next.id
-                                                openChapter(book!!, ch.number)
-                                            }
+                                            val next = nextUnread(book!!)
+                                            openChapter(book!!, ch.number)
+                                            if (next != null && next.chapter == ch.number) jumpToFactId = next.id
                                         },
                                         onLongClick = { chapterBatchTarget = ch },
                                     ),
@@ -715,7 +821,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             ) {
                                 Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 4.dp)) {
                                     Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}: ${embeddedBidiText(ch.title)}", fontWeight = FontWeight.SemiBold)
-                                    Text("$chStudied/${ch.facts.size} studied  ·  $hard Hard  ·  $pages in 70", style = MaterialTheme.typography.bodySmall)
+                                    Text("$chStudied/${ch.facts.size} studied  ·  $hard Hard  ·  $in70 in 70", style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text(
                                     if (isDone) "Done ✓" else "Open",
@@ -725,6 +831,12 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 )
                             }
                             HorizontalDivider()
+                        }
+                        val tableCount = byBook[book].orEmpty().filter { it.tableName.isNotBlank() }.distinctBy { it.tableName.trim().lowercase() }.size
+                        if (tableCount > 0) item("review-tables") {
+                            Button(onClick = { tablesBookChoice = book; tablesView = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                                Text("Review tables ($tableCount) · after the last chapter")
+                            }
                         }
                     }
                 }
@@ -757,7 +869,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             if (visible) when {
                                 line.fact != null -> item(line.key) {
                                     val f = line.fact
-                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { toggleStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { unmarkStudied(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } })
+                                    ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { tapStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) })
                                 }
                                 line.tableTitle != null -> item(line.key) {
                                     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
@@ -767,7 +879,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                 fontWeight = FontWeight.SemiBold, fontSize = (textSize - 1).sp,
                                                 textAlign = if (titleRtl) TextAlign.Right else TextAlign.Left,
                                                 style = LocalTextStyle.current.copy(textDirection = if (titleRtl) TextDirection.Rtl else TextDirection.Ltr))
-                                            TextButton(onClick = { scope.launch { line.table.forEach { repo.setFinal70(it.id, true) } } }) { Text("Tables all") }
+                                            val all70 = line.table.all { it.displayFinal70() }
+                                            TextButton(onClick = { scope.launch { repo.setFinal70(line.table.map { it.id }, !all70) } }) { Text(if (all70) "All in 70 ✓" else "Add all to 70") }
                                         }
                                         val rtlColumns = line.table.any { containsPersianArabic(it.rowName + it.colName) }
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -802,16 +915,16 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                     Text(rowNumber.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     TextButton(onClick = {
                                                         val next = !rowIn70
-                                                        scope.launch { line.table.forEach { repo.setFinal70(it.id, next) } }
+                                                        scope.launch { repo.setFinal70(line.table.map { it.id }, next) }
                                                     }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
-                                                        Text("Tables", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text(if (rowIn70) "70 ✓" else "70", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                     // Small check to mark/unmark the whole table row as studied
                                                     TextButton(
                                                         onClick = {
                                                             when (studiedRowButtonAction(rowCanMark, rowHasStudied)) {
                                                                 StudiedRowButtonAction.MARK -> markRowStudied(line.table)
-                                                                StudiedRowButtonAction.UNMARK -> unmarkRowStudied(line.table)
+                                                                StudiedRowButtonAction.UNMARK -> hint("Already ✓. Long press a cell to change.")
                                                                 StudiedRowButtonAction.NONE -> Unit
                                                             }
                                                         },
@@ -844,13 +957,15 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                         cell, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
                                                         Modifier.width(tableColumnWidth(col)).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
                                                             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                        onTap = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } }, onImageClick = { zoomedImage = it },
+                                                        onTap = { tapStudied(cell) }, onImageClick = { zoomedImage = it },
                                                         on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
                                                         onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id],
                                                         rowStudied = isRowPartiallyOrFullyStudied(line.table),
                                                         canMarkRow = canMarkRowStudied(line.table),
                                                         onMarkRowStudied = { markRowStudied(line.table) },
-                                                        onUnmarkRowStudied = { unmarkRowStudied(line.table) },
+                                                        onUnmarkRowStudied = { line.table.firstOrNull { it.id in studiedIds }?.let { askUnmark(it) } },
+                                                        onStudiedUpTo = { studiedUpTo(cell) },
+                                                        onToggleHard = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
                                                     )
                                                 }
                                             }
@@ -862,7 +977,26 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                     if (chapter >= 0) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                         TextButton(onClick = { val idx = chapters.indexOfFirst { it.number == chapter }; if (idx > 0) openChapter(book!!, chapters[idx - 1].number) }, enabled = chapters.indexOfFirst { it.number == chapter } > 0) { Text("Previous") }
-                        Button(onClick = { scope.launch { repo.setChapterDone(round, book!!, chapter, true); refreshMarks(); val idx = chapters.indexOfFirst { it.number == chapter }; if (idx < chapters.lastIndex) openChapter(book!!, chapters[idx + 1].number) else { chapter = -1; message = "Chapter marked Done for round $round." } } }) { Text(if (done) "Done ✓" else "Done") }
+                        Button(onClick = {
+                            scope.launch {
+                                val name = book!!
+                                val number = chapter
+                                repo.setChapterDone(round, name, number, !done)
+                                refreshMarks()
+                                if (done) return@launch
+                                val idx = chapters.indexOfFirst { it.number == number }
+                                if (idx < chapters.lastIndex) openChapter(name, chapters[idx + 1].number)
+                                else {
+                                    chapter = -1
+                                    val open = chapters.any { ch -> ch.number != number && chapterDone.none { it.roundNumber == round && it.book == name && it.chapter == ch.number && it.done } }
+                                    if (!open && byBook[name].orEmpty().any { it.tableName.isNotBlank() }) {
+                                        tablesBookChoice = name
+                                        tablesView = true
+                                        message = "All chapters done. Now review the tables."
+                                    } else message = "Chapter marked Done for round $round."
+                                }
+                            }
+                        }) { Text(if (done) "Done ✓ (undo)" else "Done") }
                         TextButton(onClick = { val idx = chapters.indexOfFirst { it.number == chapter }; if (idx < chapters.lastIndex) openChapter(book!!, chapters[idx + 1].number) }, enabled = chapters.indexOfFirst { it.number == chapter } < chapters.lastIndex) { Text("Next") }
                     }
                 }
@@ -873,8 +1007,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     zoomedImage?.let { encoded -> ZoomableFactImage(encoded, onDismiss = { zoomedImage = null }) }
 
     if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Import", "Backup all", "Restore", "Print / Save PDF", "Copy report", "Deleted", "Add fact", "Add table row", "Round", "Text size").forEach { action ->
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Import", "Backup all", "Restore", "Print / Save PDF", "Export Final 70 (JSON)", "Book sizes (PAGES.txt)", "Copy report", "Deleted", "Add fact", "Add table row", "Round", "Text size").forEach { action ->
                 TextButton(onClick = {
                     menu = false
                     when (action) {
@@ -912,7 +1046,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             val target = if (round >= 4) 2 else round + 1
                             trySetRound(target)
                         }
-                        "Deleted" -> deletedView = true
+                        "Deleted" -> { search = false; deletedView = true }
+                        "Export Final 70 (JSON)" -> exportPicker.launch("MCQ-Books-Final-70.json")
+                        "Book sizes (PAGES.txt)" -> pagesPicker.launch(arrayOf("text/*"))
                         "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
                         "Add fact" -> adding = true
                         "Add table row" -> addingTableRow = true
@@ -927,7 +1063,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         title = { Text("Print / Save PDF") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Choose what to print. Tables are extra and do not count toward the 70 pages.")
+                Text("Choose what to print. Tables count inside the about 70 pages (a suggestion, not a limit).")
                 Text("PDF text size")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(9, 10, 11).forEach { size ->
@@ -975,7 +1111,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 }
                 Text("Final 70: ${printSummary.final70Pages} pages")
                 Text("Tables: ${printSummary.tablePages} pages")
-                Text("Total PDF: ${printSummary.totalPages} pages")
+                Text("Total PDF: ${printSummary.totalPages} pages (suggested about 70)")
                 printSummary.pagesByBook.toSortedMap().forEach { (name, pages) ->
                     Text("$name: $pages pages", style = MaterialTheme.typography.bodySmall)
                 }
@@ -1039,7 +1175,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { chapterBatchTarget = null },
             title = { Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}") },
-            text = { Text("Mark every fact in this chapter as studied, or clear studied for this chapter (and later facts in order).") },
+            text = { Text("Mark every fact in this chapter as studied, or remove ✓ from this chapter and all later ones (you will be asked first).") },
             confirmButton = {
                 TextButton(onClick = {
                     markChapterStudied(ch)
@@ -1055,6 +1191,53 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     TextButton(onClick = { chapterBatchTarget = null }) { Text("Cancel") }
                 }
             },
+        )
+    }
+
+    unmarkIds?.let { ids ->
+        AlertDialog(
+            onDismissRequest = { unmarkIds = null },
+            title = { Text("Remove ✓ marks?") },
+            text = { Text("This removes ✓ from ${ids.size} items: this one and every later one in this book.") },
+            confirmButton = { TextButton(onClick = {
+                studiedIds = studiedIds - ids.toSet()
+                scope.launch { repo.removeStudied(ids) }
+                unmarkIds = null
+            }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { unmarkIds = null }) { Text("Cancel") } },
+        )
+    }
+
+    importSummary?.let { summary ->
+        AlertDialog(
+            onDismissRequest = { importSummary = null },
+            title = { Text("Import complete") },
+            text = {
+                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("New: ${summary.new}, updated: ${summary.updated}. These differ from your edits; yours are kept unless you choose the file's.")
+                    summary.conflicts.forEach { conflict ->
+                        val resolved = conflict.id in resolvedImportIds
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Yours (70: ${if (conflict.mineFinal70) "yes" else "no"}): ${conflict.mineText}", style = MaterialTheme.typography.bodySmall)
+                                Text(if (conflict.fileRemoved) "File: remove" else "File (70: ${if (conflict.fileFinal70) "yes" else "no"}): ${conflict.fileText}", style = MaterialTheme.typography.bodySmall)
+                                Text(when { resolved -> "File version applied"; conflict.id in keptImportIds -> "Keeping mine"; else -> "Default: keep mine" }, color = MaterialTheme.colorScheme.primary)
+                                Row {
+                                    TextButton(enabled = !resolved, onClick = { keptImportIds = keptImportIds + conflict.id }) { Text("Keep mine") }
+                                    TextButton(enabled = !resolved, onClick = {
+                                        scope.launch {
+                                            runCatching { repo.useImportedConflict(conflict) }
+                                                .onSuccess { resolvedImportIds = resolvedImportIds + conflict.id }
+                                                .onFailure { message = it.message ?: "Could not apply the file's version." }
+                                        }
+                                    }) { Text("Use the file's") }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { importSummary = null }) { Text("Done") } },
         )
     }
 
@@ -1083,6 +1266,7 @@ private fun ReaderFactLine(
     image: String? = null, onImageClick: (String) -> Unit = {},
     studied: Boolean = false, canMarkStudied: Boolean = false, onMarkStudied: () -> Unit = {}, onUnmarkStudied: () -> Unit = {},
     onToggleHard: () -> Unit = {},
+    onStudiedUpTo: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -1112,7 +1296,8 @@ private fun ReaderFactLine(
     DropdownMenu(menu, { menu = false }) {
         DropdownMenuItem(text = { Text(if (hard) "Clear Hard" else "Mark Hard") }, onClick = { menu = false; onToggleHard() })
         if (canMarkStudied) DropdownMenuItem(text = { Text("Mark studied") }, onClick = { menu = false; onMarkStudied() })
-        if (studied) DropdownMenuItem(text = { Text("Unmark studied") }, onClick = { menu = false; onUnmarkStudied() })
+        if (!studied) DropdownMenuItem(text = { Text("Studied up to here") }, onClick = { menu = false; onStudiedUpTo() })
+        if (studied) DropdownMenuItem(text = { Text("Unmark from here…") }, onClick = { menu = false; onUnmarkStudied() })
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
     }
@@ -1126,6 +1311,7 @@ private fun ReaderTableCell(
     image: String? = null, onImageClick: (String) -> Unit = {},
     rowStudied: Boolean = false, canMarkRow: Boolean = false,
     onMarkRowStudied: () -> Unit = {}, onUnmarkRowStudied: () -> Unit = {},
+    onStudiedUpTo: () -> Unit = {}, onToggleHard: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -1148,8 +1334,10 @@ private fun ReaderTableCell(
     }
     DropdownMenu(menu, { menu = false }) {
         if (canMarkRow) DropdownMenuItem(text = { Text("Mark studied") }, onClick = { menu = false; onMarkRowStudied() })
-        if (rowStudied) DropdownMenuItem(text = { Text("Unmark studied") }, onClick = { menu = false; onUnmarkRowStudied() })
-        DropdownMenuItem(text = { Text("Tables") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
+        DropdownMenuItem(text = { Text("Studied up to here") }, onClick = { menu = false; onStudiedUpTo() })
+        if (rowStudied) DropdownMenuItem(text = { Text("Unmark from here…") }, onClick = { menu = false; onUnmarkRowStudied() })
+        DropdownMenuItem(text = { Text(if (hard) "Clear Hard" else "Mark Hard") }, onClick = { menu = false; onToggleHard() })
+        DropdownMenuItem(text = { Text(if (fact.displayFinal70()) "Remove this cell from 70" else "Add this cell to 70") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
         DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
     }

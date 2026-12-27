@@ -7,9 +7,9 @@ private val HIDDEN_FACT_PATTERN = Regex("""\{\{(.*?)\}\}""", RegexOption.DOT_MAT
 fun readerFactText(raw: String, hide: Boolean): String {
     if (!hide) return raw.replace("{{", "").replace("}}", "")
     if (HIDDEN_FACT_PATTERN.containsMatchIn(raw)) {
-        return HIDDEN_FACT_PATTERN.replace(raw) { " ".repeat(it.value.length) }
+        return HIDDEN_FACT_PATTERN.replace(raw) { "▁".repeat(it.value.length) }
     }
-    val blank = " ".repeat(raw.length)
+    val blank = "▁".repeat(raw.length)
     return if (raw.contains("⚠")) "⚠ $blank" else blank
 }
 

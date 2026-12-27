@@ -42,3 +42,11 @@
 - Live page estimate per book (70 lines + marked rows) against a suggested share (exam questions + size). Not a limit.
 - Cached Hard calculations; APK is now a non-debuggable release build with the same signing key.
 - Book list shown as cards with progress.
+
+## 1.7.0 (27 Dec 2026) - review fixes
+- A tap only adds a studied mark; removing needs long press and confirm. "Studied up to here".
+- Search: book, star, "Not in 70" and "No # mark" filters; tap opens the line. Final 70 JSON export and import conflict list are back.
+- Top bar wraps; Done and "Add all to 70" are switches; Deleted list with Restore.
+- Same tap on table cells; "70" button; Hide in whole-book tables; "Review tables" step.
+- Book sizes from PAGES.txt (Menu); hidden text shows as blanks; fewer database reloads.
+- No database schema change.

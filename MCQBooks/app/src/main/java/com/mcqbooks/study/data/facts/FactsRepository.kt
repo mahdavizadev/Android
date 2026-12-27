@@ -280,6 +280,28 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         dao.upsertFact(old.copy(overridesJson = JsonObject(overrides).toString()))
     }
 
+    /** One transaction, so a whole row or table refreshes the screen once. */
+    suspend fun setFinal70(ids: List<String>, selected: Boolean) {
+        db.withTransaction { ids.forEach { setFinal70(it, selected) } }
+    }
+
+    suspend fun addStudied(ids: List<String>) {
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val already = dao.allStudied().mapTo(HashSet()) { it.factId }
+            dao.upsertStudiedAll(ids.filterNot { it in already }.map { FactStudiedEntity(it, now) })
+        }
+    }
+
+    /** Chunked: older Android limits the number of values in one query. */
+    suspend fun removeStudied(ids: List<String>) {
+        db.withTransaction { ids.chunked(500).forEach { dao.clearStudiedIds(it) } }
+    }
+
+    /** Full rows (with pictures) for the Final 70 JSON export. */
+    suspend fun final70ExportJson(): String = withContext(Dispatchers.IO) { buildFinal70ExportJson(dao.allFacts()) }
+
     suspend fun delete(id: String) { dao.findFact(id)?.let { dao.upsertFact(it.copy(deleted = true)) } }
     suspend fun restore(id: String) { dao.findFact(id)?.let { dao.upsertFact(it.copy(deleted = false)) } }
     suspend fun toggleForgot(id: String) {
