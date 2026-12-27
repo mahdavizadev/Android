@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Surgical Facts sequential-read patch. Restores placeholders from parent commit when needed."""
 from pathlib import Path
+import time
 import urllib.request
+import urllib.error
 
 ROOT = Path(__file__).resolve().parent
 MCQ = ROOT / "MCQBooks"
@@ -10,8 +12,16 @@ BASE = f"https://raw.githubusercontent.com/mahdavizadev/Android/{PARENT}/MCQBook
 
 def fetch(rel: str) -> str:
     url = f"{BASE}/{rel}"
-    with urllib.request.urlopen(url) as r:
-        return r.read().decode("utf-8")
+    last = None
+    for attempt in range(1, 6):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as r:
+                return r.read().decode("utf-8")
+        except Exception as e:
+            last = e
+            print(f"fetch retry {attempt}/5 for {rel}: {e}")
+            time.sleep(attempt * 2)
+    raise last
 
 def ensure_entities():
     path = MCQ / "app/src/main/java/com/mcqbooks/study/data/db/Entities.kt"
