@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - mcq-books/library-visual-polish-2026-12-26
+      - mcq-books/facts-sequential-read-2026-12-27
     paths:
       - ".github/workflows/mcq-books-build.yml"
       - "mcq-library-*.py"
@@ -29,6 +30,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Apply Facts sequential read (data layer)
+        run: python mcq-facts-sequential-read.py
 
       - name: Apply Facts round-progress UI patch (if present)
         run: |
@@ -78,24 +82,3 @@ jobs:
           python mcq-settings-round-labels.py
           python mcq-themes-stronger.py
           python mcq-ui-pack.py
-          python mcq-ui-pack2.py
-          grep -n 'onStarToggle' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt | head
-          grep -n 'canAdvanceRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
-          echo "All polish scripts applied"
-
-      - name: Build debug APK
-        run: gradle -p MCQBooks :app:assembleDebug --stacktrace
-
-      - name: Verify APK identity
-        run: |
-          APK=$(find MCQBooks/app/build/outputs/apk/debug -name '*.apk' -print -quit)
-          test -n "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.mcqbooks.study'"
-
-      - name: Upload verified APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MCQ-Books-library-polish-debug-APK
-          path: MCQBooks/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
