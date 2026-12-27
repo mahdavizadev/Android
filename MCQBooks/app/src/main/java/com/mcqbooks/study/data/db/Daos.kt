@@ -354,4 +354,25 @@ interface FactsDao {
 
     @Query("DELETE FROM facts_read_progress")
     suspend fun clearAllReadProgress()
+
+    @Query("SELECT * FROM facts_studied")
+    suspend fun allStudied(): List<FactStudiedEntity>
+
+    @Query("SELECT * FROM facts_studied WHERE factId = :factId LIMIT 1")
+    suspend fun studied(factId: String): FactStudiedEntity?
+
+    @Upsert
+    suspend fun upsertStudied(row: FactStudiedEntity)
+
+    @Upsert
+    suspend fun upsertStudiedAll(rows: List<FactStudiedEntity>)
+
+    @Query("DELETE FROM facts_studied WHERE factId = :factId")
+    suspend fun clearStudied(factId: String)
+
+    @Query("DELETE FROM facts_studied WHERE factId IN (:ids)")
+    suspend fun clearStudiedIds(ids: List<String>)
+
+    @Query("DELETE FROM facts_studied")
+    suspend fun clearAllStudied()
 }
