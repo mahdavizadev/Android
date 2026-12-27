@@ -41,31 +41,24 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "mcq_books.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                    )
                     .build()
                     .also { instance = it }
             }
 
+        /** M8 to M9. Sequential read progress frontier per Facts book. */
         private val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `facts_read_progress` (
-                        `book` TEXT NOT NULL,
-                        `lastReadSortOrder` INTEGER NOT NULL,
-                        `lastReadFactId` TEXT,
-                        `updatedAt` INTEGER NOT NULL,
-                        PRIMARY KEY(`book`)
-                    )
-                    """.trimIndent()
+                    "CREATE TABLE IF NOT EXISTS `facts_read_progress` (" +
+                        "`book` TEXT NOT NULL, " +
+                        "`lastReadSortOrder` INTEGER NOT NULL, " +
+                        "`lastReadFactId` TEXT, " +
+                        "`updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`book`))"
                 )
             }
         }
-
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                // see full source in remaining parts
-            }
-        }
-    }
-}
