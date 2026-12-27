@@ -35,9 +35,6 @@ jobs:
       - name: Apply Facts sequential read (data layer)
         run: python mcq-facts-sequential-read.py
 
-      - name: Apply Facts sequential read UI
-        run: python mcq-facts-sequential-ui.py
-
       - name: Apply Facts round-progress UI patch (if present)
         run: |
           if ls MCQBooks/ci/facts-round-progress.part.* >/dev/null 2>&1; then
@@ -89,8 +86,16 @@ jobs:
           python mcq-ui-pack2.py
           grep -n 'onStarToggle' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/study/StudyScreen.kt | head
           grep -n 'canAdvanceRound' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
-          grep -n 'markFactReadSequential\|Mark studied\|Unmark studied' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
           echo "All polish scripts applied"
+
+      - name: Apply Facts sequential read UI (after polish)
+        run: |
+          set -e
+          python mcq-facts-sequential-ui.py
+          grep -n 'Mark studied' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
+          grep -n 'Unmark studied' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
+          grep -n 'canMarkFactStudied' MCQBooks/app/src/main/java/com/mcqbooks/study/ui/facts/FactsReaderScreen.kt | head
+          echo "Sequential UI applied"
 
       - name: Build debug APK
         run: gradle -p MCQBooks :app:assembleDebug --stacktrace
