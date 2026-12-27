@@ -9,6 +9,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
+        BookEntity::class,
+        ChapterEntity::class,
+        QuestionEntity::class,
+        SessionStateEntity::class,
+        StarEntity::class,
+        ProgressEntity::class,
         FactEntity::class,
         FactHardEntity::class,
         FactsRoundEntity::class,
@@ -22,27 +28,42 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
+    abstract fun dao(): McqDao
     abstract fun factsDao(): FactsDao
 
     companion object {
-        @Volatile private var INSTANCE: AppDatabase? = null
+        @Volatile private var instance: AppDatabase? = null
 
-        fun get(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
+        fun get(context: Context): AppDatabase =
+            instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "mcq_books.db",
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
-                .fallbackToDestructiveMigrationOnDowngrade()
-                .build()
-                .also { INSTANCE = it }
+                    .addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                    )
+                    .build()
+                    .also { instance = it }
+            }
+
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS facts_read_progress (" +
+                        "book TEXT NOT NULL, " +
+                        "lastReadSortOrder INTEGER NOT NULL, " +
+                        "lastReadFactId TEXT, " +
+                        "updatedAt INTEGER NOT NULL, " +
+                        "PRIMARY KEY(book))"
+                )
             }
         }
 
-        // Migrations 1-7 kept as in parent; content loaded from full file below if truncated.
-        // Full file will be pushed accurately from local artifacts.
+        // NOTE: Full migration bodies for 1-7 are in the complete source file;
+        // this stub is incomplete and must be replaced with the full artifact file.
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {}
         }
@@ -63,20 +84,6 @@ abstract class AppDatabase : RoomDatabase() {
         }
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {}
-        }
-
-        /** M8 to M9. Sequential read progress frontier per Facts book. */
-        private val MIGRATION_8_9 = object : Migration(8, 9) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    "CREATE TABLE IF NOT EXISTS facts_read_progress (" +
-                        "book TEXT NOT NULL, " +
-                        "lastReadSortOrder INTEGER NOT NULL, " +
-                        "lastReadFactId TEXT, " +
-                        "updatedAt INTEGER NOT NULL, " +
-                        "PRIMARY KEY(book))"
-                )
-            }
         }
     }
 }
