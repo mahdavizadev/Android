@@ -500,10 +500,6 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
      * Writes the unchanged v1 backup schema incrementally. Fact rows (including
      * base64 images) are fetched in small batches rather than retained together.
      */
-    /**
-     * Writes the unchanged v1 backup schema incrementally. Fact rows (including
-     * base64 images) are fetched in small batches rather than retained together.
-     */
     suspend fun backupTo(output: OutputStream) = withContext(Dispatchers.IO) {
         val writer = OutputStreamWriter(output, Charsets.UTF_8)
         writer.write("{\"format\":")
@@ -524,7 +520,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         writer.write("]")
         val studiedRows = dao.allStudied()
         writer.write("," + "\"" + "studied" + "\":")
-        writer.write(buildJsonArray { studiedRows.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) }.toString())
+        writer.write(buildJsonArray { studiedRows.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) } }.toString())
         val rounds = dao.allFactsRounds()
         val states = dao.allTopicStates()
         val forgot = dao.allForgot()
@@ -638,6 +634,15 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
                         }
                         "hardMarks" -> hardMarks = readArray().map { e -> e.jsonObject.let { FactHardEntity(it.getValue("factId").jsonPrimitive.content, it.getValue("roundNumber").jsonPrimitive.int, it.getValue("markedAt").jsonPrimitive.content.toLong()) } }
                         "chapterStates" -> chapterStates = readArray().map { e -> e.jsonObject.let { FactsChapterStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("chapter").jsonPrimitive.int, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong()) } }
+                        "studied" -> {
+                            val rows = readArray().mapNotNull { e ->
+                                val o = e.jsonObject
+                                val id = o["factId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                                val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                                FactStudiedEntity(id, at)
+                            }
+                            if (rows.isNotEmpty()) dao.upsertStudiedAll(rows)
+                        }
                         else -> reader.skipValue()
                     }
                 }
