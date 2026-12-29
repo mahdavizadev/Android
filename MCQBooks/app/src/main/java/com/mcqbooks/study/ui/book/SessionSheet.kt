@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.book
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -14,9 +16,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,21 +28,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mcqbooks.study.R
 import com.mcqbooks.study.data.db.QuestionEntity
+import com.mcqbooks.study.data.db.StarEventEntity
 import com.mcqbooks.study.data.session.Parity
 import com.mcqbooks.study.data.session.SessionOptions
 import com.mcqbooks.study.data.session.StarHistoryFilter
 import com.mcqbooks.study.data.session.StarHistorySort
-import com.mcqbooks.study.data.session.filterAndSortByStarHistory
+import com.mcqbooks.study.data.session.StudyPick
 import com.mcqbooks.study.data.session.chaptersToText
-import com.mcqbooks.study.data.session.matchingQuestions
+import com.mcqbooks.study.data.session.coverageOf
+import com.mcqbooks.study.data.session.sessionIds
 import com.mcqbooks.study.ui.common.SwitchRow
-import com.mcqbooks.study.ui.common.rememberAnimatedInt
 import com.mcqbooks.study.ui.theme.Dimens
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,261 +59,306 @@ fun SessionSheet(
     onDismiss: () -> Unit,
     onStudy: (String) -> Unit,
 ) {
+    val data by viewModel.data.collectAsStateWithLifecycle()
+    val current = data?.takeIf { it.bookId == bookId }
+    val roundNumber = current?.roundNumber ?: 1
+    val doneIds = current?.doneIds.orEmpty()
+
     var optionsKey by rememberSaveable(chaptersToText(chapters)) { mutableStateOf<String?>(null) }
     LaunchedEffect(chapters) {
-        if (optionsKey == null) optionsKey = viewModel.lastOptions(bookId, chapters).key()
+        if (optionsKey != null) return@LaunchedEffect
+        val last = viewModel.lastOptions(bookId, chapters)
+        val pick = when {
+            last.pick != StudyPick.FILTERS -> last.pick
+            questions.any { (chapters.isEmpty() || it.chapter in chapters) && it.starred } -> StudyPick.STARRED
+            else -> StudyPick.NOT_SEEN
+        }
+        optionsKey = last.copy(pick = pick).key()
     }
     val key = optionsKey ?: return
-    val options = SessionOptions.fromKey(key)
+    val options = SessionOptions.fromKey(key).copy(roundNumber = roundNumber)
 
-    var saved by remember { mutableStateOf<SavedSession?>(null) }
-    var roundCoverage by remember { mutableStateOf<RoundCoverageState?>(null) }
-    var starEvents by remember { mutableStateOf(emptyList<com.mcqbooks.study.data.db.StarEventEntity>()) }
+    var resume by remember { mutableStateOf<ResumableSession?>(null) }
+    var starEvents by remember { mutableStateOf(emptyList<StarEventEntity>()) }
     var showMore by rememberSaveable { mutableStateOf(false) }
-    val count = remember(questions, key, roundCoverage, starEvents) {
-        val coverage = roundCoverage
-        if (coverage == null) 0 else filterAndSortByStarHistory(
-            matchingQuestions(questions, options), starEvents, options.starHistoryFilter,
-            options.starHistoryRound, options.starHistorySort,
-        ).count { it.questionId in coverage.selectedIds && it.questionId !in coverage.visitedIds }
-    }
-    val shownCount = rememberAnimatedInt(count)
-    LaunchedEffect(key) {
-        saved = null
-        roundCoverage = null
+    var showChapters by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(options.key(), doneIds) {
         starEvents = viewModel.starEvents(bookId)
-        saved = viewModel.savedSession(bookId, options)
-        roundCoverage = viewModel.roundCoverage(bookId, options.roundNumber)
+        resume = viewModel.resumableSession(bookId, options)
     }
+
+    // Counts come from the same function that builds the session, so they always agree.
+    fun countOf(choice: SessionOptions) = sessionIds(questions, starEvents, doneIds, choice, seed = 0L).size
+    val starredCount = remember(questions, doneIds, key) { countOf(options.copy(pick = StudyPick.STARRED)) }
+    val notSeenCount = remember(questions, doneIds, key) { countOf(options.copy(pick = StudyPick.NOT_SEEN)) }
+    val randomCount = remember(questions, doneIds, key) { countOf(options.copy(pick = StudyPick.RANDOM)) }
+    val filterCount = remember(questions, doneIds, key, starEvents) { countOf(options.copy(pick = StudyPick.FILTERS)) }
+    val count = when (options.pick) {
+        StudyPick.STARRED -> starredCount
+        StudyPick.NOT_SEEN -> notSeenCount
+        StudyPick.RANDOM -> randomCount
+        StudyPick.FILTERS -> filterCount
+    }
+    val coverage = remember(questions, doneIds) { coverageOf(questions, chapters, doneIds) }
 
     fun change(new: SessionOptions) {
         optionsKey = new.key()
     }
+    /** Touching any filter means the next session comes from the filters. */
+    fun filter(new: SessionOptions) = change(new.copy(pick = StudyPick.FILTERS))
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 760.dp),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 760.dp)) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = Dimens.lg, end = Dimens.lg, top = Dimens.xs),
+                    .padding(start = Dimens.lg, end = Dimens.lg, top = Dimens.xs, bottom = Dimens.sm),
                 verticalArrangement = Arrangement.spacedBy(Dimens.sm),
             ) {
-            Text(
-                text = when {
-                    chapters.isEmpty() -> stringResource(R.string.whole_book)
-                    chapters.size == 1 && chapters.first() == 0 -> stringResource(R.string.ui_chapter_zero)
-                    chapters.size == 1 -> stringResource(R.string.chapter, chapters.first())
-                    else -> stringResource(R.string.chapters_list, chapters.sorted().joinToString(", "))
-                },
-                style = MaterialTheme.typography.titleLarge,
-            )
+                Text(
+                    text = when {
+                        chapters.isEmpty() -> stringResource(R.string.whole_book)
+                        chapters.size == 1 && chapters.first() == 0 -> stringResource(R.string.ui_chapter_zero)
+                        chapters.size == 1 -> stringResource(R.string.chapter, chapters.first())
+                        else -> stringResource(R.string.chapters_list, chapters.sorted().joinToString(", "))
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    "Round $roundNumber · never seen ${coverage.neverSeen} of ${coverage.total} · starred done ${coverage.starredDone}/${coverage.starred}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-            // The hero of the sheet: how many questions this session will contain.
-            Text(
-                text = shownCount.toString(),
-                style = MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.ui_matching_label),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            roundCoverage?.let { coverage ->
-                Text("Round ${coverage.roundNumber} · ${coverage.visited}/${coverage.selected} studied", style = MaterialTheme.typography.titleSmall)
-                if (coverage.chapters.any { it.selected > 0 }) {
-                    OutlinedButton(
-                        onClick = { showMore = !showMore },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                    ) {
-                        Text(if (showMore) "Show less" else "Show more")
+                ChoiceRow(
+                    title = "Starred",
+                    note = when {
+                        coverage.starred == 0 -> "No starred questions"
+                        coverage.starredDone >= coverage.starred -> "All done this round. Study all again."
+                        else -> "Not answered this round"
+                    },
+                    count = starredCount,
+                    selected = options.pick == StudyPick.STARRED,
+                ) { change(options.copy(pick = StudyPick.STARRED)) }
+                ChoiceRow(
+                    title = "Not seen",
+                    note = "Never answered",
+                    count = notSeenCount,
+                    selected = options.pick == StudyPick.NOT_SEEN,
+                ) { change(options.copy(pick = StudyPick.NOT_SEEN)) }
+                ChoiceRow(
+                    title = "Random 1:${options.divisor}",
+                    note = "Non-starred, least answered first, per chapter",
+                    count = randomCount,
+                    selected = options.pick == StudyPick.RANDOM,
+                ) { change(options.copy(pick = StudyPick.RANDOM)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                    (2..4).forEach { n ->
+                        FilterChip(
+                            selected = options.pick == StudyPick.RANDOM && options.divisor == n,
+                            onClick = { change(options.copy(pick = StudyPick.RANDOM, divisor = n)) },
+                            label = { Text("1:$n") },
+                        )
                     }
-                    if (showMore) {
-                        coverage.chapters.forEach { chapter ->
-                            if (chapter.selected > 0) {
-                                Text(
-                                    "Chapter ${chapter.chapter}: ${chapter.visited}/${chapter.selected} · ${chapter.total} total",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                }
+                val byCount = coverage.nonStarredByCount
+                Text(
+                    "Non-starred answered:  0× ${byCount[0]}  ·  1× ${byCount[1]}  ·  2× ${byCount[2]}  ·  3+× ${byCount[3]}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                    FilterChip(
+                        selected = !options.shuffled,
+                        onClick = { change(options.copy(shuffled = false)) },
+                        label = { Text(stringResource(R.string.in_order)) },
+                    )
+                    FilterChip(
+                        selected = options.shuffled,
+                        onClick = { change(options.copy(shuffled = true)) },
+                        label = { Text(stringResource(R.string.shuffled)) },
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                    TextButton(onClick = { showMore = !showMore }) { Text(if (showMore) "Hide filters" else "More filters") }
+                    TextButton(onClick = { showChapters = !showChapters }) { Text(if (showChapters) "Hide chapters" else "By chapter") }
+                }
+
+                if (showChapters) {
+                    questions.filter { chapters.isEmpty() || it.chapter in chapters }.groupBy { it.chapter }.toSortedMap()
+                        .forEach { (chapter, rows) ->
+                            val done = rows.count { it.questionId in doneIds }
+                            Text(
+                                "Chapter $chapter: $done/${rows.size} done this round",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                }
+
+                if (showMore) {
+                    ChoiceRow(
+                        title = "Use these filters",
+                        note = if (options.skipDone) "Leaves out what is done this round" else "Includes what is done this round",
+                        count = filterCount,
+                        selected = options.pick == StudyPick.FILTERS,
+                    ) { change(options.copy(pick = StudyPick.FILTERS)) }
+                    SwitchRow("Leave out done this round", options.skipDone) { filter(options.copy(skipDone = it)) }
+
+                    Text("Fixed groups", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                        (1..4).forEach { n ->
+                            FilterChip(
+                                selected = options.stride == n,
+                                onClick = {
+                                    filter(options.copy(stride = n, residue = 0, parity = if (n == 1) Parity.ALL else Parity.EVEN))
+                                },
+                                label = { Text(if (n == 1) "All" else "1:$n") },
+                            )
+                        }
+                    }
+                    if (options.stride > 1) {
+                        Text("Which group", style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                            (0 until options.stride).forEach { r ->
+                                val label = when {
+                                    options.stride == 2 && r == 1 -> "Odd"
+                                    options.stride == 2 && r == 0 -> "Even"
+                                    else -> "${r + 1}/${options.stride}"
+                                }
+                                FilterChip(
+                                    selected = options.residue == r,
+                                    onClick = {
+                                        filter(options.copy(
+                                            residue = r,
+                                            parity = when {
+                                                options.stride != 2 -> Parity.ALL
+                                                r == 1 -> Parity.ODD
+                                                else -> Parity.EVEN
+                                            },
+                                        ))
+                                    },
+                                    label = { Text(label) },
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            Text(
-                stringResource(R.string.questions_label),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(top = Dimens.sm),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                listOf(1, 2, 3, 4).forEach { n ->
-                    val label = when (n) {
-                        1 -> "All"
-                        else -> "1:$n"
+                    SwitchRow(stringResource(R.string.starred_only), options.starredOnly) {
+                        filter(options.copy(starredOnly = it))
                     }
-                    FilterChip(
-                        selected = options.stride == n,
-                        onClick = {
-                            change(options.copy(
-                                stride = n,
-                                residue = 0,
-                                parity = if (n == 1) Parity.ALL else Parity.EVEN,
-                            ))
-                        },
-                        label = { Text(label) },
-                    )
-                }
-            }
-
-            if (options.stride > 1) {
-                Text("Which group", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                    (0 until options.stride).forEach { r ->
-                        val label = when {
-                            options.stride == 2 && r == 1 -> "Odd"
-                            options.stride == 2 && r == 0 -> "Even"
-                            else -> "${r + 1}/${options.stride}"
+                    SwitchRow(stringResource(R.string.unseen_only), options.unseenOnly) {
+                        filter(options.copy(unseenOnly = it))
+                    }
+                    Text("Historical star filter", style = MaterialTheme.typography.titleSmall)
+                    listOf(
+                        StarHistoryFilter.ALL to "All",
+                        StarHistoryFilter.CURRENTLY_STARRED to "Current",
+                        StarHistoryFilter.EVER_STARRED to "Ever",
+                        StarHistoryFilter.NEVER_STARRED to "Never",
+                        StarHistoryFilter.ALL_STARS_REMOVED to "Removed",
+                        StarHistoryFilter.REPEATEDLY_STARRED to "Repeated",
+                        StarHistoryFilter.STARRED_IN_ROUND to "In round",
+                        StarHistoryFilter.STARRED_THROUGH_NOT_AFTER to "Up to round only",
+                    ).chunked(3).forEach { group ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                            group.forEach { (choice, label) ->
+                                FilterChip(
+                                    selected = options.starHistoryFilter == choice,
+                                    onClick = { filter(options.copy(starHistoryFilter = choice)) },
+                                    label = { Text(label) },
+                                )
+                            }
                         }
-                        FilterChip(
-                            selected = options.residue == r,
-                            onClick = {
-                                change(options.copy(
-                                    residue = r,
-                                    parity = when {
-                                        options.stride != 2 -> Parity.ALL
-                                        r == 1 -> Parity.ODD
-                                        else -> Parity.EVEN
-                                    },
-                                ))
-                            },
-                            label = { Text(label) },
-                        )
+                    }
+                    if (options.starHistoryFilter == StarHistoryFilter.STARRED_IN_ROUND ||
+                        options.starHistoryFilter == StarHistoryFilter.STARRED_THROUGH_NOT_AFTER
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+                            (1..maxOf(6, roundNumber)).forEach { round ->
+                                FilterChip(
+                                    selected = options.starHistoryRound == round,
+                                    onClick = { filter(options.copy(starHistoryRound = round)) },
+                                    label = { Text("R$round") },
+                                )
+                            }
+                        }
+                    }
+                    Text("Sort by star history", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+                        listOf(
+                            StarHistorySort.BOOK_ORDER to "Book order",
+                            StarHistorySort.STAR_COUNT_ASC to "Fewest stars",
+                            StarHistorySort.STAR_COUNT_DESC to "Most stars",
+                        ).forEach { (sort, label) ->
+                            FilterChip(
+                                selected = options.starHistorySort == sort,
+                                onClick = { filter(options.copy(starHistorySort = sort)) },
+                                label = { Text(label) },
+                            )
+                        }
                     }
                 }
             }
-
-            SwitchRow(stringResource(R.string.starred_only), options.starredOnly) {
-                change(options.copy(starredOnly = it))
-            }
-            Text("Historical star filter", style = MaterialTheme.typography.titleSmall)
-            val starFilters = listOf(
-                StarHistoryFilter.ALL to "All",
-                StarHistoryFilter.CURRENTLY_STARRED to "Current",
-                StarHistoryFilter.EVER_STARRED to "Ever",
-                StarHistoryFilter.NEVER_STARRED to "Never",
-                StarHistoryFilter.ALL_STARS_REMOVED to "Removed",
-                StarHistoryFilter.REPEATEDLY_STARRED to "Repeated",
-                StarHistoryFilter.STARRED_IN_ROUND to "In round",
-                StarHistoryFilter.STARRED_THROUGH_NOT_AFTER to "Up to round only",
-            )
-            starFilters.chunked(2).forEach { group ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                    group.forEach { (filter, label) ->
-                        FilterChip(
-                            selected = options.starHistoryFilter == filter,
-                            onClick = { change(options.copy(starHistoryFilter = filter)) },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-            }
-            if (options.starHistoryFilter == StarHistoryFilter.STARRED_IN_ROUND ||
-                options.starHistoryFilter == StarHistoryFilter.STARRED_THROUGH_NOT_AFTER) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                    (1..maxOf(6, options.roundNumber)).forEach { round ->
-                        FilterChip(
-                            selected = options.starHistoryRound == round,
-                            onClick = { change(options.copy(starHistoryRound = round)) },
-                            label = { Text("R$round") },
-                        )
-                    }
-                }
-            }
-            Text("Sort by star history", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                listOf(
-                    StarHistorySort.BOOK_ORDER to "Book order",
-                    StarHistorySort.STAR_COUNT_ASC to "Fewest stars",
-                    StarHistorySort.STAR_COUNT_DESC to "Most stars",
-                ).forEach { (sort, label) ->
-                    FilterChip(selected = options.starHistorySort == sort,
-                        onClick = { change(options.copy(starHistorySort = sort)) }, label = { Text(label) })
-                }
-            }
-            SwitchRow(stringResource(R.string.unseen_only), options.unseenOnly) {
-                change(options.copy(unseenOnly = it))
-            }
-
-            Text(stringResource(R.string.order_label), style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                FilterChip(
-                    selected = !options.shuffled,
-                    onClick = { change(options.copy(shuffled = false)) },
-                    label = { Text(stringResource(R.string.in_order)) },
-                )
-                FilterChip(
-                    selected = options.shuffled,
-                    onClick = { change(options.copy(shuffled = true)) },
-                    label = { Text(stringResource(R.string.shuffled)) },
-                )
-            }
-
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-            ) {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = Dimens.lg, end = Dimens.lg, top = Dimens.sm, bottom = Dimens.lg),
                     verticalArrangement = Arrangement.spacedBy(Dimens.xs),
                 ) {
-                    val resume = saved
-                    val buttonModifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
+                    val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     val buttonShape = RoundedCornerShape(Dimens.cornerSm)
-                    if (resume == null) {
-                        Button(
-                            onClick = { viewModel.start(bookId, options, onStudy) },
-                            enabled = count > 0,
-                            shape = buttonShape,
-                            modifier = buttonModifier,
-                        ) { Text(stringResource(R.string.start), style = MaterialTheme.typography.titleMedium) }
-                    } else {
-                        // Resuming keeps the saved list and order, even if filters now match differently.
-                        Button(
-                            onClick = { onStudy(key) },
-                            shape = buttonShape,
-                            modifier = buttonModifier,
-                        ) {
-                            Text(
-                                stringResource(R.string.resume_at, resume.position, resume.size),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
+                    Button(
+                        onClick = { viewModel.start(bookId, options, onStudy) },
+                        enabled = count > 0,
+                        shape = buttonShape,
+                        modifier = buttonModifier,
+                    ) { Text("Start new · $count", style = MaterialTheme.typography.titleMedium) }
+                    resume?.let { saved ->
+                        // Resuming keeps the saved list and order, even if the choices now match differently.
                         OutlinedButton(
-                            onClick = { viewModel.start(bookId, options, onStudy) },
-                            enabled = count > 0,
+                            onClick = { onStudy(saved.key) },
                             shape = buttonShape,
                             modifier = buttonModifier,
-                        ) { Text(stringResource(R.string.start_over)) }
+                        ) { Text("Resume ${pickName(saved.options)} (${saved.position} / ${saved.size})") }
                     }
                 }
             }
+        }
+    }
+}
+
+private fun pickName(options: SessionOptions): String = when (options.pick) {
+    StudyPick.STARRED -> "Starred"
+    StudyPick.NOT_SEEN -> "Not seen"
+    StudyPick.RANDOM -> "Random 1:${options.divisor}"
+    StudyPick.FILTERS -> "last session"
+}
+
+@Composable
+private fun ChoiceRow(title: String, note: String, count: Int, selected: Boolean, onSelect: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(Dimens.cornerSm),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Dimens.md, vertical = Dimens.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(note, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(count.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
     }
 }

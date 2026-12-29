@@ -63,6 +63,7 @@ internal fun TextQuestionContent(
     correctAnswerLabel: String? = null,
     answerRevealed: Boolean = false,
     onOptionSelected: (String, Boolean) -> Unit = { _, _ -> },
+    onHasOptions: (Boolean) -> Unit = {},
     fallback: @Composable () -> Unit,
 ) {
     var question by remember(sidecar, questionId) { mutableStateOf<DisplayQuestion?>(null) }
@@ -70,6 +71,7 @@ internal fun TextQuestionContent(
     LaunchedEffect(sidecar, questionId, bookDir) {
         question = withContext(Dispatchers.IO) { readQuestion(sidecar, bookDir, questionId) }
         loaded = true
+        onHasOptions(question?.options?.isNotEmpty() == true)
     }
     val value = question
     if (!loaded || value == null) {
@@ -80,6 +82,7 @@ internal fun TextQuestionContent(
     val size = textSize.questionSp()
     val colors = MaterialTheme.colorScheme
     var selectedOptionLabel by remember(questionId) { mutableStateOf<String?>(null) }
+    val hasKey = !correctAnswerLabel.isNullOrBlank()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -152,17 +155,19 @@ internal fun TextQuestionContent(
                 val isSelected = selectedOptionLabel == option.label
                 val showCorrect = (answerRevealed || selectedOptionLabel != null) && isCorrect
                 val optionBackground = when {
+                    isSelected && !hasKey -> colors.secondaryContainer
                     isSelected && !isCorrect -> colors.errorContainer
                     showCorrect -> androidx.compose.ui.graphics.Color(0xFFDDF3E5)
                     else -> colors.surface
                 }
                 val optionForeground = when {
+                    isSelected && !hasKey -> colors.onSecondaryContainer
                     isSelected && !isCorrect -> colors.onErrorContainer
                     showCorrect -> androidx.compose.ui.graphics.Color(0xFF145C32)
                     else -> colors.onSurface
                 }
                 Surface(
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && selectedOptionLabel == null && !correctAnswerLabel.isNullOrBlank()) {
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && selectedOptionLabel == null) {
                         selectedOptionLabel = option.label
                         onOptionSelected(option.label, isCorrect)
                     },
@@ -198,7 +203,7 @@ internal fun TextQuestionContent(
                             style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
                             modifier = Modifier.weight(1f),
                         )
-                        if (showCorrect || (isSelected && !isCorrect)) {
+                        if (showCorrect || (isSelected && !isCorrect && hasKey)) {
                             Surface(
                                 color = if (showCorrect) androidx.compose.ui.graphics.Color(0xFFC7EBD4) else colors.error,
                                 contentColor = if (showCorrect) androidx.compose.ui.graphics.Color(0xFF145C32) else colors.onError,

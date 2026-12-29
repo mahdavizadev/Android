@@ -9,11 +9,16 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Rows to write and ids of old rows that were replaced by a re-keyed row. */
-data class MergeResult(val upserts: List<QuestionEntity>, val deleteIds: List<String>)
+data class MergeResult(
+    val upserts: List<QuestionEntity>,
+    val deleteIds: List<String>,
+    /** Old id to new id, so round and star history can follow a re-keyed question. */
+    val renames: Map<String, String> = emptyMap(),
+)
 
 /**
  * Builds the changes to apply when a book is (re-)imported. Content comes from the new
- * book.json; stars, seen, lastSeenAt and removed come from the matching existing row.
+ * book.json; stars, seen, lastSeenAt, both counters and removed come from the matching existing row.
  * Matching: by id, then by legacyId (against the old row's id or legacyId).
  * Manual questions are never touched.
  *
@@ -37,12 +42,16 @@ fun mergeBook(
     val used = HashSet<String>()
     val upserts = ArrayList<QuestionEntity>(incoming.size)
     val deletes = ArrayList<String>()
+    val renames = LinkedHashMap<String, String>()
 
     incoming.forEachIndexed { index, q ->
         var previous = byId[q.id]?.takeIf { it.questionId !in used }
         if (previous == null && q.legacyId != null) {
             previous = byLegacy[q.legacyId]?.takeIf { it.questionId !in used }
-            if (previous != null && previous.questionId != q.id) deletes.add(previous.questionId)
+            if (previous != null && previous.questionId != q.id) {
+                deletes.add(previous.questionId)
+                renames[previous.questionId] = q.id
+            }
         }
         previous?.let { used.add(it.questionId) }
 
@@ -66,6 +75,8 @@ fun mergeBook(
                 legacyId = q.legacyId ?: previous?.legacyId,
                 page = q.page ?: previous?.page,
                 boxJson = q.box?.let { boxToJson(it) } ?: previous?.boxJson,
+                starHits = previous?.starHits ?: 0,
+                seenCount = previous?.seenCount ?: 0,
             ),
         )
     }
@@ -77,7 +88,7 @@ fun mergeBook(
             }
         }
     }
-    return MergeResult(upserts, deletes)
+    return MergeResult(upserts, deletes, renames)
 }
 
 /** Format 1 behaviour: only the rows of [incoming]; the others stay untouched. */

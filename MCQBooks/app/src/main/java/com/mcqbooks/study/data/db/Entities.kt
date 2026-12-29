@@ -113,6 +113,8 @@ data class SessionStateEntity(
     val updatedAt: Long,
     /** The session's question ids in order, as a JSON array. Added in database version 2. */
     @ColumnInfo(defaultValue = "''") val questionIds: String,
+    /** Ids already answered in this session, so each counts once. Added in database version 11. */
+    @ColumnInfo(defaultValue = "''") val answeredIds: String = "",
 )
 
 @Entity(tableName = "study_rounds", primaryKeys = ["bookId", "roundNumber"], indices = [Index(value = ["bookId"])])

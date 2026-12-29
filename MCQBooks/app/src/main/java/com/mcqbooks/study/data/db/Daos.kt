@@ -152,7 +152,7 @@ interface QuestionDao {
     suspend fun setSortKey(bookId: Long, questionId: String, sortKey: Long)
 
     /** Only the rows that matter for a progress backup. */
-    @Query("SELECT * FROM questions WHERE starred = 1 OR seen = 1")
+    @Query("SELECT * FROM questions WHERE starred = 1 OR seen = 1 OR seenCount > 0")
     suspend fun withProgress(): List<QuestionEntity>
 
     @Query("SELECT * FROM questions WHERE removed = 1")
@@ -213,6 +213,9 @@ interface SessionStateDao {
     @Query("DELETE FROM session_state WHERE bookId = :bookId")
     suspend fun deleteForBook(bookId: Long)
 
+    @Query("UPDATE session_state SET answeredIds = :answeredIds WHERE bookId = :bookId AND mode = :mode")
+    suspend fun setAnswered(bookId: Long, mode: String, answeredIds: String)
+
     @Upsert
     suspend fun upsert(state: SessionStateEntity)
 }
@@ -241,8 +244,21 @@ interface StudyRoundDao {
     @Query("SELECT questionId FROM round_visits WHERE bookId = :bookId AND roundNumber = :roundNumber")
     suspend fun visitedIds(bookId: Long, roundNumber: Int): List<String>
 
-    @Query("SELECT COUNT(*) FROM round_visits WHERE bookId = :bookId AND roundNumber = :roundNumber")
-    suspend fun visitCount(bookId: Long, roundNumber: Int): Int
+    @Query("SELECT COALESCE(MAX(roundNumber), 1) FROM study_rounds WHERE bookId = :bookId")
+    fun observeRoundNumber(bookId: Long): Flow<Int>
+
+    /** Ids answered in the book's current round. */
+    @Query(
+        "SELECT questionId FROM round_visits WHERE bookId = :bookId AND roundNumber = " +
+            "(SELECT COALESCE(MAX(roundNumber), 1) FROM study_rounds WHERE bookId = :bookId)",
+    )
+    fun observeDoneIds(bookId: Long): Flow<List<String>>
+
+    @Query("UPDATE OR IGNORE round_visits SET questionId = :newId WHERE bookId = :bookId AND questionId = :oldId")
+    suspend fun renameVisits(bookId: Long, oldId: String, newId: String)
+
+    @Query("UPDATE star_events SET questionId = :newId WHERE bookId = :bookId AND questionId = :oldId")
+    suspend fun renameStarEvents(bookId: Long, oldId: String, newId: String)
 
     @Insert
     suspend fun insertStarEvent(event: StarEventEntity)
@@ -265,7 +281,8 @@ interface StudyRoundDao {
             "starHits = MAX(starHits, (SELECT COUNT(*) FROM star_events s WHERE s.bookId = questions.bookId AND s.questionId = questions.questionId AND s.starred = 1)), " +
             "lastSeenAt = CASE WHEN EXISTS (SELECT 1 FROM round_visits v WHERE v.bookId = questions.bookId AND v.questionId = questions.questionId) " +
             "THEN MAX(COALESCE(lastSeenAt, 0), (SELECT MAX(v.visitedAt) FROM round_visits v WHERE v.bookId = questions.bookId AND v.questionId = questions.questionId)) " +
-            "ELSE lastSeenAt END " +
+            "ELSE lastSeenAt END, " +
+            "seen = CASE WHEN seen = 1 OR seenCount > 0 OR EXISTS (SELECT 1 FROM round_visits v WHERE v.bookId = questions.bookId AND v.questionId = questions.questionId) THEN 1 ELSE 0 END " +
             "WHERE bookId = :bookId",
     )
     suspend fun reconcileHistoryCounters(bookId: Long)

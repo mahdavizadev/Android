@@ -32,7 +32,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -56,7 +55,6 @@ import com.mcqbooks.study.R
 import com.mcqbooks.study.data.settings.ThemeMode
 import com.mcqbooks.study.data.settings.ThemePalette
 import com.mcqbooks.study.data.settings.QuestionTextSize
-import com.mcqbooks.study.data.session.RoundFourPlusMode
 import com.mcqbooks.study.data.importer.QuestionRecoveryService
 import com.mcqbooks.study.ui.common.BackButton
 import com.mcqbooks.study.ui.study.rememberTick
@@ -73,7 +71,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val amoled by viewModel.amoled.collectAsStateWithLifecycle()
     val dynamic by viewModel.dynamicColor.collectAsStateWithLifecycle()
     val questionTextSize by viewModel.questionTextSize.collectAsStateWithLifecycle()
-    val roundStudySettings by viewModel.roundStudySettings.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val libraryBooks by viewModel.libraryBooks.collectAsStateWithLifecycle()
@@ -210,45 +207,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 }
                 Text(
                     text = stringResource(R.string.theme_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Dimens.sm),
-                )
-            }
-
-            SettingsCard("Round-based study") {
-                ToggleRow(
-                    title = "Include starred questions in rounds 2 and 3",
-                    note = "Starred questions can appear in both complementary halves.",
-                    checked = roundStudySettings.includeStarredInRoundsTwoAndThree,
-                    onChange = { tick(); viewModel.setIncludeStarredInRoundsTwoAndThree(it) },
-                )
-                Text("Rounds 2 and later", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = Dimens.sm))
-                listOf(
-                    RoundFourPlusMode.STARRED_FIRST to "Starred first",
-                    RoundFourPlusMode.CURRENTLY_STARRED to "Currently starred only",
-                    RoundFourPlusMode.EVER_STARRED to "Ever-starred only",
-                ).forEach { (mode, label) ->
-                    FilterChip(
-                        selected = roundStudySettings.roundFourPlusMode == mode,
-                        onClick = { tick(); viewModel.setRoundFourPlusMode(mode) },
-                        label = { Text(label) },
-                        modifier = Modifier.padding(horizontal = Dimens.sm),
-                    )
-                }
-                Text("Spare-time non-starred sample: ${roundStudySettings.roundFourPlusLimitPercent}% (after stars)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = Dimens.sm))
-                Slider(
-                    value = roundStudySettings.roundFourPlusLimitPercent.toFloat(),
-                    onValueChange = { viewModel.setRoundFourPlusLimitPercent(it.toInt()) },
-                    valueRange = 10f..100f,
-                    steps = 8,
-                    enabled = roundStudySettings.roundFourPlusMode == RoundFourPlusMode.STARRED_FIRST,
-                    modifier = Modifier.padding(horizontal = Dimens.sm),
-                )
-                Text(
-                    if (roundStudySettings.roundFourPlusMode == RoundFourPlusMode.STARRED_FIRST)
-                        "Starred questions are retained in addition to this percentage. These settings apply when a new round is created."
-                    else "The percentage applies only to Starred first mode. These settings apply when a new round is created.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Dimens.sm),

@@ -125,4 +125,20 @@ class QuestionMergeTest {
         assertEquals(listOf("a"), result.upserts.map { it.questionId })
         assertEquals(listOf(0L), result.upserts.map { it.sortKey })
     }
+
+    @Test
+    fun reimportKeepsBothCounters() {
+        val old = row("p0001_0_0100", starred = true, seen = true).copy(seenCount = 4, starHits = 2)
+        val merged = mergeBook(1, listOf(old), listOf(v2("p0001_0_0100")), false).upserts.single()
+        assertEquals(4, merged.seenCount)
+        assertEquals(2, merged.starHits)
+    }
+
+    @Test
+    fun rekeyedQuestionReportsItsNewIdSoHistoryCanFollow() {
+        val old = row("ch03_q012", starred = true).copy(seenCount = 2)
+        val result = mergeBook(1, listOf(old), listOf(v2("p0045_0_0412", "ch03_q012")), false)
+        assertEquals(mapOf("ch03_q012" to "p0045_0_0412"), result.renames)
+        assertEquals(2, result.upserts.single().seenCount)
+    }
 }

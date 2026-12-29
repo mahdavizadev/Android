@@ -9,8 +9,6 @@ import com.mcqbooks.study.R
 import com.mcqbooks.study.data.settings.ThemeMode
 import com.mcqbooks.study.data.settings.ThemePalette
 import com.mcqbooks.study.data.settings.QuestionTextSize
-import com.mcqbooks.study.data.session.RoundFourPlusMode
-import com.mcqbooks.study.data.session.RoundStudySettings
 import com.mcqbooks.study.data.importer.QuestionRecoveryService
 import com.mcqbooks.study.data.repo.LibraryBook
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,7 +30,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val amoled: StateFlow<Boolean> = settings.amoled
     val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
     val questionTextSize: StateFlow<QuestionTextSize> = settings.questionTextSize
-    val roundStudySettings: StateFlow<RoundStudySettings> = settings.roundStudySettings
     val libraryBooks: StateFlow<List<LibraryBook>> = app.library.books()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -49,9 +46,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setAmoled(value: Boolean) = settings.setAmoled(value)
     fun setDynamicColor(value: Boolean) = settings.setDynamicColor(value)
     fun setQuestionTextSize(value: QuestionTextSize) = settings.setQuestionTextSize(value)
-    fun setIncludeStarredInRoundsTwoAndThree(value: Boolean) = settings.setIncludeStarredInRoundsTwoAndThree(value)
-    fun setRoundFourPlusMode(value: RoundFourPlusMode) = settings.setRoundFourPlusMode(value)
-    fun setRoundFourPlusLimitPercent(value: Int) = settings.setRoundFourPlusLimitPercent(value)
 
     fun clearMessage() {
         if (!mutableBusy.value) mutableMessage.value = null

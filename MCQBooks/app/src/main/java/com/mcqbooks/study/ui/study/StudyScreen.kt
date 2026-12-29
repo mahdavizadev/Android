@@ -66,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -268,13 +269,14 @@ private fun StudyPager(
     // Study controls are persistent: never auto-hide them after inactivity or a tap.
     val showChrome = true
     val revealed = revealedId == question.questionId
+    // Whether each composed question has options to tap; unknown while its text loads.
+    val tappable = remember { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(pagerState.settledPage) {
         viewModel.onPage(pagerState.settledPage)
     }
     LaunchedEffect(question.questionId) {
-        // A page visit is durable progress for every question type, including scanned images.
-        viewModel.markSeen(question)
+        // Showing or swiping to a question never counts it; only answering does.
         if (revealedId != question.questionId) revealedId = null
     }
     // After "Undo": go back to the restored question.
@@ -317,8 +319,14 @@ private fun StudyPager(
                 onZoomed = { zoomed = it },
                 onTap = {},
                 onIntegrityFix = { integrityEditorQuestionId = item.questionId },
+                hasOptions = tappable[item.questionId],
+                onHasOptions = { tappable[item.questionId] = it },
+                onShowAnswer = {
+                    viewModel.markAnswered(item)
+                    revealedId = item.questionId
+                },
                 onOptionSelected = { label, correct ->
-                    viewModel.markSeen(item)
+                    viewModel.markAnswered(item)
                     revealedId = item.questionId
                     if (correct) {
                         scope.launch {
@@ -672,6 +680,9 @@ private fun QuestionPage(
     onTap: () -> Unit,
     onIntegrityFix: () -> Unit,
     onOptionSelected: (String, Boolean) -> Unit,
+    hasOptions: Boolean?,
+    onHasOptions: (Boolean) -> Unit,
+    onShowAnswer: () -> Unit,
 ) {
     val scale = remember { mutableFloatStateOf(1f) }
     val vertical = rememberScrollState()
@@ -752,6 +763,7 @@ private fun QuestionPage(
                     correctAnswerLabel = question.answerLabel,
                     answerRevealed = revealed,
                     onOptionSelected = onOptionSelected,
+                    onHasOptions = onHasOptions,
                     fallback = {
                         BookImage(
                             file = question.imagePath?.let { File(bookDir, it) },
@@ -761,6 +773,7 @@ private fun QuestionPage(
                     },
                 )
             } else {
+                LaunchedEffect(question.questionId) { onHasOptions(false) }
                 BookImage(
                     file = question.imagePath?.let { File(bookDir, it) },
                     decodeWidth = decodeWidth,
@@ -768,9 +781,15 @@ private fun QuestionPage(
                 )
             }
         }
+        if (hasOptions == false && !revealed) {
+            Button(
+                onClick = onShowAnswer,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.md, vertical = Dimens.sm).heightIn(min = 52.dp),
+            ) { Text("Show answer") }
+        }
         val structuredTextQuestion = question.imagePath?.startsWith("images/text_") == true
         AnimatedVisibility(
-            visible = revealed && !(structuredTextQuestion && !question.answerLabel.isNullOrBlank() && question.answerImagePath == null),
+            visible = revealed && !(structuredTextQuestion && hasOptions == true && !question.answerLabel.isNullOrBlank() && question.answerImagePath == null),
             enter = slideInVertically(spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)) { it / 3 } +
                 expandVertically(spring<IntSize>(stiffness = Spring.StiffnessMediumLow)) +
                 fadeIn(),
@@ -819,7 +838,7 @@ private fun AnswerBlock(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = question.answerLabel ?: "No answer set yet",
+                    text = question.answerLabel ?: "No answer set",
                     style = (
                         if (question.answerLabel != null) {
                             MaterialTheme.typography.displayMedium

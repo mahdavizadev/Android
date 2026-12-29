@@ -1,8 +1,6 @@
 package com.mcqbooks.study.data.settings
 
 import android.content.Context
-import com.mcqbooks.study.data.session.RoundFourPlusMode
-import com.mcqbooks.study.data.session.RoundStudySettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,15 +31,6 @@ class Settings(context: Context) {
     val dynamicColor: StateFlow<Boolean> = dynamic.asStateFlow()
     private val questionText = MutableStateFlow(QuestionTextSize.entries.firstOrNull { it.name == preferences.getString(QUESTION_TEXT, null) } ?: QuestionTextSize.COMFORTABLE)
     val questionTextSize: StateFlow<QuestionTextSize> = questionText.asStateFlow()
-    private val roundStudy = MutableStateFlow(
-        RoundStudySettings(
-            includeStarredInRoundsTwoAndThree = preferences.getBoolean(ROUND_INCLUDE_STARRED, true),
-            roundFourPlusMode = RoundFourPlusMode.entries.firstOrNull { it.name == preferences.getString(ROUND_MODE, null) } ?: RoundFourPlusMode.STARRED_FIRST,
-            roundFourPlusLimitPercent = preferences.getInt(ROUND_LIMIT, 50).coerceIn(1, 100),
-        ),
-    )
-    val roundStudySettings: StateFlow<RoundStudySettings> = roundStudy.asStateFlow()
-
     fun setKeepScreenOn(value: Boolean) {
         preferences.edit().putBoolean(KEEP_SCREEN_ON, value).apply()
         keepOn.value = value
@@ -69,22 +58,6 @@ class Settings(context: Context) {
         dynamic.value = v
     }
 
-    fun setIncludeStarredInRoundsTwoAndThree(value: Boolean) {
-        preferences.edit().putBoolean(ROUND_INCLUDE_STARRED, value).apply()
-        roundStudy.value = roundStudy.value.copy(includeStarredInRoundsTwoAndThree = value)
-    }
-
-    fun setRoundFourPlusMode(value: RoundFourPlusMode) {
-        preferences.edit().putString(ROUND_MODE, value.name).apply()
-        roundStudy.value = roundStudy.value.copy(roundFourPlusMode = value)
-    }
-
-    fun setRoundFourPlusLimitPercent(value: Int) {
-        val safe = value.coerceIn(1, 100)
-        preferences.edit().putInt(ROUND_LIMIT, safe).apply()
-        roundStudy.value = roundStudy.value.copy(roundFourPlusLimitPercent = safe)
-    }
-
     fun setQuestionTextSize(value: QuestionTextSize) {
         preferences.edit().putString(QUESTION_TEXT, value.name).apply()
         questionText.value = value
@@ -98,8 +71,5 @@ class Settings(context: Context) {
         const val PALETTE = "theme_palette"
         const val DYNAMIC_COLOR = "dynamic_color"
         const val QUESTION_TEXT = "question_text_size"
-        const val ROUND_INCLUDE_STARRED = "round_include_starred_2_3"
-        const val ROUND_MODE = "round_four_plus_mode"
-        const val ROUND_LIMIT = "round_four_plus_limit_percent"
     }
 }

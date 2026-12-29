@@ -11,7 +11,6 @@ import com.mcqbooks.study.data.session.clearedStars
 import com.mcqbooks.study.data.session.decodeIds
 import com.mcqbooks.study.data.session.encodeIds
 import com.mcqbooks.study.data.session.matchingQuestions
-import com.mcqbooks.study.data.session.newRound
 import com.mcqbooks.study.data.session.resumeIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -92,23 +91,6 @@ class SessionTest {
             emptyList<String>(),
             ids(SessionOptions(setOf(3), Parity.EVEN, starredOnly = true)),
         )
-    }
-
-    @Test
-    fun newRoundResetsSeenButKeepsStars() {
-        val changed = newRound(book, emptySet()).associateBy { it.questionId }
-        val after = book.map { changed[it.questionId] ?: it }
-
-        assertEquals(0, after.count { it.seen })
-        assertEquals(book.map { it.starred }, after.map { it.starred })
-    }
-
-    @Test
-    fun newRoundForOneChapterLeavesTheOthers() {
-        val changed = newRound(book, setOf(2))
-
-        assertEquals(listOf("c2q3", "c2q4"), changed.map { it.questionId })
-        assertEquals(listOf(false, true), changed.map { it.starred })
     }
 
     @Test

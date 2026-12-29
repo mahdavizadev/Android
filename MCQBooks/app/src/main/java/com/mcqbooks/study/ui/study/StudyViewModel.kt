@@ -10,6 +10,7 @@ import com.mcqbooks.study.data.db.StudyRoundEntity
 import com.mcqbooks.study.data.db.RoundVisitEntity
 import com.mcqbooks.study.data.db.StarEventEntity
 import com.mcqbooks.study.data.importer.libraryDir
+import com.mcqbooks.study.data.session.answeredCount
 import com.mcqbooks.study.data.session.decodeIds
 import com.mcqbooks.study.data.session.resumeIndex
 import com.mcqbooks.study.data.session.SessionOptions
@@ -60,24 +61,16 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         job = viewModelScope.launch {
             val roundNumber = SessionOptions.fromKey(sessionKey).roundNumber
             val book = database.bookDao().findById(bookId)
-            val allQuestions = database.questionDao().forBook(bookId)
-            val existingRound = database.studyRoundDao().find(bookId, roundNumber)
-            if (existingRound == null || (roundNumber == 1 && com.mcqbooks.study.data.session.decodeIds(existingRound.scopeQuestionIds).isEmpty())) {
-                val allIds = if (existingRound == null) {
-                    com.mcqbooks.study.data.session.selectRoundQuestionIds(allQuestions, roundNumber, app.settings.roundStudySettings.value)
-                } else allQuestions.map { it.questionId }
-                database.studyRoundDao().upsertRound(
-                    StudyRoundEntity(bookId, roundNumber, encodeIds(allIds), existingRound?.startedAt ?: System.currentTimeMillis(), existingRound?.completedAt),
-                )
+            if (database.studyRoundDao().find(bookId, roundNumber) == null) {
+                database.studyRoundDao().upsertRound(StudyRoundEntity(bookId, roundNumber, "[]", System.currentTimeMillis()))
             }
-            database.withTransaction { advanceRoundIfComplete(bookId, roundNumber) }
             val session = database.sessionStateDao().find(bookId, sessionKey)
             val ids = session?.let { decodeIds(it.questionIds) }.orEmpty()
             // Position of the resume question in the full id list (removed ones included).
             val startPosition = resumeIndex(ids, session?.questionId, session?.index ?: 0)
             val bookDir = File(libraryDir(getApplication()), book?.dirName.orEmpty())
             database.questionDao().observeForBook(bookId).collect { rows ->
-                mutableBookProgress.value = if (rows.isEmpty()) 0f else rows.count { it.seen || it.seenCount > 0 }.toFloat() / rows.size.toFloat()
+                mutableBookProgress.value = if (rows.isEmpty()) 0f else rows.count { it.answeredCount > 0 }.toFloat() / rows.size.toFloat()
                 val byId = rows.associateBy { it.questionId }
                 // A question removed after the session was made is skipped, never an error.
                 val visible = ids.withIndex().mapNotNull { (position, id) ->
@@ -139,44 +132,26 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun markSeen(question: QuestionEntity) {
-        val roundNumber = opened?.second?.let { SessionOptions.fromKey(it).roundNumber } ?: 1
+    /**
+     * The only way a question counts as seen: an option or "Show answer" was tapped.
+     * The answered count rises once per session, however often it is tapped.
+     */
+    fun markAnswered(question: QuestionEntity) {
+        val (bookId, sessionKey) = opened ?: return
+        val roundNumber = SessionOptions.fromKey(sessionKey).roundNumber
         viewModelScope.launch {
             database.withTransaction {
                 val now = System.currentTimeMillis()
-                val inserted = database.studyRoundDao().insertVisit(
+                database.studyRoundDao().insertVisit(
                     RoundVisitEntity(question.bookId, roundNumber, question.questionId, now),
                 )
-                // Reopening/revealing the same card again in this round does not add another visit.
-                if (inserted != -1L) {
+                val session = database.sessionStateDao().find(bookId, sessionKey) ?: return@withTransaction
+                val answered = decodeIds(session.answeredIds)
+                if (question.questionId !in answered) {
                     database.questionDao().markSeen(question.bookId, question.questionId, now)
+                    database.sessionStateDao().setAnswered(bookId, sessionKey, encodeIds(answered + question.questionId))
                 }
-                advanceRoundIfComplete(question.bookId, roundNumber, now)
             }
-        }
-    }
-
-
-    private suspend fun advanceRoundIfComplete(bookId: Long, roundNumber: Int, now: Long = System.currentTimeMillis()) {
-        val rounds = database.studyRoundDao()
-        val round = rounds.find(bookId, roundNumber) ?: return
-        if (round.completedAt != null) return
-        val questions = database.questionDao().forBook(bookId)
-        val activeIds = questions.map { it.questionId }.toSet()
-        val scope = com.mcqbooks.study.data.session.decodeIds(round.scopeQuestionIds).filter { it in activeIds }
-        if (scope.isEmpty()) return
-        val visitedInScope = rounds.visitedIds(bookId, roundNumber).toSet().intersect(scope.toSet()).size
-        if (visitedInScope < scope.size) return
-        rounds.upsertRound(round.copy(scopeQuestionIds = encodeIds(scope), completedAt = now))
-
-        // The next round is prepared immediately, but the current saved session remains intact.
-        if (rounds.find(bookId, roundNumber + 1) == null) {
-            val chapterSet = questions.filter { it.questionId in scope }.map { it.chapter }.toSet()
-            val population = questions.filter { chapterSet.isEmpty() || it.chapter in chapterSet }
-            val nextScope = com.mcqbooks.study.data.session.selectRoundQuestionIds(population, roundNumber + 1, app.settings.roundStudySettings.value)
-            val selected = nextScope.toSet()
-            database.questionDao().upsert(population.filter { it.questionId in selected }.map { it.copy(seen = false) })
-            rounds.upsertRound(StudyRoundEntity(bookId, roundNumber + 1, encodeIds(nextScope), now))
         }
     }
 

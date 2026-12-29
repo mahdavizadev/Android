@@ -21,15 +21,13 @@ import com.mcqbooks.study.data.repo.LibraryBook
 import com.mcqbooks.study.data.repo.flagsFromJson
 import com.mcqbooks.study.data.repo.renumberBook
 import com.mcqbooks.study.data.session.SessionOptions
-import com.mcqbooks.study.data.session.filterAndSortByStarHistory
 import com.mcqbooks.study.data.session.buildSession
+import com.mcqbooks.study.data.session.sessionIds
 import com.mcqbooks.study.data.session.chaptersToText
 import com.mcqbooks.study.data.session.clearedStars
 import com.mcqbooks.study.data.session.decodeIds
 import com.mcqbooks.study.data.session.encodeIds
 import com.mcqbooks.study.data.session.resumeIndex
-import com.mcqbooks.study.data.session.selectRoundQuestionIds
-import com.mcqbooks.study.data.session.roundCoverage as calculateRoundCoverage
 import com.mcqbooks.study.engine.EngineState
 import java.io.File
 import java.util.UUID
@@ -41,6 +39,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -55,19 +54,22 @@ data class BookData(
     /** The questions that count: removed ones are left out. */
     val questions: List<QuestionEntity>,
     val style: String? = null,
+    /** The book's study round, and what has been answered in it. */
+    val roundNumber: Int = 1,
+    val doneIds: Set<String> = emptySet(),
 )
+
+/** A saved session the sheet can continue. [key] opens it. */
+data class ResumableSession(val key: String, val options: SessionOptions, val position: Int, val size: Int)
 
 /** Chapter counters of one book, tagged with the book so a stale list is never shown. */
 data class BookChapters(val bookId: Long, val list: List<ChapterSummary>)
 
-/** Position (starting at 1) and size of a session that can be resumed. */
-data class SavedSession(val position: Int, val size: Int)
 data class AuditQuestion(
     val questionId: String, val chapter: Int, val number: Int, val flags: List<String>,
     val stem: String, val options: List<Pair<String, String>>, val source: String,
     val answerLabel: String? = null, val chapterTitle: String = "",
 )
-data class RoundCoverageState(val roundNumber: Int, val selected: Int, val visited: Int, val selectedIds: Set<String>, val visitedIds: Set<String>, val chapters: List<com.mcqbooks.study.data.session.RoundChapterCoverage>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookViewModel(application: Application) : AndroidViewModel(application) {
@@ -76,8 +78,6 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
     private val bookId = MutableStateFlow<Long?>(null)
 
     val haptics: StateFlow<Boolean> = app.settings.haptics
-    val roundStudySettings = app.settings.roundStudySettings
-
     suspend fun starEvents(bookId: Long): List<StarEventEntity> = database.studyRoundDao().allStarEvents(bookId)
 
     suspend fun auditQuestions(bookId: Long): List<AuditQuestion> = withContext(Dispatchers.IO) {
@@ -457,7 +457,11 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             if (id == null) {
                 flowOf(null)
             } else {
-                database.questionDao().observeForBook(id).map { questions ->
+                combine(
+                    database.questionDao().observeForBook(id),
+                    database.studyRoundDao().observeRoundNumber(id),
+                    database.studyRoundDao().observeDoneIds(id),
+                ) { questions, roundNumber, doneIds ->
                     val book = database.bookDao().findById(id)
                     BookData(
                         bookId = id,
@@ -465,6 +469,8 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
                         bookDir = File(libraryDir(app), book?.dirName.orEmpty()),
                         questions = questions.filter { !it.removed },
                         style = book?.style,
+                        roundNumber = roundNumber,
+                        doneIds = doneIds.toSet(),
                     )
                 }
             }
@@ -507,60 +513,36 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             .copy(roundNumber = roundNumber)
     }
 
-    suspend fun roundCoverage(bookId: Long, roundNumber: Int): RoundCoverageState {
-        val questions = activeQuestions(bookId)
-        val dao = database.studyRoundDao()
-        var round = dao.find(bookId, roundNumber)
-        if (round == null) {
-            val ids = selectRoundQuestionIds(questions, roundNumber, app.settings.roundStudySettings.value)
-            round = StudyRoundEntity(bookId, roundNumber, encodeIds(ids), System.currentTimeMillis())
-            dao.upsertRound(round)
-        }
-        val decodedScope = decodeIds(round.scopeQuestionIds)
-        val scope = (if (decodedScope.isEmpty() && roundNumber == 1) questions.map { it.questionId } else decodedScope)
-            .filter { id -> questions.any { it.questionId == id } }
-        if (scope != decodedScope) dao.upsertRound(round.copy(scopeQuestionIds = encodeIds(scope)))
-        val visited = dao.visitedIds(bookId, roundNumber).filter { it in scope }
-        return RoundCoverageState(roundNumber, scope.size, visited.size, scope.toSet(), visited.toSet(), calculateRoundCoverage(questions, scope, visited))
-    }
-
-    suspend fun savedSession(bookId: Long, options: SessionOptions): SavedSession? {
-        val state = database.sessionStateDao().find(bookId, options.key()) ?: return null
+    /** The saved session for exactly these options, else the last one used for this chapter selection. */
+    suspend fun resumableSession(bookId: Long, options: SessionOptions): ResumableSession? {
+        val dao = database.sessionStateDao()
+        val round = database.studyRoundDao().latest(bookId)?.roundNumber ?: 1
+        val state = dao.find(bookId, options.key())
+            ?: dao.latest(bookId, options.chaptersText)
+            ?: return null
+        val saved = SessionOptions.fromKey(state.mode)
+        if (saved.roundNumber != round) return null
+        val live = activeQuestions(bookId).mapTo(HashSet()) { it.questionId }
         val ids = decodeIds(state.questionIds)
-        if (ids.isEmpty()) return null
-        return SavedSession(resumeIndex(ids, state.questionId, state.index) + 1, ids.size)
+        if (ids.none { it in live }) return null
+        return ResumableSession(state.mode, saved, resumeIndex(ids, state.questionId, state.index) + 1, ids.size)
     }
 
     private suspend fun activeQuestions(bookId: Long): List<QuestionEntity> =
         database.questionDao().forBook(bookId).filter { !it.removed }
 
-    /** Creates a new session (replacing a saved one with the same filters), then calls [onReady]. */
+    /** Creates a new session (replacing a saved one with the same choices), then calls [onReady]. */
     fun start(bookId: Long, options: SessionOptions, onReady: (String) -> Unit) {
         viewModelScope.launch {
             val seed = System.nanoTime()
             val questions = activeQuestions(bookId)
             val roundDao = database.studyRoundDao()
             val roundNumber = options.roundNumber.coerceAtLeast(1)
-            var round = roundDao.find(bookId, roundNumber)
-            if (round == null) {
-                val scope = selectRoundQuestionIds(questions, roundNumber, app.settings.roundStudySettings.value)
-                round = StudyRoundEntity(bookId, roundNumber, encodeIds(scope), System.currentTimeMillis())
-                roundDao.upsertRound(round)
+            if (roundDao.find(bookId, roundNumber) == null) {
+                roundDao.upsertRound(StudyRoundEntity(bookId, roundNumber, "[]", System.currentTimeMillis()))
             }
-            val decodedScope = decodeIds(round.scopeQuestionIds)
-            val liveIds = questions.map { it.questionId }.toSet()
-            val scope = (if (decodedScope.isEmpty() && roundNumber == 1) questions.map { it.questionId } else decodedScope).filter { it in liveIds }
-            if (scope != decodedScope) roundDao.upsertRound(round.copy(scopeQuestionIds = encodeIds(scope)))
-            val scopeIds = scope.toSet()
-            val visited = roundDao.visitedIds(bookId, roundNumber).toSet()
-            val events = roundDao.allStarEvents(bookId)
-            val matchingIds = buildSession(questions, options, seed)
-            val matchingSet = matchingIds.toSet()
-            val historyOrdered = filterAndSortByStarHistory(
-                questions, events, options.starHistoryFilter, options.starHistoryRound, options.starHistorySort,
-            ).map { it.questionId }.filter { it in matchingSet }
-            val orderedIds = if (options.shuffled) matchingIds.filter { it in historyOrdered.toSet() } else historyOrdered
-            val ids = orderedIds.filter { it in scopeIds && it !in visited }
+            val done = roundDao.visitedIds(bookId, roundNumber).toSet()
+            val ids = sessionIds(questions, roundDao.allStarEvents(bookId), done, options, seed)
             if (ids.isEmpty()) return@launch
             saveSession(bookId, options, seed, ids, index = 0)
             onReady(options.key())
@@ -621,24 +603,20 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Clears seen only. Stars are never touched. [chapters] empty means the whole book. */
-    fun startNewRound(bookId: Long, chapters: Set<Int>) {
+    /**
+     * Moves the book to round [next]. Only what is "done this round" starts again: stars, star
+     * history and answered counts stay. Does nothing if the book is no longer on round next - 1.
+     */
+    fun startNextRound(bookId: Long, next: Int) {
         viewModelScope.launch {
             database.withTransaction {
-                val dao = database.questionDao()
-                val questions = dao.forBook(bookId)
                 val rounds = database.studyRoundDao()
-                val currentRound = rounds.latest(bookId) ?: return@withTransaction
-                if (currentRound.completedAt == null) return@withTransaction
-                val next = currentRound.roundNumber + 1
-                if (rounds.find(bookId, next) != null) return@withTransaction
-                val target = questions.filter { chapters.isEmpty() || it.chapter in chapters }
-                val scope = selectRoundQuestionIds(target, next, app.settings.roundStudySettings.value)
-                val selected = scope.toSet()
-                dao.upsert(target.filter { it.questionId in selected }.map { it.copy(seen = false) })
-                rounds.upsertRound(
-                    StudyRoundEntity(bookId, next, encodeIds(scope), System.currentTimeMillis()),
-                )
+                val latest = rounds.latest(bookId)
+                if ((latest?.roundNumber ?: 1) != next - 1) return@withTransaction
+                val now = System.currentTimeMillis()
+                val current = latest ?: StudyRoundEntity(bookId, 1, "[]", now)
+                rounds.upsertRound(current.copy(completedAt = current.completedAt ?: now))
+                rounds.upsertRound(StudyRoundEntity(bookId, next, "[]", now))
             }
         }
     }

@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FactReadProgressEntity::class,
         FactStudiedEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -39,9 +39,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun factsReaderDao(): FactsReaderDao
 
     companion object {
-        fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "mcq.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+        fun create(context: Context, name: String = "mcq.db"): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
 
         /** M1 to M2. Keeps all books, stars and progress. */
@@ -169,6 +169,21 @@ abstract class AppDatabase : RoomDatabase() {
                         "INNER JOIN facts_read_progress p ON p.book = f.book " +
                         "WHERE f.deleted = 0 AND f.sortOrder <= p.lastReadSortOrder"
                 )
+            }
+        }
+
+        /**
+         * M10 to M11. "Seen" now means answered at least once, and seenCount counts the sessions
+         * in which a question was answered. Only raises values; nothing is removed.
+         */
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE session_state ADD COLUMN answeredIds TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "UPDATE questions SET seenCount = 1 WHERE seenCount < 1 AND (seen = 1 OR EXISTS " +
+                        "(SELECT 1 FROM round_visits v WHERE v.bookId = questions.bookId AND v.questionId = questions.questionId))"
+                )
+                db.execSQL("UPDATE questions SET seen = 1 WHERE seenCount > 0")
             }
         }
 

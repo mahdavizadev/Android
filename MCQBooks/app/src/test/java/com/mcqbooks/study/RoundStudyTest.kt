@@ -2,14 +2,10 @@ package com.mcqbooks.study
 
 import com.mcqbooks.study.data.db.QuestionEntity
 import com.mcqbooks.study.data.db.StarEventEntity
-import com.mcqbooks.study.data.session.RoundFourPlusMode
-import com.mcqbooks.study.data.session.RoundStudySettings
 import com.mcqbooks.study.data.session.StarHistoryFilter
 import com.mcqbooks.study.data.session.StarHistorySort
 import com.mcqbooks.study.data.session.filterAndSortByStarHistory
 import com.mcqbooks.study.data.session.isStarredInRound
-import com.mcqbooks.study.data.session.roundCoverage
-import com.mcqbooks.study.data.session.selectRoundQuestionIds
 import com.mcqbooks.study.data.session.starredThroughButNotAfter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,41 +21,6 @@ class RoundStudyTest {
         q(1, 1), q(1, 2, starred = true), q(1, 3), q(1, 4), q(1, 5),
         q(2, 1), q(2, 2), q(2, 3), q(2, 4),
     )
-
-    @Test fun roundOneIncludesEveryLiveQuestion() {
-        assertEquals(book.map { it.questionId }.sorted(), selectRoundQuestionIds(book, 1).sorted())
-    }
-
-    @Test fun roundsTwoAndThreePreferStarsThenStableNonStarredSample() {
-        // Current rule: stars first, then a stable fraction of non-starred (not complementary halves).
-        val settings = RoundStudySettings(includeStarredInRoundsTwoAndThree = true)
-        val r2 = selectRoundQuestionIds(book, 2, settings).toSet()
-        val r3 = selectRoundQuestionIds(book, 3, settings).toSet()
-        // Starred card is included in both rounds when the toggle is on.
-        assertTrue("c1q2" in r2)
-        assertTrue("c1q2" in r3)
-        // Scopes are non-empty and drawn from the live book.
-        assertTrue(r2.isNotEmpty())
-        assertTrue(r3.isNotEmpty())
-        assertTrue(r2.all { id -> book.any { it.questionId == id } })
-        assertTrue(r3.all { id -> book.any { it.questionId == id } })
-    }
-
-    @Test fun starredCardsCanBeIncludedInBothHalves() {
-        val r2 = selectRoundQuestionIds(book, 2).toSet()
-        val r3 = selectRoundQuestionIds(book, 3).toSet()
-        assertTrue("c1q2" in r2)
-        assertTrue("c1q2" in r3)
-    }
-
-    @Test fun laterRoundModesRespectStarHistory() {
-        val questions = book.map { if (it.questionId == "c2q2") it.copy(starHits = 3) else it }
-        val current = selectRoundQuestionIds(questions, 4, RoundStudySettings(roundFourPlusMode = RoundFourPlusMode.CURRENTLY_STARRED))
-        val ever = selectRoundQuestionIds(questions, 4, RoundStudySettings(roundFourPlusMode = RoundFourPlusMode.EVER_STARRED))
-        assertEquals(listOf("c1q2"), current)
-        assertTrue("c2q2" in ever)
-        assertTrue("c1q2" in ever)
-    }
 
     @Test fun historicalFiltersKeepRemovedStarsDistinctFromNeverStarred() {
         val events = listOf(
@@ -82,14 +43,6 @@ class RoundStudyTest {
         assertEquals(listOf("c1q1"), through1)
         assertEquals(setOf("c1q1", "c1q2"), removed)
         assertEquals(listOf("c1q2"), repeated)
-    }
-
-    @Test fun chapterCoverageUsesSelectedScopeNotWholeBookAsDenominator() {
-        val scope = listOf("c1q1", "c1q2", "c2q1")
-        val coverage = roundCoverage(book, scope, listOf("c1q1", "c2q1"))
-        assertEquals(listOf(2, 1), coverage.map { it.selected })
-        assertEquals(listOf(1, 1), coverage.map { it.visited })
-        assertEquals(listOf(5, 4), coverage.map { it.total })
     }
 
     @Test fun starEventQueriesDistinguishRemovedAndEverStars() {

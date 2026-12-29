@@ -248,4 +248,21 @@ class ProgressTest {
         assertEquals(7, changed.getValue(5).actualCount)
         assertTrue(mergeChapterMeta(1, existing, mapOf(1 to 99), emptySet()).isEmpty())
     }
+
+    @Test
+    fun answeredCountsAreExportedEvenWithoutStarOrSeenAndTheHigherOneWins() {
+        val rows = listOf(question(1, "a").copy(seenCount = 3), question(1, "b"))
+        val books = progressBooksOf(listOf(BookEntity(1, "Book", null, "book", 0)), rows)
+        val text = progressToJson(books, 1)
+        val restored = (parseProgress(text) as ProgressParse.Success).books.single()
+        assertEquals(listOf("a"), restored.entries.map { it.id })
+        assertEquals(3, restored.entries.single().answered)
+
+        val fresh = mergeProgress(listOf(question(1, "a")), restored.entries).single()
+        assertEquals(3, fresh.seenCount)
+        assertTrue(fresh.seen)
+
+        val higher = listOf(question(1, "a", seen = true).copy(seenCount = 5))
+        assertTrue(mergeProgress(higher, restored.entries).isEmpty())
+    }
 }

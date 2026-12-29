@@ -9,6 +9,9 @@ import kotlinx.serialization.json.jsonPrimitive
 
 enum class Parity { ALL, ODD, EVEN }
 
+/** The study sheet's main choices. [FILTERS] is everything under "More filters". */
+enum class StudyPick { FILTERS, STARRED, NOT_SEEN, RANDOM }
+
 data class SessionOptions(
     val chapters: Set<Int> = emptySet(),
     val parity: Parity = Parity.ALL,
@@ -21,11 +24,20 @@ data class SessionOptions(
     val starHistoryFilter: StarHistoryFilter = StarHistoryFilter.ALL,
     val starHistoryRound: Int = 1,
     val starHistorySort: StarHistorySort = StarHistorySort.BOOK_ORDER,
+    val pick: StudyPick = StudyPick.FILTERS,
+    /** Random picks one question in [divisor] of each chapter's non-starred ones. */
+    val divisor: Int = 2,
+    /** "More filters" only: leave out what was already answered this round. */
+    val skipDone: Boolean = true,
 ) {
     val chaptersText: String get() = chaptersToText(chapters)
 
     fun key(): String =
-        "c=$chaptersText;p=${parity.name};n=$stride;o=$residue;s=${starredOnly.bit()};u=${unseenOnly.bit()};r=${shuffled.bit()};d=${roundNumber.coerceAtLeast(1)};hf=${starHistoryFilter.name};hr=${starHistoryRound.coerceAtLeast(1)};hs=${starHistorySort.name}"
+        "c=$chaptersText;p=${parity.name};n=$stride;o=$residue;s=${starredOnly.bit()};u=${unseenOnly.bit()};r=${shuffled.bit()};d=${roundNumber.coerceAtLeast(1)};hf=${starHistoryFilter.name};hr=${starHistoryRound.coerceAtLeast(1)};hs=${starHistorySort.name}" + buildString {
+            if (pick != StudyPick.FILTERS) append(";k=${pick.name}")
+            if (pick == StudyPick.RANDOM) append(";x=$divisor")
+            if (pick == StudyPick.FILTERS && !skipDone) append(";sd=0")
+        }
 
     private fun Boolean.bit() = if (this) 1 else 0
 
@@ -56,6 +68,9 @@ data class SessionOptions(
                 starHistoryFilter = StarHistoryFilter.entries.firstOrNull { it.name == values["hf"] } ?: StarHistoryFilter.ALL,
                 starHistoryRound = (values["hr"]?.toIntOrNull() ?: 1).coerceAtLeast(1),
                 starHistorySort = StarHistorySort.entries.firstOrNull { it.name == values["hs"] } ?: StarHistorySort.BOOK_ORDER,
+                pick = StudyPick.entries.firstOrNull { it.name == values["k"] } ?: StudyPick.FILTERS,
+                divisor = (values["x"]?.toIntOrNull() ?: 2).coerceIn(2, 4),
+                skipDone = values["sd"] != "0",
             )
         }
     }
@@ -99,11 +114,6 @@ fun resumeIndex(ids: List<String>, savedId: String?, savedIndex: Int): Int {
     val found = ids.indexOf(savedId)
     return if (found >= 0) found else savedIndex.coerceIn(0, maxOf(0, ids.size - 1))
 }
-
-fun newRound(questions: List<QuestionEntity>, chapters: Set<Int>): List<QuestionEntity> =
-    questions
-        .filter { it.seen && (chapters.isEmpty() || it.chapter in chapters) }
-        .map { it.copy(seen = false) }
 
 fun clearedStars(questions: List<QuestionEntity>, chapters: Set<Int>): List<QuestionEntity> =
     questions
@@ -153,6 +163,85 @@ fun studyRecommendation(questions: List<QuestionEntity>, stride: Int, chapters: 
         "group ${r + 1} of 1:$stride"
     }
     return "You've studied ${label(most.r)} more than ${label(least.r)}. Next time try ${label(least.r)}."
+}
+
+/** How many study sessions this question was answered in. Old rows may only carry the seen flag. */
+val QuestionEntity.answeredCount: Int get() = maxOf(seenCount, if (seen) 1 else 0)
+
+private val readingOrder = compareBy<QuestionEntity>({ it.chapter }, { it.number }, { it.position }, { it.questionId })
+
+private fun inChapters(questions: List<QuestionEntity>, chapters: Set<Int>): List<QuestionEntity> =
+    questions.filter { !it.removed && (chapters.isEmpty() || it.chapter in chapters) }
+
+/** Starred questions not yet answered this round; once all are done, every starred one again. */
+fun starredToStudy(questions: List<QuestionEntity>, chapters: Set<Int>, doneIds: Set<String>): List<QuestionEntity> {
+    val starred = inChapters(questions, chapters).filter { it.starred }
+    return starred.filter { it.questionId !in doneIds }.ifEmpty { starred }
+}
+
+fun notSeenQuestions(questions: List<QuestionEntity>, chapters: Set<Int>): List<QuestionEntity> =
+    inChapters(questions, chapters).filter { it.answeredCount == 0 }
+
+fun randomShare(size: Int, divisor: Int): Int = (size + divisor - 1) / divisor
+
+/**
+ * Chapter by chapter, one in [divisor] of the non-starred questions (rounded up), always the
+ * least answered first and random among equals.
+ */
+fun randomQuestions(questions: List<QuestionEntity>, chapters: Set<Int>, divisor: Int, random: java.util.Random): List<QuestionEntity> =
+    inChapters(questions, chapters)
+        .filter { !it.starred }
+        .sortedWith(readingOrder)
+        .groupBy { it.chapter }
+        .flatMap { (_, rows) ->
+            rows.shuffled(random).sortedBy { it.answeredCount }.take(randomShare(rows.size, divisor))
+        }
+
+/** The question ids of a new session, in study order. The only source of the sheet's counts too. */
+fun sessionIds(
+    questions: List<QuestionEntity>,
+    events: List<com.mcqbooks.study.data.db.StarEventEntity>,
+    doneIds: Set<String>,
+    options: SessionOptions,
+    seed: Long,
+): List<String> {
+    val random = java.util.Random(seed)
+    val picked = when (options.pick) {
+        StudyPick.STARRED -> starredToStudy(questions, options.chapters, doneIds)
+        StudyPick.NOT_SEEN -> notSeenQuestions(questions, options.chapters)
+        StudyPick.RANDOM -> randomQuestions(questions, options.chapters, options.divisor, random)
+        StudyPick.FILTERS -> {
+            val matching = matchingQuestions(questions, options).map { it.questionId }.toHashSet()
+            filterAndSortByStarHistory(questions, events, options.starHistoryFilter, options.starHistoryRound, options.starHistorySort)
+                .filter { it.questionId in matching && (!options.skipDone || it.questionId !in doneIds) }
+        }
+    }
+    val ordered = if (options.pick == StudyPick.FILTERS) picked else picked.sortedWith(readingOrder)
+    val ids = ordered.map { it.questionId }
+    return if (options.shuffled) ids.shuffled(random) else ids
+}
+
+data class Coverage(
+    val total: Int,
+    val neverSeen: Int,
+    val starred: Int,
+    val starredDone: Int,
+    /** Non-starred questions answered 0, 1, 2 and 3 or more times. */
+    val nonStarredByCount: List<Int>,
+)
+
+fun coverageOf(questions: List<QuestionEntity>, chapters: Set<Int>, doneIds: Set<String>): Coverage {
+    val rows = inChapters(questions, chapters)
+    val byCount = IntArray(4)
+    rows.filter { !it.starred }.forEach { byCount[minOf(it.answeredCount, 3)]++ }
+    val starred = rows.filter { it.starred }
+    return Coverage(
+        total = rows.size,
+        neverSeen = rows.count { it.answeredCount == 0 },
+        starred = starred.size,
+        starredDone = starred.count { it.questionId in doneIds },
+        nonStarredByCount = byCount.toList(),
+    )
 }
 
 fun encodeIds(ids: List<String>): String = JsonArray(ids.map { JsonPrimitive(it) }).toString()

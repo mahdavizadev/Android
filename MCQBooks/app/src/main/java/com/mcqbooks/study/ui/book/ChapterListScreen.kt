@@ -33,6 +33,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -63,6 +64,8 @@ import com.mcqbooks.study.data.repo.ChapterSummary
 import com.mcqbooks.study.data.repo.SourceKind
 import com.mcqbooks.study.data.session.chaptersFromText
 import com.mcqbooks.study.data.session.chaptersToText
+import com.mcqbooks.study.data.session.Coverage
+import com.mcqbooks.study.data.session.coverageOf
 import com.mcqbooks.study.engine.EngineState
 import com.mcqbooks.study.ui.common.BackButton
 import com.mcqbooks.study.ui.common.PillTone
@@ -125,7 +128,14 @@ fun ChapterListScreen(
     if (selecting) BackHandler { selectedText = "" }
 
     val questions = data?.questions.orEmpty()
-    val bookProgress = if (questions.isEmpty()) 0f else questions.count { it.seen || it.seenCount > 0 }.toFloat() / questions.size.toFloat()
+    val roundNumber = data?.roundNumber ?: 1
+    val doneIds = data?.doneIds.orEmpty()
+    val coverage = remember(questions, doneIds) { coverageOf(questions, emptySet(), doneIds) }
+    val chapterCoverage = remember(questions, doneIds) {
+        questions.groupBy { it.chapter }.mapValues { (chapter, rows) -> coverageOf(rows, setOf(chapter), doneIds) }
+    }
+    var newRoundAsk by rememberSaveable { mutableStateOf<Int?>(null) }
+    val bookProgress = if (coverage.total == 0) 0f else 1f - coverage.neverSeen.toFloat() / coverage.total
     val totalFound = chapterList.sumOf { it.detected }
     val totalSeen = chapterList.sumOf { it.seen }
     val totalStarred = chapterList.sumOf { it.starred }
@@ -265,10 +275,13 @@ fun ChapterListScreen(
                     starred = totalStarred,
                     verified = verified,
                     chapterCount = numbered.size,
+                    coverage = coverage,
+                    roundNumber = roundNumber,
                     onStudy = {
                         tick()
                         sheetText = ""
                     },
+                    onStartRound = { newRoundAsk = roundNumber + 1 },
                 )
             }
             val belowExpected = chapterList.filter { it.actual != null && it.detected < it.actual }
@@ -310,9 +323,32 @@ fun ChapterListScreen(
                     },
                     onClearStars = { clearText = summary.chapter.toString() },
                     textOnly = data.style == "text",
+                    coverage = chapterCoverage[summary.chapter],
                 )
             }
         }
+    }
+
+    newRoundAsk?.let { next ->
+        AlertDialog(
+            onDismissRequest = { newRoundAsk = null },
+            title = { Text("Start round $next?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+                    Text("Never answered: ${coverage.neverSeen} of ${coverage.total}")
+                    Text("Starred not done in round ${next - 1}: ${coverage.starred - coverage.starredDone} of ${coverage.starred}")
+                    Text(
+                        "Stars, star history and answered counts stay. Only \"done this round\" starts again.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.startNextRound(bookId, next); newRoundAsk = null }) { Text("Start round $next") }
+            },
+            dismissButton = { TextButton(onClick = { newRoundAsk = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     if (auditOpen) {
@@ -454,7 +490,10 @@ private fun HeroCard(
     starred: Int,
     verified: Int,
     chapterCount: Int,
+    coverage: Coverage,
+    roundNumber: Int,
     onStudy: () -> Unit,
+    onStartRound: () -> Unit,
 ) {
     val shownFound = rememberAnimatedInt(found)
     Card(
@@ -479,8 +518,13 @@ private fun HeroCard(
             )
             SoftProgress(if (found == 0) 0f else seen.toFloat() / found)
             Text(
-                text = stringResource(R.string.book_seen, seen, found),
+                text = "Never seen: ${coverage.neverSeen} of ${coverage.total}",
                 style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = "Round $roundNumber · starred done ${coverage.starredDone}/${coverage.starred}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             StatusPill(
                 text = stringResource(R.string.ui_starred_count, starred),
@@ -510,6 +554,11 @@ private fun HeroCard(
                     .padding(top = Dimens.sm)
                     .heightIn(min = 56.dp),
             ) { Text(stringResource(R.string.ui_study_whole), style = MaterialTheme.typography.titleMedium) }
+            OutlinedButton(
+                onClick = onStartRound,
+                shape = RoundedCornerShape(Dimens.cornerSm),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text("Start round ${roundNumber + 1}") }
         }
     }
 }
@@ -527,6 +576,7 @@ private fun ChapterCard(
     onManage: () -> Unit,
     onClearStars: () -> Unit,
     textOnly: Boolean,
+    coverage: Coverage?,
 ) {
     var menu by remember { mutableStateOf(false) }
     val found = rememberAnimatedInt(summary.detected)
@@ -625,6 +675,13 @@ private fun ChapterCard(
             }
             ChapterStatusPill(summary, textOnly)
             SoftProgress(if (summary.detected == 0) 0f else summary.seen.toFloat() / summary.detected)
+            if (coverage != null) {
+                Text(
+                    text = "${coverage.neverSeen} never seen · starred done ${coverage.starredDone}/${coverage.starred}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             val flaggedText = if (summary.flagged > 0) {
                 stringResource(R.string.ui_flagged, summary.flagged)
             } else {

@@ -847,7 +847,7 @@ private fun OverallProgressHeader(books: List<LibraryBook>) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "$seenQuestions / $totalQuestions questions",
+                        text = "Never seen: ${totalQuestions - seenQuestions} of $totalQuestions",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -980,7 +980,7 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = stringResource(R.string.book_seen, book.seen, book.total),
+                    text = "Never seen: ${book.total - book.seen} of ${book.total}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

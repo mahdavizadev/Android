@@ -6,6 +6,7 @@ import com.mcqbooks.study.data.db.QuestionEntity
 import com.mcqbooks.study.data.db.StudyRoundEntity
 import com.mcqbooks.study.data.db.RoundVisitEntity
 import com.mcqbooks.study.data.db.StarEventEntity
+import com.mcqbooks.study.data.session.answeredCount
 import com.mcqbooks.study.data.session.decodeIds
 import com.mcqbooks.study.data.session.encodeIds
 import kotlinx.serialization.json.Json
@@ -25,6 +26,8 @@ data class ProgressEntry(
     val starred: Boolean,
     val seen: Boolean,
     val lastSeenAt: Long?,
+    /** Sessions in which it was answered. 0 in files from before 1.8.0. */
+    val answered: Int = 0,
 )
 
 /**
@@ -85,7 +88,7 @@ fun progressBooksOf(
         .sortedBy { it.name.lowercase() }
         .mapNotNull { book ->
             val mine = byBook[book.id].orEmpty()
-            val used = mine.filter { it.starred || it.seen }
+            val used = mine.filter { it.starred || it.answeredCount > 0 }
             val removed = mine.filter { it.removed }.map { it.questionId }
             val bookMetas = metaByBook[book.id].orEmpty()
             val actual = bookMetas
@@ -109,7 +112,7 @@ fun progressBooksOf(
             } else {
                 ProgressBook(
                     name = book.name,
-                    entries = used.map { ProgressEntry(it.questionId, it.starred, it.seen, it.lastSeenAt) },
+                    entries = used.map { ProgressEntry(it.questionId, it.starred, it.seen, it.lastSeenAt, it.answeredCount) },
                     removed = removed,
                     actualCounts = actual,
                     forcedVerified = forced,
@@ -140,6 +143,7 @@ fun progressToJson(books: List<ProgressBook>, exportedAt: Long): String =
                                 put("id", entry.id)
                                 put("starred", entry.starred)
                                 put("seen", entry.seen)
+                                if (entry.answered > 0) put("answered", entry.answered)
                                 if (entry.lastSeenAt != null) put("lastSeenAt", entry.lastSeenAt)
                             }
                         }
@@ -222,6 +226,7 @@ fun parseProgress(text: String): ProgressParse {
                     starred = entry["starred"].asText() == "true",
                     seen = entry["seen"].asText() == "true",
                     lastSeenAt = entry["lastSeenAt"].asText()?.toLongOrNull(),
+                    answered = entry["answered"].asText()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                 ),
             )
         }
@@ -286,11 +291,12 @@ fun mergeProgress(existing: List<QuestionEntity>, entries: List<ProgressEntry>):
     val changed = LinkedHashMap<String, QuestionEntity>()
     for (entry in entries) {
         val row = rows[entry.id] ?: continue
+        val answered = maxOf(row.answeredCount, entry.answered, if (entry.seen) 1 else 0)
         val merged = row.copy(
             starred = row.starred || entry.starred,
-            seen = row.seen || entry.seen,
+            seen = row.seen || entry.seen || answered > 0,
             starHits = maxOf(row.starHits, if (row.starred || entry.starred) 1 else 0),
-            seenCount = maxOf(row.seenCount, if (row.seen || entry.seen) 1 else 0),
+            seenCount = answered,
             lastSeenAt = listOfNotNull(row.lastSeenAt, entry.lastSeenAt).maxOrNull(),
         )
         if (merged != row) {

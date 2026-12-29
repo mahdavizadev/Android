@@ -153,6 +153,8 @@ class LibraryRepositoryImpl(
                         legacyId = null,
                         page = page,
                         boxJson = boxToJson(box),
+                        starHits = previous?.starHits ?: 0,
+                        seenCount = previous?.seenCount ?: 0,
                     ),
                 ),
             )
