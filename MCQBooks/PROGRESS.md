@@ -60,3 +60,6 @@
 
 ## 1.10.0: star from exams
 - ☆ in an exam and in results asks which book each time; the question is copied into that book's "From exams" chapter (999) as starred. Existing rows are not renumbered; no schema change.
+
+## 1.11.0: fast single-subject exams
+- Build screen: "All N as one exam" per subject (follows the topic filter) and "One exam for every subject". Unused questions only.

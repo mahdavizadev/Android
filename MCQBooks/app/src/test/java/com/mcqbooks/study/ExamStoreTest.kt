@@ -55,6 +55,17 @@ class ExamStoreTest {
         assertTrue(store.available().isEmpty())
     }
 
+    @Test fun singleSubjectExamTakesAllUnused() {
+        val store = ExamStore(tmp.newFolder())
+        store.importZip(zip(), false)
+        val first = store.build("x", mapOf("Surgery" to (null to 1)), null)
+        val single = store.buildSingle("Surgery")!!
+        assertEquals("Surgery – single", single.name)
+        assertEquals(3, single.ids.size)
+        assertFalse(first.ids.single() in single.ids)
+        assertNull(store.buildSingle("Surgery"))
+    }
+
     @Test fun negativeMarking() {
         val store = ExamStore(tmp.newFolder())
         store.importZip(zip(), false)

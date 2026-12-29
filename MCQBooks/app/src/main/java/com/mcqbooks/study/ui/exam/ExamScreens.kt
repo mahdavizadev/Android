@@ -158,11 +158,16 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
     var minutes by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var resetting by remember { mutableStateOf<String?>(null) }
+    var everySubject by remember { mutableStateOf(false) }
+    fun timer() = minutes.toIntOrNull()?.takeIf { it > 0 }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             TextButton(onBack) { Text("← Exams") }
             OutlinedTextField(name, { name = it }, label = { Text("Exam name (optional)") }, modifier = Modifier.fillMaxWidth())
             NumberField(minutes, "Timer in minutes (optional)") { minutes = it }
+            OutlinedButton({ everySubject = true }, Modifier.fillMaxWidth(), enabled = free.isNotEmpty()) {
+                Text("⚡ One exam for every subject")
+            }
         }
         items(store.subjects(), key = { it }) { subject ->
             var menu by remember { mutableStateOf(false) }
@@ -184,6 +189,10 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
                         TextButton({ resetting = subject }) { Text("Reset used") }
                     }
                     NumberField(counts[subject].orEmpty(), "How many") { counts[subject] = it }
+                    val all = mine.count { topic == null || it.topic == topic }
+                    Button({ store.buildSingle(subject, topic, timer())?.let { onCreated(it.id) } }, Modifier.fillMaxWidth(), enabled = all > 0) {
+                        Text("⚡ All $all as one exam")
+                    }
                 }
             }
         }
@@ -197,6 +206,10 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
             }, Modifier.fillMaxWidth()) { Text("Create exam") }
         }
     }
+    if (everySubject) Confirm(
+        "Create a single-subject exam from all unused questions of each subject? They stay reserved until you submit or delete those exams.",
+        { everySubject = false },
+    ) { store.subjects().forEach { store.buildSingle(it, minutes = timer()) }; onBack() }
     resetting?.let { s ->
         Confirm("Make all used $s questions available again?", { resetting = null }) { store.reset(s); free = store.available() }
     }

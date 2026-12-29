@@ -132,6 +132,14 @@ class ExamStore(private val dir: File) {
         return Exam(nextId(), name, ids, secondsLeft = minutes?.times(60)).also { list.add(it); save() }
     }
 
+    /** Every unused question of one subject (or one of its topics) as its own exam; null when none are left. */
+    @Synchronized fun buildSingle(subject: String, topic: String? = null, minutes: Int? = null): Exam? {
+        val count = available().count { it.subject == subject && (topic == null || it.topic == topic) }
+        if (count == 0) return null
+        val name = subject + (topic?.let { " ($it)" } ?: "") + " – single"
+        return build(name, mapOf(subject to (topic to count)), minutes)
+    }
+
     @Synchronized fun update(exam: Exam) {
         val i = list.indexOfFirst { it.id == exam.id }
         if (i >= 0 && list[i].submittedAt == null) { list[i] = exam; save() }
