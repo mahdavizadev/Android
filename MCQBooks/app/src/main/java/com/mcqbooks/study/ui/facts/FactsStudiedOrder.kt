@@ -21,17 +21,20 @@ fun studiedRowButtonAction(canMark: Boolean, hasAnyStudied: Boolean): StudiedRow
 
 /**
  * A unit (plain fact or whole table row) is markable when at least one id is still
- * unstudied and every earlier unit is fully studied.
+ * unstudied and every earlier unit is fully studied. Units that Focus hides
+ * completely (all ids in [hidden]) do not block.
  */
 fun canMarkStudiedUnit(
     units: List<List<String>>,
     unitIndex: Int,
     studiedIds: Set<String>,
+    hidden: Set<String> = emptySet(),
 ): Boolean {
     if (unitIndex !in units.indices) return false
     val unit = units[unitIndex]
     if (unit.isEmpty() || unit.all { it in studiedIds }) return false
     for (i in 0 until unitIndex) {
+        if (units[i].all { it in hidden }) continue
         if (units[i].any { it !in studiedIds }) return false
     }
     return true

@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FactReadProgressEntity::class,
         FactStudiedEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -41,7 +41,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context, name: String = "mcq.db"): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .build()
 
         /** M1 to M2. Keeps all books, stars and progress. */
@@ -184,6 +184,25 @@ abstract class AppDatabase : RoomDatabase() {
                         "(SELECT 1 FROM round_visits v WHERE v.bookId = questions.bookId AND v.questionId = questions.questionId))"
                 )
                 db.execSQL("UPDATE questions SET seen = 1 WHERE seenCount > 0")
+            }
+        }
+
+        /**
+         * M11 to M12. A ✓ now belongs to a Facts round. Every existing mark becomes a round 2 mark.
+         * The table is rebuilt because the primary key changes; all rows are copied first.
+         */
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS facts_studied_new (" +
+                        "factId TEXT NOT NULL, " +
+                        "markedAt INTEGER NOT NULL, " +
+                        "roundNumber INTEGER NOT NULL, " +
+                        "PRIMARY KEY(factId, roundNumber))"
+                )
+                db.execSQL("INSERT INTO facts_studied_new (factId, markedAt, roundNumber) SELECT factId, markedAt, 2 FROM facts_studied")
+                db.execSQL("DROP TABLE facts_studied")
+                db.execSQL("ALTER TABLE facts_studied_new RENAME TO facts_studied")
             }
         }
 

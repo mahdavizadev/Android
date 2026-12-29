@@ -397,8 +397,8 @@ interface FactsDao {
     @Query("DELETE FROM facts_studied WHERE factId = :factId")
     suspend fun clearStudied(factId: String)
 
-    @Query("DELETE FROM facts_studied WHERE factId IN (:ids)")
-    suspend fun clearStudiedIds(ids: List<String>)
+    @Query("DELETE FROM facts_studied WHERE roundNumber = :round AND factId IN (:ids)")
+    suspend fun clearStudiedIds(ids: List<String>, round: Int)
 
     @Query("DELETE FROM facts_studied")
     suspend fun clearAllStudied()

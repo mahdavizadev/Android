@@ -286,18 +286,21 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         db.withTransaction { ids.forEach { setFinal70(it, selected) } }
     }
 
-    suspend fun addStudied(ids: List<String>) {
-        if (ids.isEmpty()) return
+    /** Adds ✓ for [round] and returns the ids that were not ticked in it before, for Undo. */
+    suspend fun addStudied(ids: List<String>, round: Int): List<String> {
+        if (ids.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
-        db.withTransaction {
-            val already = dao.allStudied().mapTo(HashSet()) { it.factId }
-            dao.upsertStudiedAll(ids.filterNot { it in already }.map { FactStudiedEntity(it, now) })
+        return db.withTransaction {
+            val already = dao.allStudied().filter { it.roundNumber == round }.mapTo(HashSet()) { it.factId }
+            val added = ids.distinct().filterNot { it in already }
+            dao.upsertStudiedAll(added.map { FactStudiedEntity(it, now, round) })
+            added
         }
     }
 
-    /** Chunked: older Android limits the number of values in one query. */
-    suspend fun removeStudied(ids: List<String>) {
-        db.withTransaction { ids.chunked(500).forEach { dao.clearStudiedIds(it) } }
+    /** Removes ✓ of [round] only. Chunked: older Android limits the number of values in one query. */
+    suspend fun removeStudied(ids: List<String>, round: Int) {
+        db.withTransaction { ids.chunked(500).forEach { dao.clearStudiedIds(it, round) } }
     }
 
     /** Full rows (with pictures) for the Final 70 JSON export. */
@@ -356,133 +359,12 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
 
     suspend fun allStudied(): List<FactStudiedEntity> = dao.allStudied()
 
-    suspend fun studiedIds(): Set<String> = dao.allStudied().map { it.factId }.toSet()
-
     /**
      * Screen-order units for a book: chapter ascending, then within chapter the
      * order of lines. A table row (same tableName+rowName) is one unit.
      */
     fun screenOrderUnits(facts: List<FactEntity>, book: String): List<List<String>> =
         com.mcqbooks.study.ui.facts.screenOrderUnitsForBook(facts, book)
-
-    private fun unitIndexOf(units: List<List<String>>, factId: String): Int =
-        units.indexOfFirst { factId in it }
-
-    suspend fun canMarkFactStudied(fact: FactEntity): Boolean {
-        if (fact.deleted) return false
-        val studied = studiedIds()
-        val all = dao.allFactsWithoutImages()
-        val units = screenOrderUnits(all, fact.book)
-        val idx = unitIndexOf(units, fact.id)
-        return com.mcqbooks.study.ui.facts.canMarkStudiedUnit(units, idx, studied)
-    }
-
-    suspend fun markFactStudied(fact: FactEntity) {
-        if (!canMarkFactStudied(fact)) return
-        val all = dao.allFactsWithoutImages()
-        val units = screenOrderUnits(all, fact.book)
-        val idx = unitIndexOf(units, fact.id)
-        if (idx < 0) return
-        val now = System.currentTimeMillis()
-        dao.upsertStudiedAll(units[idx].map { FactStudiedEntity(it, now) })
-    }
-
-    suspend fun unmarkFactStudied(fact: FactEntity) {
-        val studied = studiedIds()
-        val all = dao.allFactsWithoutImages()
-        val units = screenOrderUnits(all, fact.book)
-        val idx = unitIndexOf(units, fact.id)
-        if (idx < 0) return
-        // Allow unmark when any cell of the unit is studied (partial row after import).
-        if (units[idx].none { it in studied }) return
-        val toClear = units.drop(idx).flatten()
-        if (toClear.isNotEmpty()) dao.clearStudiedIds(toClear)
-    }
-
-    /**
-     * Mark every unit in [chapter] that is still unstudied, only if everything
-     * before the first unit of that chapter is already studied (screen order).
-     * Returns false when the in-order rule blocks the batch.
-     */
-    suspend fun markChapterStudied(book: String, chapter: Int): Boolean {
-        val all = dao.allFactsWithoutImages()
-        val units = screenOrderUnits(all, book)
-        val studied = studiedIds().toMutableSet()
-        var firstIdx = -1
-        for ((i, unit) in units.withIndex()) {
-            if (all.any { it.id in unit && it.chapter == chapter }) {
-                firstIdx = i
-                break
-            }
-        }
-        if (firstIdx < 0) return true
-        for (i in 0 until firstIdx) {
-            if (units[i].any { it !in studied }) return false
-        }
-        val now = System.currentTimeMillis()
-        val toAdd = mutableListOf<FactStudiedEntity>()
-        for (i in firstIdx until units.size) {
-            val unit = units[i]
-            if (!all.any { it.id in unit && it.chapter == chapter }) break
-            for (id in unit) {
-                if (id !in studied) {
-                    toAdd += FactStudiedEntity(id, now)
-                    studied += id
-                }
-            }
-        }
-        if (toAdd.isNotEmpty()) dao.upsertStudiedAll(toAdd)
-        return true
-    }
-
-    suspend fun unmarkChapterStudied(book: String, chapter: Int) {
-        val all = dao.allFactsWithoutImages()
-        val units = screenOrderUnits(all, book)
-        var firstIdx = -1
-        for ((i, unit) in units.withIndex()) {
-            if (all.any { it.id in unit && it.chapter == chapter }) {
-                firstIdx = i
-                break
-            }
-        }
-        if (firstIdx < 0) return
-        val toClear = units.drop(firstIdx).flatten()
-        if (toClear.isNotEmpty()) dao.clearStudiedIds(toClear)
-    }
-
-    suspend fun nextUnreadFact(book: String): FactEntity? {
-        val studied = studiedIds()
-        val all = dao.allFactsWithoutImages()
-        val units = screenOrderUnits(all, book)
-        for (unit in units) {
-            if (unit.any { it !in studied }) {
-                return all.firstOrNull { it.id == unit.first() }
-            }
-        }
-        return null
-    }
-
-    suspend fun nextUnreadFactAny(): FactEntity? {
-        val all = dao.allFactsWithoutImages().filter { !it.deleted }
-        val books = all.map { it.book }.distinct().sortedBy { it.lowercase() }
-        for (book in books) {
-            nextUnreadFact(book)?.let { return it }
-        }
-        return null
-    }
-
-    suspend fun studiedCountForBook(book: String): Pair<Int, Int> {
-        val studied = studiedIds()
-        val all = dao.allFactsWithoutImages().filter { !it.deleted && it.book == book }
-        val units = screenOrderUnits(all, book)
-        val total = units.size
-        val done = units.count { unit -> unit.all { it in studied } }
-        return done to total
-    }
-
-    suspend fun markFactReadSequential(fact: FactEntity) = markFactStudied(fact)
-    suspend fun unmarkFactReadSequential(fact: FactEntity) = unmarkFactStudied(fact)
-
 
     /**
      * When the backup contains a "studied" array, replace all current marks with it
@@ -491,13 +373,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
      */
     private suspend fun restoreStudiedFromJson(root: JsonObject) {
         val arr = root["studied"]?.jsonArray ?: return
-        val rows = arr.mapNotNull { el ->
-            val o = el.jsonObject
-            val id = o["factId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull()
-                ?: 0L
-            FactStudiedEntity(id, at)
-        }
+        val rows = parseStudiedBackup(arr)
         dao.clearAllStudied()
         if (rows.isNotEmpty()) dao.upsertStudiedAll(rows)
     }
@@ -541,7 +417,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         writer.write("]")
         val studiedRows = dao.allStudied()
         writer.write("," + "\"" + "studied" + "\":")
-        writer.write(buildJsonArray { studiedRows.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) } }.toString())
+        writer.write(buildJsonArray { studiedRows.forEach { add(studiedToBackupJson(it)) } }.toString())
         val rounds = dao.allFactsRounds()
         val states = dao.allTopicStates()
         val forgot = dao.allForgot()
@@ -576,7 +452,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
         buildJsonObject {
             put("format", JsonPrimitive("mcqbooks-facts-backup")); put("version", JsonPrimitive(1))
             put("facts", buildJsonArray { factsRows.forEach { add(factToBackupJson(it)) } })
-            put("studied", buildJsonArray { studiedRows.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) } })
+            put("studied", buildJsonArray { studiedRows.forEach { add(studiedToBackupJson(it)) } })
             put("rounds", buildJsonArray { rounds.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("startedAt", JsonPrimitive(it.startedAt)) }) } })
             put("topicStates", buildJsonArray { states.forEach { add(buildJsonObject { put("roundNumber", JsonPrimitive(it.roundNumber)); put("book", JsonPrimitive(it.book)); put("topic", JsonPrimitive(it.topic)); put("chapter", JsonPrimitive(it.chapter)); put("done", JsonPrimitive(it.done)); put("updatedAt", JsonPrimitive(it.updatedAt)) }) } })
             put("forgot", buildJsonArray { forgot.forEach { add(buildJsonObject { put("factId", JsonPrimitive(it.factId)); put("markedAt", JsonPrimitive(it.markedAt)) }) } })
@@ -656,12 +532,7 @@ class FactsRepository(context: Context, private val db: AppDatabase) {
                         "hardMarks" -> hardMarks = readArray().map { e -> e.jsonObject.let { FactHardEntity(it.getValue("factId").jsonPrimitive.content, it.getValue("roundNumber").jsonPrimitive.int, it.getValue("markedAt").jsonPrimitive.content.toLong()) } }
                         "chapterStates" -> chapterStates = readArray().map { e -> e.jsonObject.let { FactsChapterStateEntity(it.getValue("roundNumber").jsonPrimitive.int, it.getValue("book").jsonPrimitive.content, it.getValue("chapter").jsonPrimitive.int, it.getValue("done").jsonPrimitive.boolean, it.getValue("updatedAt").jsonPrimitive.content.toLong()) } }
                         "studied" -> {
-                            val rows = readArray().mapNotNull { e ->
-                                val o = e.jsonObject
-                                val id = o["factId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                                val at = o["markedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
-                                FactStudiedEntity(id, at)
-                            }
+                            val rows = parseStudiedBackup(readArray())
                             // Replace marks when the key is present (even if empty).
                             dao.clearAllStudied()
                             if (rows.isNotEmpty()) dao.upsertStudiedAll(rows)

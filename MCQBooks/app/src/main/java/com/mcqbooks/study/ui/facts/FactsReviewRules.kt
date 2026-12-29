@@ -2,14 +2,21 @@ package com.mcqbooks.study.ui.facts
 
 import com.mcqbooks.study.data.db.FactEntity
 
-/** Index of the first unit that is not fully studied; -1 when everything is studied. */
-internal fun firstOpenUnit(units: List<List<String>>, studied: Set<String>): Int =
-    units.indexOfFirst { unit -> unit.any { it !in studied } }
+/**
+ * Index of the first unit that is not fully studied; -1 when everything is studied.
+ * Units that Focus hides completely (all ids in [hidden]) are skipped.
+ */
+internal fun firstOpenUnit(units: List<List<String>>, studied: Set<String>, hidden: Set<String> = emptySet()): Int =
+    units.indexOfFirst { unit -> unit.any { it !in studied } && unit.any { it !in hidden } }
 
-/** Every id from the start of the book up to and including the unit of [factId]. */
-internal fun idsThrough(units: List<List<String>>, factId: String): List<String> {
+/**
+ * Every id from the start of the book up to and including the unit of [factId].
+ * Earlier units that Focus hides are left alone; the chosen unit is always included.
+ */
+internal fun idsThrough(units: List<List<String>>, factId: String, hidden: Set<String> = emptySet()): List<String> {
     val index = unitIndexOfFact(units, factId)
-    return if (index < 0) emptyList() else units.take(index + 1).flatten()
+    return if (index < 0) emptyList()
+    else units.take(index + 1).filterIndexed { i, unit -> i == index || unit.any { it !in hidden } }.flatten()
 }
 
 /** Every id from the unit of [factId] to the end of the book. */

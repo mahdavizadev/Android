@@ -3,12 +3,17 @@ package com.mcqbooks.study.ui.facts
 import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.facts.displayFinal70
 
-/**
- * Focus view: keep 70 and Hard items. Items not yet studied stay too, so nothing is
- * missed and the screen-order studied rule keeps working. A table row is kept whole.
- */
-internal fun focusLines(lines: List<ReaderLine>, hard: Set<String>, studied: Set<String>): List<ReaderLine> {
-    fun keep(f: FactEntity) = f.displayFinal70() || f.id in hard || f.id !in studied
+/** Focus hides a fact that was ticked in an earlier round, unless it is in 70 or Hard. */
+internal fun isFocusHidden(fact: FactEntity, hard: Set<String>, earlier: Set<String>): Boolean =
+    fact.id in earlier && !fact.displayFinal70() && fact.id !in hard
+
+/** Ids of the units (lines or table rows) that Focus hides. A row stays while any cell stays. */
+internal fun hiddenUnitIds(units: Collection<List<String>>, hiddenFacts: Set<String>): Set<String> =
+    units.asSequence().filter { unit -> unit.all { it in hiddenFacts } }.flatten().toHashSet()
+
+/** Focus view of one chapter. A table row is kept whole. */
+internal fun focusLines(lines: List<ReaderLine>, hard: Set<String>, earlier: Set<String>): List<ReaderLine> {
+    fun keep(f: FactEntity) = !isFocusHidden(f, hard, earlier)
     val rows = lines.filter { it.tableTitle == null && (it.fact?.let(::keep) ?: it.table.any(::keep)) }
     val keys = rows.mapTo(HashSet()) { it.key }
     val tables = rows.filter { it.fact == null }.mapTo(HashSet()) { it.tableKey }

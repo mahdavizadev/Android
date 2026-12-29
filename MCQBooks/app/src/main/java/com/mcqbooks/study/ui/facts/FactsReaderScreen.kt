@@ -17,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,12 +47,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mcqbooks.study.McqApp
 import com.mcqbooks.study.CrashReportStore
 import com.mcqbooks.study.data.db.FactEntity
+import com.mcqbooks.study.data.db.FactStudiedEntity
 import com.mcqbooks.study.data.facts.*
 import com.mcqbooks.study.engine.DirNames
 import kotlinx.coroutines.launch
@@ -127,7 +128,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var round by remember { mutableIntStateOf(2) }
     var hardMarks by remember { mutableStateOf(emptyList<com.mcqbooks.study.data.db.FactHardEntity>()) }
     var chapterDone by remember { mutableStateOf(emptyList<com.mcqbooks.study.data.db.FactsChapterStateEntity>()) }
-    var studiedIds by remember { mutableStateOf(setOf<String>()) }
+    var studiedMarks by remember { mutableStateOf(emptyList<FactStudiedEntity>()) }
+    // ✓ belongs to a round: everything below counts the current round only.
+    val studiedIds: Set<String> = remember(studiedMarks, round) { studiedMarks.filter { it.roundNumber == round }.mapTo(HashSet()) { it.factId } }
+    val earlierIds: Set<String> = remember(studiedMarks, round) { studiedMarks.filter { it.roundNumber < round }.mapTo(HashSet()) { it.factId } }
+    val snackbar = remember { SnackbarHostState() }
+    var showSizes by remember { mutableStateOf(false) }
+    var includeRows by rememberSaveable { mutableStateOf(false) }
+    var removeRequest by remember { mutableStateOf<List<SearchEntry>?>(null) }
     var jumpToFactId by remember { mutableStateOf<String?>(null) }
     var chapterBatchTarget by remember { mutableStateOf<ReaderChapter?>(null) } // CHAPTER_BATCH_STUDIED
     var book by rememberSaveable { mutableStateOf<String?>(null) }
@@ -159,7 +167,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     var unmarkIds by remember { mutableStateOf<List<String>?>(null) }
     var searchBook by rememberSaveable { mutableStateOf<String?>(null) }
     var searchStars by rememberSaveable { mutableIntStateOf(0) }
-    var noMarkOnly by rememberSaveable { mutableStateOf(false) }
+    var markFilter by rememberSaveable { mutableStateOf(MarkFilter.ANY) }
     var bookMenu by remember { mutableStateOf(false) }
     var returnToSearch by rememberSaveable { mutableStateOf(false) }
     // Where Search was opened from, so Back after a search jump returns there.
@@ -197,10 +205,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        round = prefs.getInt("round", 2).coerceIn(2, 4)
+        round = prefs.getInt("round", FIRST_FACTS_ROUND).coerceIn(FIRST_FACTS_ROUND, LAST_FACTS_ROUND)
         hardMarks = repo.allHardMarks()
         chapterDone = repo.allChapterStates()
-        studiedIds = repo.studiedIds()
+        studiedMarks = repo.allStudied()
     }
     LaunchedEffect(readerState, book, chapter, readerScrollReady) {
         if (chapter == -1 || !readerScrollReady) return@LaunchedEffect
@@ -311,7 +319,12 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             }
         }
     }
-    val tableScrolls = remember(book, chapter, selectedTableName, tablesBookChoice) { HashMap<String, ScrollState>() }
+    // Right-to-left is decided once per table, so its header and rows line up.
+    val tableRtl = remember(lines) {
+        lines.filter { it.tableTitle != null }.associate { title ->
+            title.tableKey to title.table.any { containsPersianArabic(it.rowName + it.colName + it.displayText()) }
+        }
+    }
 
     // The main reader query intentionally omits image blobs. Fetch only image data
     // belonging to visible fact lines or visible table rows, and cache each lookup.
@@ -343,11 +356,29 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     val wasHard = remember(active, marksById, statesByChapter, round) {
         active.filter { f -> marksById[f.id]?.let { wasFactHard(f, it, statesByChapter[f.book to f.chapter].orEmpty(), round) } == true }.mapTo(HashSet()) { it.id }
     }
+    var withImage by remember { mutableStateOf(emptySet<String>()) }
+    val orderKey = remember(active) { screenOrderKey(active) }
+    // Screen-order units by book, recomputed only when screen order changes.
+    val screenUnitsByBook = remember(orderKey) {
+        active.map { it.book }.distinct().associateWith { b -> repo.screenOrderUnits(active, b) }
+    }
+    val unitOfId = remember(screenUnitsByBook) {
+        HashMap<String, Int>().apply {
+            screenUnitsByBook.values.forEach { units -> units.forEachIndexed { i, unit -> unit.forEach { put(it, i) } } }
+        }
+    }
     var focusChoice by remember(round) { mutableStateOf(prefs.getBoolean("focus_r$round", round >= 3)) }
+    // What Focus hides: not counted, does not block ✓, and Continue skips it.
+    val hidden: Set<String> = remember(active, screenUnitsByBook, earlierIds, currentHard, focusChoice) {
+        if (!focusChoice) emptySet() else hiddenUnitIds(
+            screenUnitsByBook.values.flatten(),
+            active.filter { isFocusHidden(it, currentHard, earlierIds) }.mapTo(HashSet()) { it.id },
+        )
+    }
     var openTopics by remember(book, chapter, round) { mutableStateOf(emptySet<String>()) }
     val focusOn = focusChoice && chapter >= 0
-    val kept = remember(lines, focusOn, currentHard, studiedIds) {
-        if (focusOn) focusLines(lines, currentHard, studiedIds) else lines
+    val kept = remember(lines, focusOn, currentHard, earlierIds) {
+        if (focusOn) focusLines(lines, currentHard, earlierIds) else lines
     }
     val keptKeys = remember(kept, lines, revealId) {
         val keys = kept.mapTo(HashSet()) { it.key }
@@ -403,8 +434,6 @@ fun FactsReaderScreen(onBack: () -> Unit) {
     }
     val allMarked = remember(marksById) { marksById.mapValues { (_, rows) -> rows.map { it.roundNumber }.sorted() } }
     val byBook = remember(active) { active.groupBy { it.book } }
-    var withImage by remember { mutableStateOf(emptySet<String>()) }
-    val orderKey = remember(active) { screenOrderKey(active) }
     LaunchedEffect(orderKey) { withImage = repo.imageIds() }
     val pagesUsed = remember(byBook, withImage) { byBook.mapValues { estimatePages(it.value, withImage) } }
     val shares = remember(byBook, pageCounts) {
@@ -469,27 +498,25 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
-    fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates(); studiedIds = repo.studiedIds() } }
-    // Screen-order units by book, recomputed only when screen order changes.
-    val screenUnitsByBook = remember(orderKey) {
-        active.map { it.book }.distinct().associateWith { b -> repo.screenOrderUnits(active, b) }
-    }
-    val unitOfId = remember(screenUnitsByBook) {
-        HashMap<String, Int>().apply {
-            screenUnitsByBook.values.forEach { units -> units.forEachIndexed { i, unit -> unit.forEach { put(it, i) } } }
-        }
-    }
-    val openUnitByBook = remember(screenUnitsByBook, studiedIds) { screenUnitsByBook.mapValues { firstOpenUnit(it.value, studiedIds) } }
+    fun refreshMarks() { scope.launch { hardMarks = repo.allHardMarks(); chapterDone = repo.allChapterStates(); studiedMarks = repo.allStudied() } }
+    val openUnitByBook = remember(screenUnitsByBook, studiedIds, hidden) { screenUnitsByBook.mapValues { firstOpenUnit(it.value, studiedIds, hidden) } }
     /** Only the first unit that is not fully studied can be marked. */
-    fun canMarkFactStudied(f: FactEntity): Boolean = !f.deleted && unitOfId[f.id] != null && unitOfId[f.id] == openUnitByBook[f.book]
+    fun canMarkFactStudied(f: FactEntity): Boolean {
+        if (f.deleted) return false
+        val unit = unitOfId[f.id] ?: return false
+        val open = openUnitByBook[f.book] ?: -1
+        val ids = screenUnitsByBook[f.book]?.getOrNull(unit) ?: return false
+        return ids.any { it !in studiedIds } && (open < 0 || unit <= open)
+    }
     fun isRowStudied(cells: List<FactEntity>): Boolean =
         cells.isNotEmpty() && cells.all { it.id in studiedIds }
     fun isRowPartiallyOrFullyStudied(cells: List<FactEntity>): Boolean =
         cells.any { it.id in studiedIds }
     fun canMarkRowStudied(cells: List<FactEntity>): Boolean = cells.any { it.id !in studiedIds && canMarkFactStudied(it) }
     fun addStudied(ids: List<String>) {
-        studiedIds = studiedIds + ids
-        scope.launch { repo.addStudied(ids) }
+        val atRound = round
+        studiedMarks = studiedMarks + ids.filterNot { it in studiedIds }.map { FactStudiedEntity(it, 0L, atRound) }
+        scope.launch { repo.addStudied(ids, atRound) }
     }
     fun markStudied(f: FactEntity) {
         val units = screenUnitsByBook[f.book] ?: return
@@ -521,7 +548,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         val ids = ch.facts.mapTo(HashSet()) { it.id }
         val first = units.indexOfFirst { unit -> unit.any { it in ids } }
         if (first < 0) return
-        if (units.take(first).any { unit -> unit.any { it !in studiedIds } }) {
+        if (units.take(first).any { unit -> unit.any { it !in studiedIds } && unit.any { it !in hidden } }) {
             message = "Mark earlier chapters first, or long press a line: Studied up to here. Nothing was changed."
             return
         }
@@ -534,7 +561,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         unmarkIds = idsFrom(screenUnitsByBook[name].orEmpty(), first).filter { it in studiedIds }
     }
     fun trySetRound(target: Int) {
-        val next = target.coerceIn(2, 4)
+        val next = target.coerceIn(FIRST_FACTS_ROUND, LAST_FACTS_ROUND)
         if (next == round) {
             message = "Already on round $round."
             return
@@ -583,27 +610,22 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         if (!restorePosition) prefs.edit().putString("last_book", name).putInt("last_chapter", n).putInt("scroll_index", 0).putInt("scroll_offset", 0).apply()
     }
 
-    val searchResults = remember(active, query, filter, searchBook, searchStars, noMarkOnly, currentHard) {
-        active.filter { f ->
-            (searchBook == null || f.book == searchBook) &&
-                (searchStars == 0 || f.displayStars() == searchStars) &&
-                (!noMarkOnly || !hasQuestionMark(f.displayText())) &&
-                (query.isBlank() || listOf(f.displayText(), f.topic, f.book, f.chapterTitle, f.tableName, f.rowName, f.colName, f.displayDrugs()).joinToString(" ").contains(query, true)) &&
-                when (filter) {
-                    "Hard" -> f.id in currentHard
-                    "In 70" -> f.displayFinal70()
-                    "Not in 70" -> !f.displayFinal70()
-                    "Hard but not in 70" -> f.id in currentHard && !f.displayFinal70()
-                    else -> true
-                }
-        }.sortedWith(Comparator<FactEntity> { a, b -> DirNames.naturalCompare(a.book, b.book) }.thenBy { it.page }.thenBy { it.sortOrder })
+    val entries = remember(active) { searchEntries(active) }
+    val searchResults = remember(entries, query, filter, searchBook, searchStars, markFilter, currentHard) {
+        val criteria = SearchCriteria(searchBook, query, filter, searchStars, markFilter)
+        entries.filter { it.matches(criteria, currentHard) }
+    }
+    /** The one wording for a book's Final 70 size, used by Search and Book sizes. A share needs PAGES.txt. */
+    fun sizeText(name: String): String {
+        val share = if (pageCounts.isEmpty()) null else bookNumber(name)?.let { shares[it] }
+        return "≈ %.1f pages".format(pagesUsed[name] ?: 0.0) + if (share == null) "" else " · share %.1f".format(share)
     }
 
     LaunchedEffect(search, searchResults, searchState) {
         if (!search) return@LaunchedEffect
         snapshotFlow { searchState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
             .collect { visibleKeys ->
-                val ids = searchResults.asSequence().filter { "search-${it.id}" in visibleKeys }.map { it.id }.toSet()
+                val ids = searchResults.asSequence().filter { it.key in visibleKeys }.flatMap { it.cells.asSequence() }.map { it.id }.toSet()
                 readerImages = readerImages.filterKeys { it in ids }
                 val missing = ids.filterNot { it in noReaderImage || it in readerImages }
                 if (missing.isNotEmpty()) {
@@ -614,7 +636,107 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             }
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    /** A table row without sideways scrolling: name and value side by side, or "column: value" lines under the name. */
+    @Composable
+    fun TableRow(number: String, name: String, columns: List<String>, cells: List<FactEntity>, rtl: Boolean, onCellTap: (FactEntity) -> Unit) {
+        val rowStudied = isRowStudied(cells)
+        val action = studiedRowButtonAction(canMarkRowStudied(cells), isRowPartiallyOrFullyStudied(cells))
+        val all70 = cells.all { it.displayFinal70() }
+        val names = columns.distinctBy { it.trim().lowercase(java.util.Locale.ROOT) }
+        val byColumn = cells.groupBy { it.colName.trim().lowercase(java.util.Locale.ROOT) }
+        val cellView: @Composable (FactEntity, String?, Modifier) -> Unit = { cell, label, modifier ->
+            ReaderTableCell(
+                cell, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
+                modifier, label = label, rowRtl = rtl,
+                onTap = { onCellTap(cell) }, onImageClick = { zoomedImage = it },
+                on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
+                onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id],
+                rowStudied = cell.id in studiedIds,
+                canMarkRow = canMarkRowStudied(cells),
+                onMarkRowStudied = { markRowStudied(cells) },
+                onUnmarkRowStudied = { askUnmark(cell) },
+                onStudiedUpTo = { studiedUpTo(cell) },
+                onToggleHard = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
+            )
+        }
+        val rowName: @Composable (Modifier) -> Unit = { modifier ->
+            val nameRtl = containsPersianArabic(name)
+            Text(readerBidiText(name, nameRtl), modifier.padding(horizontal = 6.dp, vertical = 6.dp), fontSize = (textSize - 1).sp,
+                fontWeight = FontWeight.SemiBold,
+                style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (nameRtl) TextDirection.Rtl else TextDirection.Ltr),
+                color = if (rowStudied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    SeventyButton(number, selected = all70, partial = cells.any { it.displayFinal70() },
+                        onClick = { scope.launch { repo.setFinal70(cells.map { it.id }, !all70) } })
+                    if (names.size <= 1) {
+                        rowName(Modifier.weight(0.4f))
+                        Column(Modifier.weight(0.6f)) { cells.forEach { cellView(it, null, Modifier.fillMaxWidth()) } }
+                    } else rowName(Modifier.weight(1f))
+                    StudiedButton(rowStudied, enabled = action != StudiedRowButtonAction.NONE) {
+                        when (action) {
+                            StudiedRowButtonAction.MARK -> markRowStudied(cells)
+                            StudiedRowButtonAction.UNMARK -> hint("Already ✓. Long press a cell to change.")
+                            StudiedRowButtonAction.NONE -> Unit
+                        }
+                    }
+                }
+                if (names.size > 1) names.forEach { column ->
+                    byColumn[column.trim().lowercase(java.util.Locale.ROOT)].orEmpty().forEach { cell ->
+                        cellView(cell, column, Modifier.fillMaxWidth().padding(start = 40.dp, end = 4.dp))
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            val name = book
+            if (!search && !deletedView && !tablesView && chapter >= 0 && name != null) {
+                val index = chapters.indexOfFirst { it.number == chapter }
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = { if (index > 0) openChapter(name, chapters[index - 1].number) }, enabled = index > 0) { Text("Previous") }
+                    Button(onClick = {
+                        val number = chapter
+                        val atRound = round
+                        val wasDone = done
+                        val chapterIds = currentChapter?.facts.orEmpty().map { it.id }
+                        scope.launch {
+                            repo.setChapterDone(atRound, name, number, !wasDone)
+                            // Done also ticks the whole chapter for this round. Turning Done off keeps the ✓.
+                            val added = if (wasDone) emptyList() else repo.addStudied(chapterIds, atRound)
+                            refreshMarks()
+                            if (wasDone) return@launch
+                            if (index < chapters.lastIndex) openChapter(name, chapters[index + 1].number)
+                            else {
+                                chapter = -1
+                                val open = chapters.any { ch -> ch.number != number && chapterDone.none { it.roundNumber == atRound && it.book == name && it.chapter == ch.number && it.done } }
+                                if (!open && byBook[name].orEmpty().any { it.tableName.isNotBlank() }) {
+                                    tablesBookChoice = name
+                                    tablesView = true
+                                    message = "All chapters done. Now review the tables."
+                                } else message = "Chapter marked Done for round $atRound."
+                            }
+                            snackbar.currentSnackbarData?.dismiss()
+                            val result = snackbar.showSnackbar("Done · ${added.size} ticked", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                            if (result == SnackbarResult.ActionPerformed) {
+                                repo.removeStudied(added, atRound)
+                                repo.setChapterDone(atRound, name, number, false)
+                                refreshMarks()
+                            }
+                        }
+                    }) { Text(if (done) "Done ✓ (undo)" else "Done") }
+                    TextButton(onClick = { if (index < chapters.lastIndex) openChapter(name, chapters[index + 1].number) }, enabled = index < chapters.lastIndex) { Text("Next") }
+                }
+            }
+        },
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (chapter < 0 || showToolbar || search || deletedView || tablesView) Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -634,7 +756,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                     if (chapter >= 0 && book != null) {
-                        val bookFacts = byBook[book].orEmpty()
+                        val bookFacts = byBook[book].orEmpty().filterNot { it.id in hidden }
                         Text("${bookFacts.count { it.id in studiedIds }}/${bookFacts.size}", style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp))
                     }
@@ -643,16 +765,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     if (chapter != -1 && !search) TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
                     if (!search) TextButton(onClick = { deletedView = false; search = true }) { Text("Search") }
                     if (chapter == -1 && !tablesView && !search) TextButton(onClick = { tablesBookChoice = book; tablesView = true }) { Text("Tables") }
-                    if (chapter >= 0) TextButton(onClick = {
-                        printOptions = true
-                        if (!printCounted) scope.launch {
-                            val source = withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
-                            pdfFacts = source
-                            val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
-                            result.onSuccess { printSummary = it; printCounted = true }
-                                .onFailure { message = it.message ?: "Could not count pages." }
-                        }
-                    }) { Text("70: ≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70") }
+                    if (chapter >= 0) TextButton(onClick = { showSizes = true }) { Text("70: ≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70") }
                     if (chapter >= 0) TextButton(onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() }) { Text(if (focusChoice) "Focus ✓" else "Focus") }
                     Text("R$round", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = 4.dp))
@@ -692,11 +805,28 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         (1..3).forEach { n ->
                             FilterChip(selected = searchStars == n, onClick = { searchStars = if (searchStars == n) 0 else n }, label = { Text("★".repeat(n)) })
                         }
-                        FilterChip(selected = noMarkOnly, onClick = { noMarkOnly = !noMarkOnly }, label = { Text("No # mark") })
+                        listOf(MarkFilter.NONE to "No # mark", MarkFilter.ONE to "#1", MarkFilter.TWO_PLUS to "#2+").forEach { (value, label) ->
+                            FilterChip(selected = markFilter == value, onClick = { markFilter = if (markFilter == value) MarkFilter.ANY else value }, label = { Text(label) })
+                        }
+                    }
+                    searchBook?.let { name ->
+                        Text("Final 70: ${sizeText(name)}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+                    }
+                    if (filter == "In 70") {
+                        val removable = removableFrom70(searchResults, includeRows)
+                        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center) {
+                            TextButton(onClick = { removeRequest = removable }, enabled = removable.isNotEmpty()) { Text("Remove all shown from 70") }
+                            Row(Modifier.heightIn(min = 40.dp).clickable(role = Role.Checkbox) { includeRows = !includeRows }, verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = includeRows, onCheckedChange = null)
+                                Text("Include table rows", Modifier.padding(start = 6.dp, end = 6.dp), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                     Text("${searchResults.size} found · tap to open in its chapter", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
                     LazyColumn(Modifier.weight(1f), state = searchState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                        itemsIndexed(searchResults, key = { _, f -> "search-${f.id}" }) { index, f ->
+                        itemsIndexed(searchResults, key = { _, entry -> entry.key }) { index, entry ->
+                            val f = entry.first
                             val open = {
                                 fromBook = book
                                 fromChapter = chapter
@@ -713,11 +843,17 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             Column {
                                 Text(
                                     "${f.book} · p.${f.page}" + (if (f.chapter > 0) " · ch.${f.chapter}" else "") +
-                                        (if (f.tableName.isNotBlank()) "\n${f.tableName} › ${f.rowName} › ${f.colName}" else "\n${f.topic}"),
+                                        (if (entry.isRow) "\n${f.tableName}" else "\n${f.topic}"),
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.fillMaxWidth().clickable(onClick = open).padding(top = 6.dp),
                                 )
-                                ReaderFactLine(f, (index + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = open, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) })
+                                if (entry.isRow) {
+                                    TableRow(
+                                        (index + 1).toString(), f.rowName, entry.cells.map { it.colName.trim() }, entry.cells,
+                                        rtl = entry.cells.any { containsPersianArabic(it.rowName + it.colName + it.displayText()) },
+                                        onCellTap = { open() },
+                                    )
+                                } else ReaderFactLine(f, (index + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = open, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) })
                             }
                         }
                     }
@@ -743,7 +879,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Round $round", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            (2..4).forEach { n ->
+                            (FIRST_FACTS_ROUND..LAST_FACTS_ROUND).forEach { n ->
                                 FilterChip(
                                     selected = round == n,
                                     onClick = { trySetRound(n) },
@@ -768,7 +904,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         }
                         Text(
                             when {
-                                canAdvanceRound -> "Round $round ready — you can move to the next round."
+                                canAdvanceRound && round < LAST_FACTS_ROUND -> "Round $round ready — you can move to the next round."
                                 round <= 1 -> "Round 1: mark every chapter Done (see all facts). Progress: $booksDoneCount/${books.size} books."
                                 else -> "Round $round: mark Done on chapters that still have stars (${incompleteStarredForRound.size} left)."
                             },
@@ -789,7 +925,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             val hard = rows.count { it.id in currentHard }
                             val bookChapters = rows.map { it.chapter }.distinct()
                             val completed = bookChapters.count { ch -> statesByChapter[name to ch].orEmpty().any { it.roundNumber == round && it.done } }
-                            val studied = rows.count { isFactSequentiallyRead(it) }
+                            val counted = rows.filterNot { it.id in hidden }
+                            val studied = counted.count { isFactSequentiallyRead(it) }
                             val used = pagesUsed[name] ?: 0.0
                             val share = bookNumber(name)?.let { shares[it] }
                             Card(onClick = { book = name }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -798,8 +935,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                         Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                         Text(if (completed == bookChapters.size) "Round $round ✓" else "$completed/${bookChapters.size} chapters", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                                     }
-                                    LinearProgressIndicator(progress = { if (rows.isEmpty()) 0f else studied.toFloat() / rows.size }, modifier = Modifier.fillMaxWidth())
-                                    Text("$studied/${rows.size} studied  ·  $hard Hard", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    LinearProgressIndicator(progress = { if (counted.isEmpty()) 0f else studied.toFloat() / counted.size }, modifier = Modifier.fillMaxWidth())
+                                    Text("$studied/${counted.size} studied  ·  $hard Hard", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         if (share == null) "≈ %.1f pages".format(used)
                                         else "≈ %.1f of %.1f suggested pages  ·  %.1f %s".format(used, share, kotlin.math.abs(used - share), if (used > share) "over" else "to spare"),
@@ -826,7 +963,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             val hard = ch.facts.count { it.id in currentHard }
                             val in70 = ch.facts.count { it.displayFinal70() }
                             val isDone = chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done }
-                            val chStudied = ch.facts.count { isFactSequentiallyRead(it) }
+                            val chCounted = ch.facts.filterNot { it.id in hidden }
+                            val chStudied = chCounted.count { isFactSequentiallyRead(it) }
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -842,7 +980,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             ) {
                                 Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 4.dp)) {
                                     Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}: ${embeddedBidiText(ch.title)}", fontWeight = FontWeight.SemiBold)
-                                    Text("$chStudied/${ch.facts.size} studied  ·  $hard Hard  ·  $in70 in 70", style = MaterialTheme.typography.bodySmall)
+                                    Text("$chStudied/${chCounted.size} studied  ·  $hard Hard  ·  $in70 in 70", style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text(
                                     if (isDone) "Done ✓" else "Open",
@@ -879,10 +1017,10 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                         textAlign = if (headingRtl) TextAlign.Right else TextAlign.Left,
                                         style = LocalTextStyle.current.copy(textDirection = if (headingRtl) TextDirection.Rtl else TextDirection.Ltr))
                                 }
-                                val hidden = if (focusOn) lines.count { it.topic == line.topic && it.tableTitle == null && it.key !in keptKeys } else 0
-                                if (hidden > 0) item("hidden-${line.key}") {
+                                val hiddenHere = if (focusOn) lines.count { it.topic == line.topic && it.tableTitle == null && it.key !in keptKeys } else 0
+                                if (hiddenHere > 0) item("hidden-${line.key}") {
                                     TextButton(onClick = { openTopics = if (line.topic in openTopics) openTopics - line.topic else openTopics + line.topic }) {
-                                        Text(if (line.topic in openTopics) "Hide $hidden again" else "+$hidden hidden · tap to show", fontSize = 11.sp)
+                                        Text(if (line.topic in openTopics) "Hide $hiddenHere again" else "+$hiddenHere hidden · tap to show", fontSize = 11.sp)
                                     }
                                 }
                                 lastTopic = line.topic
@@ -893,132 +1031,40 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { tapStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) })
                                 }
                                 line.tableTitle != null -> item(line.key) {
-                                    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
+                                    val rtl = tableRtl[line.tableKey] == true
+                                    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             val titleRtl = containsPersianArabic(line.tableTitle)
                                             Text(readerBidiText(line.tableTitle, titleRtl), Modifier.weight(1f),
-                                                fontWeight = FontWeight.SemiBold, fontSize = (textSize - 1).sp,
+                                                fontWeight = FontWeight.Bold, fontSize = textSize.sp,
                                                 textAlign = if (titleRtl) TextAlign.Right else TextAlign.Left,
                                                 style = LocalTextStyle.current.copy(textDirection = if (titleRtl) TextDirection.Rtl else TextDirection.Ltr))
                                             val all70 = line.table.all { it.displayFinal70() }
                                             TextButton(onClick = { scope.launch { repo.setFinal70(line.table.map { it.id }, !all70) } }) { Text(if (all70) "All in 70 ✓" else "Add all to 70") }
                                         }
-                                        val rtlColumns = line.table.any { containsPersianArabic(it.rowName + it.colName) }
-                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                            Row(Modifier.fillMaxWidth().horizontalScroll(tableScrolls.getOrPut(line.tableKey) { ScrollState(0) }).border(0.7.dp, MaterialTheme.colorScheme.outlineVariant).height(IntrinsicSize.Min)) {
-                                                TableHeaderCell(
+                                        if (line.tableColumns.size == 1) CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                                            Row(Modifier.fillMaxWidth()) {
+                                                Spacer(Modifier.width(40.dp))
+                                                TableColumnName(
                                                     if (line.tableTitle.contains("mechanism", true) || line.tableTitle.contains("hypoxemia", true)) "Mechanism" else "Item",
-                                                    Modifier.width(190.dp), textSize
+                                                    Modifier.weight(0.4f), textSize, rtl,
                                                 )
-                                                line.tableColumns.forEach { col ->
-                                                    TableHeaderCell(col, Modifier.width(tableColumnWidth(col)), textSize)
-                                                }
+                                                TableColumnName(line.tableColumns.first(), Modifier.weight(0.6f), textSize, rtl)
+                                                Spacer(Modifier.width(40.dp))
                                             }
                                         }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                                     }
                                 }
                                 else -> item(line.key) {
-                                    val rowCells = line.table.associateBy { it.colName.trim().lowercase(java.util.Locale.ROOT) }
-                                    val rowRtl = containsPersianArabic(line.rowName.orEmpty() + line.table.joinToString(" ") { it.displayText() })
-                                    val rowNumber = line.table.firstOrNull()?.let { factNumbers[it.id] } ?: 0
-                                    val rowIn70 = line.table.all { it.displayFinal70() }
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Row(Modifier.fillMaxWidth().horizontalScroll(tableScrolls.getOrPut(line.tableKey) { ScrollState(0) }).height(IntrinsicSize.Min).border(0.7.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                                            Column(
-                                                Modifier.width(190.dp).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
-                                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant).padding(6.dp),
-                                                verticalArrangement = Arrangement.Center
-                                            ) {
-                                                val rowStudied = isRowStudied(line.table)
-                                                val rowHasStudied = isRowPartiallyOrFullyStudied(line.table)
-                                                val rowCanMark = canMarkRowStudied(line.table)
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Text(rowNumber.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    TextButton(onClick = {
-                                                        val next = !rowIn70
-                                                        scope.launch { repo.setFinal70(line.table.map { it.id }, next) }
-                                                    }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
-                                                        Text(if (rowIn70) "70 ✓" else "70", fontSize = 9.sp, color = if (line.table.any { it.displayFinal70() }) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    }
-                                                    // Small check to mark/unmark the whole table row as studied
-                                                    TextButton(
-                                                        onClick = {
-                                                            when (studiedRowButtonAction(rowCanMark, rowHasStudied)) {
-                                                                StudiedRowButtonAction.MARK -> markRowStudied(line.table)
-                                                                StudiedRowButtonAction.UNMARK -> hint("Already ✓. Long press a cell to change.")
-                                                                StudiedRowButtonAction.NONE -> Unit
-                                                            }
-                                                        },
-                                                        enabled = studiedRowButtonAction(rowCanMark, rowHasStudied) != StudiedRowButtonAction.NONE,
-                                                        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                                                        modifier = Modifier.height(20.dp),
-                                                    ) {
-                                                        Text(
-                                                            if (rowStudied) "✓" else "○",
-                                                            fontSize = 11.sp,
-                                                            color = if (rowStudied) MaterialTheme.colorScheme.primary
-                                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        )
-                                                    }
-                                                }
-                                                val nameRtl = containsPersianArabic(line.rowName.orEmpty())
-                                                Text(readerBidiText(line.rowName.orEmpty(), nameRtl), fontSize = (textSize - 1).sp,
-                                                    fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth(),
-                                                    textAlign = if (rowRtl) TextAlign.Right else TextAlign.Left,
-                                                    style = LocalTextStyle.current.copy(textDirection = if (nameRtl) TextDirection.Rtl else TextDirection.Ltr),
-                                                    color = if (rowStudied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                                            }
-                                            line.tableColumns.forEach { col ->
-                                                val cell = rowCells[col.trim().lowercase(java.util.Locale.ROOT)]
-                                                if (cell == null) {
-                                                    Box(Modifier.width(tableColumnWidth(col)).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
-                                                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant))
-                                                } else {
-                                                    ReaderTableCell(
-                                                        cell, hide, textSize, cell.id in currentHard, cell.id in wasHard, allMarked[cell.id].orEmpty(),
-                                                        Modifier.width(tableColumnWidth(col)).fillMaxHeight().defaultMinSize(minHeight = 54.dp)
-                                                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                        onTap = { tapStudied(cell) }, onImageClick = { zoomedImage = it },
-                                                        on70 = { yes -> scope.launch { repo.setFinal70(cell.id, yes) } },
-                                                        onEdit = { editing = cell }, onDelete = { deleting = cell }, image = readerImages[cell.id],
-                                                        rowStudied = cell.id in studiedIds,
-                                                        canMarkRow = canMarkRowStudied(line.table),
-                                                        onMarkRowStudied = { markRowStudied(line.table) },
-                                                        onUnmarkRowStudied = { askUnmark(cell) },
-                                                        onStudiedUpTo = { studiedUpTo(cell) },
-                                                        onToggleHard = { scope.launch { repo.toggleHard(cell.id, round); refreshMarks() } },
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    TableRow(
+                                        line.table.firstOrNull()?.let { factNumbers[it.id] }?.toString() ?: "•",
+                                        line.rowName.orEmpty(), line.tableColumns, line.table,
+                                        rtl = tableRtl[line.tableKey] == true, onCellTap = { tapStudied(it) },
+                                    )
                                 }
                             }
                         }
-                    }
-                    if (chapter >= 0) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = { val idx = chapters.indexOfFirst { it.number == chapter }; if (idx > 0) openChapter(book!!, chapters[idx - 1].number) }, enabled = chapters.indexOfFirst { it.number == chapter } > 0) { Text("Previous") }
-                        Button(onClick = {
-                            scope.launch {
-                                val name = book!!
-                                val number = chapter
-                                repo.setChapterDone(round, name, number, !done)
-                                refreshMarks()
-                                if (done) return@launch
-                                val idx = chapters.indexOfFirst { it.number == number }
-                                if (idx < chapters.lastIndex) openChapter(name, chapters[idx + 1].number)
-                                else {
-                                    chapter = -1
-                                    val open = chapters.any { ch -> ch.number != number && chapterDone.none { it.roundNumber == round && it.book == name && it.chapter == ch.number && it.done } }
-                                    if (!open && byBook[name].orEmpty().any { it.tableName.isNotBlank() }) {
-                                        tablesBookChoice = name
-                                        tablesView = true
-                                        message = "All chapters done. Now review the tables."
-                                    } else message = "Chapter marked Done for round $round."
-                                }
-                            }
-                        }) { Text(if (done) "Done ✓ (undo)" else "Done") }
-                        TextButton(onClick = { val idx = chapters.indexOfFirst { it.number == chapter }; if (idx < chapters.lastIndex) openChapter(book!!, chapters[idx + 1].number) }, enabled = chapters.indexOfFirst { it.number == chapter } < chapters.lastIndex) { Text("Next") }
                     }
                 }
             }
@@ -1027,57 +1073,104 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 
     zoomedImage?.let { encoded -> ZoomableFactImage(encoded, onDismiss = { zoomedImage = null }) }
 
-    if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Import", "Backup all", "Restore", "Print / Save PDF", "Export Final 70 (JSON)", "Book sizes (PAGES.txt)", "Copy report", "Deleted", "Add fact", "Add table row", "Round", "Text size").forEach { action ->
-                TextButton(onClick = {
-                    menu = false
-                    when (action) {
-                        "Import" -> importPicker.launch(arrayOf("application/json", "text/*"))
-                        "Backup all" -> backupPicker.launch("MCQ-Books-Facts-backup.json")
-                        "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
-                        "Copy report" -> {
-                            val report = CrashReportStore.read(context)
-                            if (report.isNullOrBlank()) message = "No crash report is saved."
-                            else {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("MCQ Books crash report", report))
-                                CrashReportStore.clear(context)
-                                message = "Crash report copied. Paste it into this chat."
-                            }
+    fun menuAction(action: String) {
+        menu = false
+        when (action) {
+            "Import" -> importPicker.launch(arrayOf("application/json", "text/*"))
+            "Backup all" -> backupPicker.launch("MCQ-Books-Facts-backup.json")
+            "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
+            "Copy report" -> {
+                val report = CrashReportStore.read(context)
+                if (report.isNullOrBlank()) message = "No crash report is saved."
+                else {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("MCQ Books crash report", report))
+                    CrashReportStore.clear(context)
+                    message = "Crash report copied. Paste it into this chat."
+                }
+            }
+            "Print / Save PDF" -> {
+                printOptions = true
+                scope.launch {
+                    val result = runCatching {
+                        val fullFacts = withContext(Dispatchers.IO) {
+                            repo.allFactsForPdf().filterNot { it.deleted }
                         }
-                        "Print / Save PDF" -> {
-                            printOptions = true
-                            scope.launch {
-                                val result = runCatching {
-                                    val fullFacts = withContext(Dispatchers.IO) {
-                                        repo.allFactsForPdf().filterNot { it.deleted }
-                                    }
-                                    pdfFacts = fullFacts
-                                    withContext(Dispatchers.IO) {
-                                        FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(fullFacts, currentHard)
-                                    }
-                                }
-                                result.onSuccess { printSummary = it; printCounted = true }
-                                    .onFailure { pdfFacts = null; message = it.message ?: "Could not calculate the PDF page count." }
-                            }
+                        pdfFacts = fullFacts
+                        withContext(Dispatchers.IO) {
+                            FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(fullFacts, currentHard)
                         }
-                        "Round" -> {
-                            // Advance one step when allowed; otherwise explain what is left.
-                            val target = if (round >= 4) 2 else round + 1
-                            trySetRound(target)
-                        }
-                        "Deleted" -> { search = false; deletedView = true }
-                        "Export Final 70 (JSON)" -> exportPicker.launch("MCQ-Books-Final-70.json")
-                        "Book sizes (PAGES.txt)" -> pagesPicker.launch(arrayOf("text/*"))
-                        "Text size" -> { textSize = if (textSize >= 23) 16 else textSize + 2; prefs.edit().putInt("text_size", textSize).apply() }
-                        "Add fact" -> adding = true
-                        "Add table row" -> addingTableRow = true
                     }
-                }) { Text(action) }
+                    result.onSuccess { printSummary = it; printCounted = true }
+                        .onFailure { pdfFacts = null; message = it.message ?: "Could not calculate the PDF page count." }
+                }
+            }
+            "Round" -> {
+                // Advance one step when allowed; otherwise explain what is left.
+                trySetRound(if (round >= LAST_FACTS_ROUND) FIRST_FACTS_ROUND else round + 1)
+            }
+            "Deleted" -> { search = false; deletedView = true }
+            "Export Final 70 (JSON)" -> exportPicker.launch("MCQ-Books-Final-70.json")
+            "Book sizes (PAGES.txt)" -> pagesPicker.launch(arrayOf("text/*"))
+            "Add fact" -> adding = true
+            "Add table row" -> addingTableRow = true
+        }
+    }
+
+    if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            listOf(
+                "Study" to listOf("Round"),
+                "Files" to listOf("Import", "Backup all", "Restore", "Export Final 70 (JSON)", "Book sizes (PAGES.txt)", "Copy report"),
+                "Print" to listOf("Print / Save PDF"),
+                "Edit" to listOf("Add fact", "Add table row", "Deleted"),
+            ).forEach { (group, actions) ->
+                Text(group, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                actions.forEach { action -> TextButton(onClick = { menuAction(action) }) { Text(action) } }
+                if (group == "Study") Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Text size $textSize", Modifier.padding(start = 12.dp))
+                    fun resize(by: Int) { textSize = (textSize + by).coerceIn(14, 24); prefs.edit().putInt("text_size", textSize).apply() }
+                    OutlinedButton(onClick = { resize(-2) }, enabled = textSize > 14) { Text("A−") }
+                    OutlinedButton(onClick = { resize(2) }, enabled = textSize < 24) { Text("A+") }
+                }
+                HorizontalDivider()
             }
         }
     }, confirmButton = { TextButton(onClick = { menu = false }) { Text("Close") } })
+
+    if (showSizes) AlertDialog(
+        onDismissRequest = { showSizes = false },
+        title = { Text("Book sizes") },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Final 70 so far: ≈ %.1f pages (suggested 70)".format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall)
+                if (pageCounts.isEmpty()) Text("Load PAGES.txt to see each book's share.", style = MaterialTheme.typography.bodySmall)
+                books.forEach { name -> Text("$name: ${sizeText(name)}", style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showSizes = false }) { Text("Close") } },
+        dismissButton = { TextButton(onClick = { pagesPicker.launch(arrayOf("text/*")) }) { Text("Load PAGES.txt") } },
+    )
+
+    removeRequest?.let { chosen ->
+        val rows = chosen.count { it.isRow }
+        AlertDialog(
+            onDismissRequest = { removeRequest = null },
+            title = { Text("Remove from Final 70?") },
+            text = { Text("${chosen.size} shown items leave the Final 70 (${chosen.size - rows} lines, $rows table rows). The facts stay.") },
+            confirmButton = { TextButton(onClick = {
+                val ids = idsIn70(chosen)
+                removeRequest = null
+                scope.launch {
+                    repo.setFinal70(ids, false)
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar("Removed ${chosen.size} from 70", actionLabel = "Undo", withDismissAction = true, duration = SnackbarDuration.Indefinite)
+                    if (result == SnackbarResult.ActionPerformed) repo.setFinal70(ids, true)
+                }
+            }) { Text("Remove ${chosen.size}") } },
+            dismissButton = { TextButton(onClick = { removeRequest = null }) { Text("Cancel") } },
+        )
+    }
 
     if (printOptions) AlertDialog(
         onDismissRequest = { printOptions = false; pdfFacts = null },
@@ -1219,10 +1312,12 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { unmarkIds = null },
             title = { Text("Remove ✓ marks?") },
-            text = { Text("This removes ✓ from ${ids.size} items: this one and every later one in this book.") },
+            text = { Text("This removes this round's ✓ from ${ids.size} items: this one and every later one in this book.") },
             confirmButton = { TextButton(onClick = {
-                studiedIds = studiedIds - ids.toSet()
-                scope.launch { repo.removeStudied(ids) }
+                val atRound = round
+                val gone = ids.toSet()
+                studiedMarks = studiedMarks.filterNot { it.roundNumber == atRound && it.factId in gone }
+                scope.launch { repo.removeStudied(ids, atRound) }
                 unmarkIds = null
             }) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { unmarkIds = null }) { Text("Cancel") } },
@@ -1266,18 +1361,51 @@ fun FactsReaderScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun TableHeaderCell(label: String, modifier: Modifier, textSize: Int) {
-    val rtl = containsPersianArabic(label)
-    Box(modifier.defaultMinSize(minHeight = 38.dp).border(0.5.dp, MaterialTheme.colorScheme.outlineVariant).padding(horizontal = 6.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center) {
-        Text(readerBidiText(label, rtl), fontSize = (textSize - 3).coerceAtLeast(9).sp, fontWeight = FontWeight.SemiBold,
-            textAlign = if (rtl) TextAlign.Right else TextAlign.Center,
-            style = LocalTextStyle.current.copy(textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
+private fun TableColumnName(label: String, modifier: Modifier, textSize: Int, rtl: Boolean) {
+    val labelRtl = containsPersianArabic(label)
+    Text(readerBidiText(label, labelRtl), modifier.padding(horizontal = 6.dp, vertical = 4.dp), fontSize = (textSize - 4).coerceAtLeast(11).sp,
+        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (labelRtl) TextDirection.Rtl else TextDirection.Ltr))
+}
+
+/** The number and "70" together are one 40dp tap target; filled when the item is in the Final 70. */
+@Composable
+private fun SeventyButton(
+    number: String, selected: Boolean, partial: Boolean, onClick: () -> Unit,
+    numberColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Column(
+        Modifier.widthIn(min = 40.dp).heightIn(min = 40.dp)
+            .clickable(role = Role.Button, onClickLabel = if (selected) "Remove from Final 70" else "Add to Final 70", onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Text(number, fontSize = 11.sp, lineHeight = 14.sp, color = numberColor, fontWeight = FontWeight.SemiBold)
+        Text(
+            "70", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = when {
+                selected -> MaterialTheme.colorScheme.onPrimary
+                partial -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier
+                .background(if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(6.dp))
+                .border(1.dp, if (selected || partial) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
+                .padding(horizontal = 5.dp),
+        )
     }
 }
 
-private fun tableColumnWidth(name: String): androidx.compose.ui.unit.Dp =
-    if (name.contains("gradient", true) || name.contains("mechanism", true)) 150.dp else 112.dp
+/** The ✓ of a table row, with a 40dp tap target. */
+@Composable
+private fun StudiedButton(studied: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clickable(enabled = enabled, role = Role.Button, onClickLabel = "Mark studied", onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(if (studied) "✓" else "○", fontSize = 20.sp,
+            color = if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f))
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1296,13 +1424,13 @@ private fun ReaderFactLine(
     // Detect direction from the original text so hiding it does not move the number to the left.
     val rtl = containsPersianArabic(raw)
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(end = 5.dp, top = 2.dp)) {
-                Text(if (studied) "✓$marker" else marker, color = if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { on70(!fact.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp), modifier = Modifier.height(20.dp)) {
-                    Text("70", color = if (fact.displayFinal70()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
-                }
-            }
+        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+            SeventyButton(
+                if (studied) "✓$marker" else marker, selected = fact.displayFinal70(), partial = false,
+                onClick = { on70(!fact.displayFinal70()) },
+                numberColor = if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(5.dp))
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
             Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
             Column(Modifier.weight(1f)) {
@@ -1328,7 +1456,8 @@ private fun ReaderFactLine(
 @Composable
 private fun ReaderTableCell(
     fact: FactEntity, hide: Boolean, textSize: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>,
-    modifier: Modifier = Modifier, onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
+    modifier: Modifier = Modifier, label: String? = null, rowRtl: Boolean = false,
+    onTap: () -> Unit, on70: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit,
     image: String? = null, onImageClick: (String) -> Unit = {},
     rowStudied: Boolean = false, canMarkRow: Boolean = false,
     onMarkRowStudied: () -> Unit = {}, onUnmarkRowStudied: () -> Unit = {},
@@ -1338,14 +1467,20 @@ private fun ReaderTableCell(
     var revealed by remember(fact.id) { mutableStateOf(false) }
     val rawCellText = fact.displayText()
     val cellText = readerAnnotatedFactText(rawCellText, hide && !revealed)
-    val rtl = containsPersianArabic(rawCellText)
+    // A "column: value" line follows its row's direction; a lone value follows its own text.
+    val rtl = if (label.isNullOrBlank()) containsPersianArabic(rawCellText) else rowRtl
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val shown = if (label.isNullOrBlank()) cellText else buildAnnotatedString {
+        withStyle(SpanStyle(color = labelColor, fontWeight = FontWeight.SemiBold)) { append(readerBidiText(label, rtl) + ": ") }
+        append(cellText)
+    }
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Column(
             modifier.combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true })
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = if (label == null) 6.dp else 3.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(cellText, modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 2).sp,
+            Text(shown, modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 1).sp,
                 style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                     textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
             image?.let { ReaderFactImage(it, 96.dp) { onImageClick(it) } }

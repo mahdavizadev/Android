@@ -50,7 +50,8 @@ class UpgradeInstrumentedTest {
             assertEquals("[\"never\"]", session.questionIds)
             assertEquals("", session.answeredIds)
             assertEquals(1, database.factsDao().allFacts().size)
-            assertEquals(1, database.factsDao().allStudied().size)
+            // An existing ✓ becomes a round 2 mark (M11 to M12).
+            assertEquals(listOf(FactStudiedEntity("f1", 9L, 2)), database.factsDao().allStudied())
         } finally {
             database.close()
         }
