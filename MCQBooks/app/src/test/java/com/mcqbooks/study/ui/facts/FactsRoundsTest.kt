@@ -88,4 +88,9 @@ class FactsRoundsTest {
         // With table rows: only the cell that was in 70 is removed, so Undo cannot add the other one.
         assertEquals(listOf("in", "c1"), idsIn70(removableFrom70(shown, includeRows = true)))
     }
+
+    @Test fun studiedUpToLeavesHiddenEarlierUnitsAlone() {
+        val units = listOf(listOf("a"), listOf("b"), listOf("c"))
+        assertEquals(listOf("b", "c"), idsThrough(units, "c", setOf("a")))
+    }
 }

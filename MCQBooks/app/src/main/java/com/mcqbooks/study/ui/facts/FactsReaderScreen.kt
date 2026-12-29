@@ -525,7 +525,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         val units = screenUnitsByBook[f.book] ?: return
         unitOfId[f.id]?.let { addStudied(units[it]) }
     }
-    fun studiedUpTo(f: FactEntity) { addStudied(idsThrough(screenUnitsByBook[f.book].orEmpty(), f.id)) }
+    fun studiedUpTo(f: FactEntity) { addStudied(idsThrough(screenUnitsByBook[f.book].orEmpty(), f.id, hidden)) }
     fun askUnmark(f: FactEntity) { unmarkIds = idsFrom(screenUnitsByBook[f.book].orEmpty(), f.id).filter { it in studiedIds } }
     fun hint(text: String) { android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show() }
     /** A tap only ever adds a mark. */
