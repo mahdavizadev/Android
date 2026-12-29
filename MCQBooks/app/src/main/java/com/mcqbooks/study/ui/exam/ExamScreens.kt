@@ -31,6 +31,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.mcqbooks.study.McqApp
+import com.mcqbooks.study.data.exam.ExamStars
+import com.mcqbooks.study.data.importer.libraryDir
+import android.widget.Toast
 import com.mcqbooks.study.data.exam.Exam
 import com.mcqbooks.study.data.exam.ExamStore
 import com.mcqbooks.study.data.exam.Q
@@ -222,6 +225,7 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onBack) { Text("← Exit") }
             left?.let { s -> Text("%d:%02d".format(Locale.US, s / 60, s % 60), Modifier.padding(top = 12.dp)) }
+            store.question(id)?.let { key(id) { Star(store, it) } }
             TextButton({ jump = true }) { Text("${i + 1}/${exam.ids.size} ▾") }
         }
         key(id) {
@@ -288,7 +292,10 @@ private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (L
 @Composable
 private fun Review(store: ExamStore, q: Q, mine: Int?) = Card(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("${q.id} · ${q.subject}" + if (mine == null) " · blank" else "")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${q.id} · ${q.subject}" + if (mine == null) " · blank" else "", Modifier.padding(top = 12.dp))
+            Star(store, q)
+        }
         Rich(q.stem)
         Images(store, q.stemImages)
         q.options.forEach { (k, text) ->
@@ -368,4 +375,37 @@ private fun Images(store: ExamStore, paths: List<String>) {
             }
         }
     }
+}
+
+/** Star button: asks which book every time; tapping a starred book removes the star there. */
+@Composable
+private fun Star(store: ExamStore, q: Q) {
+    val context = LocalContext.current
+    val app = context.applicationContext as McqApp
+    val stars = remember { ExamStars(app.database, libraryDir(app), store::image) }
+    val scope = rememberCoroutineScope()
+    var books by remember { mutableStateOf(emptyList<Pair<Long, String>>()) }
+    var starred by remember { mutableStateOf(emptySet<Long>()) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(q.id) { books = stars.books(); starred = stars.starredIn(q) }
+    TextButton({ open = true }) { Text(if (starred.isEmpty()) "☆ Star" else "★ Starred") }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        confirmButton = { TextButton({ open = false }) { Text("Cancel") } },
+        title = { Text("Star in which book?") },
+        text = {
+            LazyColumn {
+                if (books.isEmpty()) item { Text("Import a book first.") }
+                items(books, key = { it.first }) { (id, name) ->
+                    TextButton({
+                        open = false
+                        scope.launch {
+                            runCatching { stars.set(id, q, id !in starred); starred = stars.starredIn(q) }
+                                .onFailure { Toast.makeText(context, it.message ?: "Could not star", Toast.LENGTH_LONG).show() }
+                        }
+                    }, Modifier.fillMaxWidth()) { Text(if (id in starred) "★ $name (tap to remove)" else name) }
+                }
+            }
+        },
+    )
 }

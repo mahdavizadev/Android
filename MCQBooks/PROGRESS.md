@@ -57,3 +57,6 @@
 - Submitted questions are not selected again; open exams reserve theirs; reset per subject.
 - Score = (correct - wrong/3) / total * 100.
 - Not yet: exam data is not part of the app's progress backup.
+
+## 1.10.0: star from exams
+- ☆ in an exam and in results asks which book each time; the question is copied into that book's "From exams" chapter (999) as starred. Existing rows are not renumbered; no schema change.

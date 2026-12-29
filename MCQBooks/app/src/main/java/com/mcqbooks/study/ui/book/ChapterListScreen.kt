@@ -480,7 +480,7 @@ fun ChapterListScreen(
 
 @Composable
 private fun chapterTitle(chapter: Int): String =
-    if (chapter == 0) stringResource(R.string.ui_chapter_zero) else stringResource(R.string.chapter, chapter)
+    if (chapter == com.mcqbooks.study.data.exam.EXAM_CHAPTER) "From exams" else if (chapter == 0) stringResource(R.string.ui_chapter_zero) else stringResource(R.string.chapter, chapter)
 
 /** The hero of the screen: the whole book at a glance and the one primary action. */
 @Composable
