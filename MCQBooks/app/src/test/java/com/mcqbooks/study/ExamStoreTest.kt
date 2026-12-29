@@ -59,11 +59,11 @@ class ExamStoreTest {
         val store = ExamStore(tmp.newFolder())
         store.importZip(zip(), false)
         val first = store.build("x", mapOf("Surgery" to (null to 1)), null)
-        val single = store.buildSingle("Surgery")!!
-        assertEquals("Surgery – single", single.name)
+        val single = store.single("Surgery").single()
+        assertEquals("Surgery-single", single.name)
         assertEquals(3, single.ids.size)
         assertFalse(first.ids.single() in single.ids)
-        assertNull(store.buildSingle("Surgery"))
+        assertTrue(store.single("Surgery").isEmpty())
     }
 
     @Test fun quickExams() {

@@ -63,3 +63,4 @@
 
 ## 1.11.0: fast single-subject exams
 - Build screen: "All N as one exam" per subject (follows the topic filter) and "One exam for every subject". Unused questions only.
+- ⚡ Quick exam (Exams screen): proportional mix (20/50/100), single-subject in optional parts, and a review of last-attempt mistakes.

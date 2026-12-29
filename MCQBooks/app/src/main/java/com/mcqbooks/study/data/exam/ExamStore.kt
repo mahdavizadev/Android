@@ -132,20 +132,12 @@ class ExamStore(private val dir: File) {
         return Exam(nextId(), name, ids, secondsLeft = minutes?.times(60)).also { list.add(it); save() }
     }
 
-    /** Every unused question of one subject (or one of its topics) as its own exam; null when none are left. */
-    @Synchronized fun buildSingle(subject: String, topic: String? = null, minutes: Int? = null): Exam? {
-        val count = available().count { it.subject == subject && (topic == null || it.topic == topic) }
-        if (count == 0) return null
-        val name = subject + (topic?.let { " ($it)" } ?: "") + " – single"
-        return build(name, mapOf(subject to (topic to count)), minutes)
-    }
-
     /** Every unused question of a subject as "Subject-single", optionally cut into parts of [partSize]. */
-    @Synchronized fun single(subject: String, partSize: Int?): List<Exam> {
-        val ids = available().filter { it.subject == subject }.sortedWith(compareBy({ it.id.substringBeforeLast('-') }, { it.number })).map { it.id }
+    @Synchronized fun single(subject: String, partSize: Int? = null, topic: String? = null, minutes: Int? = null): List<Exam> {
+        val ids = available().filter { it.subject == subject && (topic == null || it.topic == topic) }.sortedWith(compareBy({ it.id.substringBeforeLast('-') }, { it.number })).map { it.id }
         val parts = if (ids.isEmpty()) emptyList() else ids.chunked(partSize?.takeIf { it > 0 } ?: ids.size)
         return parts.mapIndexed { i, part ->
-            Exam(nextId(), "$subject-single" + if (parts.size > 1) " ${i + 1}/${parts.size}" else "", part).also { list.add(it) }
+            Exam(nextId(), "$subject-single" + (topic?.let { " ($it)" } ?: "") + if (parts.size > 1) " ${i + 1}/${parts.size}" else "", part, secondsLeft = minutes?.times(60)).also { list.add(it) }
         }.also { if (it.isNotEmpty()) save() }
     }
 

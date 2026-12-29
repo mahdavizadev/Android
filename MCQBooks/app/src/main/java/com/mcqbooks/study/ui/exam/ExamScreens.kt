@@ -193,7 +193,7 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
                     }
                     NumberField(counts[subject].orEmpty(), "How many") { counts[subject] = it }
                     val all = mine.count { topic == null || it.topic == topic }
-                    Button({ store.buildSingle(subject, topic, timer())?.let { onCreated(it.id) } }, Modifier.fillMaxWidth(), enabled = all > 0) {
+                    Button({ store.single(subject, topic = topic, minutes = timer()).firstOrNull()?.let { onCreated(it.id) } }, Modifier.fillMaxWidth(), enabled = all > 0) {
                         Text("⚡ All $all as one exam")
                     }
                 }
@@ -212,7 +212,7 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
     if (everySubject) Confirm(
         "Create a single-subject exam from all unused questions of each subject? They stay reserved until you submit or delete those exams.",
         { everySubject = false },
-    ) { store.subjects().forEach { store.buildSingle(it, minutes = timer()) }; onBack() }
+    ) { store.subjects().forEach { store.single(it, minutes = timer()) }; onBack() }
     resetting?.let { s ->
         Confirm("Make all used $s questions available again?", { resetting = null }) { store.reset(s); free = store.available() }
     }
