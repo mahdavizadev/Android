@@ -66,6 +66,18 @@ class ExamStoreTest {
         assertNull(store.buildSingle("Surgery"))
     }
 
+    @Test fun quickExams() {
+        val store = ExamStore(tmp.newFolder())
+        store.importZip(zip(), false)
+        assertEquals(2, store.mix(2).ids.size)
+        val parts = store.single("Surgery", 1)
+        assertEquals(listOf("Surgery-single 1/2", "Surgery-single 2/2"), parts.map { it.name })
+        assertTrue(store.available().isEmpty())
+        assertTrue(store.single("Surgery", null).isEmpty())
+        store.submit(parts[0].id) // left blank, so it counts as a mistake
+        assertEquals(parts[0].ids, store.reviewMissed()!!.ids)
+    }
+
     @Test fun negativeMarking() {
         val store = ExamStore(tmp.newFolder())
         store.importZip(zip(), false)

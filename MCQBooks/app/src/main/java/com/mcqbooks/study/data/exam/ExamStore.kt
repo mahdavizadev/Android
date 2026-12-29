@@ -140,6 +140,40 @@ class ExamStore(private val dir: File) {
         return build(name, mapOf(subject to (topic to count)), minutes)
     }
 
+    /** Every unused question of a subject as "Subject-single", optionally cut into parts of [partSize]. */
+    @Synchronized fun single(subject: String, partSize: Int?): List<Exam> {
+        val ids = available().filter { it.subject == subject }.sortedWith(compareBy({ it.id.substringBeforeLast('-') }, { it.number })).map { it.id }
+        val parts = if (ids.isEmpty()) emptyList() else ids.chunked(partSize?.takeIf { it > 0 } ?: ids.size)
+        return parts.mapIndexed { i, part ->
+            Exam(nextId(), "$subject-single" + if (parts.size > 1) " ${i + 1}/${parts.size}" else "", part).also { list.add(it) }
+        }.also { if (it.isNotEmpty()) save() }
+    }
+
+    /** [total] unused questions, shared between subjects in proportion to what each has left. */
+    @Synchronized fun mix(total: Int, random: Random = Random): Exam {
+        val left = available().groupingBy { it.subject }.eachCount()
+        val sum = left.values.sum()
+        require(total in 1..sum) { "Only $sum unused questions are left" }
+        val share = left.mapValues { total * it.value / sum }.toMutableMap()
+        left.keys.sortedByDescending { total * left.getValue(it) % sum }.take(total - share.values.sum())
+            .forEach { share[it] = share.getValue(it) + 1 }
+        return build("Mix $total", share.mapValues { null to it.value }, null, random)
+    }
+
+    /** Questions that were wrong or blank the last time they were submitted. */
+    @Synchronized fun missed(): List<String> {
+        val latest = LinkedHashMap<String, Boolean>()
+        list.filter { it.submittedAt != null }.sortedBy { it.submittedAt }.forEach { e ->
+            e.ids.forEach { id -> cache[id]?.correct?.let { latest[id] = e.answers[id] != it } }
+        }
+        return latest.filterValues { it }.keys.toList()
+    }
+
+    @Synchronized fun reviewMissed(random: Random = Random): Exam? {
+        val ids = missed().shuffled(random)
+        return if (ids.isEmpty()) null else Exam(nextId(), "My mistakes", ids).also { list.add(it); save() }
+    }
+
     @Synchronized fun update(exam: Exam) {
         val i = list.indexOfFirst { it.id == exam.id }
         if (i >= 0 && list[i].submittedAt == null) { list[i] = exam; save() }

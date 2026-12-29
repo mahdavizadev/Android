@@ -89,6 +89,7 @@ private fun Home(store: ExamStore, onBack: () -> Unit, onBuild: () -> Unit, onOp
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<Exam?>(null) }
+    var quick by remember { mutableStateOf(false) }
     var exams by remember { mutableStateOf(store.exams()) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -111,6 +112,7 @@ private fun Home(store: ExamStore, onBack: () -> Unit, onBuild: () -> Unit, onOp
             TextButton(onBack) { Text("← Library") }
             Button({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import question banks (ZIP)") }
             OutlinedButton({ pick(true) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import ready-made exams (ZIP)") }
+            Button({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { Text("⚡ Quick exam") }
             Button(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text("Build a new exam") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val bad = store.unanswerable()
@@ -134,6 +136,7 @@ private fun Home(store: ExamStore, onBack: () -> Unit, onBuild: () -> Unit, onOp
             }
         }
     }
+    if (quick) Quick(store, { quick = false; exams = store.exams() }, onOpen)
     deleting?.let { e ->
         Confirm("Delete \"${e.name}\"?", { deleting = null }) { store.delete(e.id); exams = store.exams() }
     }
@@ -418,6 +421,49 @@ private fun Star(store: ExamStore, q: Q) {
                         }
                     }, Modifier.fillMaxWidth()) { Text(if (id in starred) "★ $name (tap to remove)" else name) }
                 }
+            }
+        },
+    )
+}
+
+/** One-tap exams. A single new exam opens at once; several are just added to the list. */
+@Composable
+private fun Quick(store: ExamStore, onClose: () -> Unit, onOpen: (Long) -> Unit) {
+    var part by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val left = remember { store.available().groupingBy { it.subject }.eachCount().toSortedMap() }
+    val missed = remember { store.missed().size }
+    fun done(made: List<Exam>) {
+        onClose()
+        made.singleOrNull()?.let { onOpen(it.id) }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClose) { Text("Cancel") } },
+        title = { Text("Quick exam") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Mixed, all subjects")
+                Row {
+                    listOf(20, 50, 100).forEach { n ->
+                        TextButton({
+                            runCatching { store.mix(n) }.onSuccess { done(listOf(it)) }.onFailure { error = it.message }
+                        }) { Text("$n") }
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                TextButton({ done(listOfNotNull(store.reviewMissed())) }, enabled = missed > 0) { Text("Review my mistakes ($missed)") }
+                HorizontalDivider()
+                Text("One subject, all its unused questions")
+                NumberField(part, "Split into parts of (optional)") { part = it }
+                left.forEach { (subject, n) ->
+                    TextButton({ done(store.single(subject, part.toIntOrNull())) }) { Text("$subject ($n)") }
+                }
+                if (left.size > 1) OutlinedButton({
+                    val made = left.keys.flatMap { store.single(it, part.toIntOrNull()) }
+                    done(made)
+                }) { Text("Create one for every subject") }
+                if (left.isEmpty()) Text("No unused questions left.")
             }
         },
     )
