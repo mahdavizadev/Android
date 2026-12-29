@@ -88,6 +88,7 @@ fun LibraryScreen(
     onOpenBook: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenFacts: () -> Unit,
+    onOpenExams: () -> Unit,
 ) {
     val books by viewModel.libraryBooks.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
@@ -187,6 +188,7 @@ fun LibraryScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onOpenExams) { Text("Exams") }
                         TextButton(onClick = onOpenFacts) { Text("Facts") }
                         IconButton(onClick = { showQuestionSearch = true }) {
                             Icon(

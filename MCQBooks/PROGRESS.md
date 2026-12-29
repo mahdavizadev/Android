@@ -50,3 +50,10 @@
 - Same tap on table cells; "70" button; Hide in whole-book tables; "Review tables" step.
 - Book sizes from PAGES.txt (Menu); hidden text shows as blanks; fewer database reloads.
 - No database schema change.
+
+## 1.9.0: exam banks and custom exams (29 Dec 2026)
+- Library > Exams. Import ZIPs (bank.json + images/) as question banks or as ready-made exams.
+- Data lives in files/exams (questions.json, state.json, images); mcq.db and its schema are unchanged.
+- Submitted questions are not selected again; open exams reserve theirs; reset per subject.
+- Score = (correct - wrong/3) / total * 100.
+- Not yet: exam data is not part of the app's progress backup.

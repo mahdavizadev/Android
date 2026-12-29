@@ -13,6 +13,7 @@ on:
       - mcq-books/facts-share-speed-ui-2026-12-27
       - mcq-books/facts-review-fixes-2026-12-27
       - mcq-books/study-rounds-facts-rounds-2026-12-28
+      - mcq-books/exam-banks-2026-12-29
     paths:
       - ".github/workflows/mcq-books-build.yml"
       - "MCQBooks/**"
@@ -67,8 +68,8 @@ jobs:
           APK=$(find MCQBooks/app/build/outputs/apk/release -name '*.apk' -print -quit)
           test -n "$APK"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.mcqbooks.study'"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "versionCode='38' versionName='1.8.0'" || {
-            echo "Expected versionCode 38 / versionName 1.8.0"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "versionCode='39' versionName='1.9.0'" || {
+            echo "Expected versionCode 39 / versionName 1.9.0"
             "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | head -5
             exit 1
           }
@@ -77,12 +78,12 @@ jobs:
           ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           EXPECTED_CERT="d67606729d292db4a6f3d3687e7f34eb5eb00e00982784bec59554ad384c10c6"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-          echo "Application ID, version 38 / 1.8.0, and fixed signing certificate verified: $ACTUAL_CERT"
+          echo "Application ID, version 39 / 1.9.0, and fixed signing certificate verified: $ACTUAL_CERT"
 
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.8.0-APK
+          name: MCQ-Books-1.9.0-APK
           path: MCQBooks/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -117,7 +118,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.8.0-emulator-test-reports
+          name: MCQ-Books-1.9.0-emulator-test-reports
           path: |
             MCQBooks/app/build/outputs/androidTest-results/connected/debug/**/*.xml
             MCQBooks/app/build/reports/androidTests/connected/debug/**

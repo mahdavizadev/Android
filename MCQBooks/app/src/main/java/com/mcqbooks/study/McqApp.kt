@@ -21,6 +21,7 @@ class McqApp : Application() {
     val importManager: ImportManager by lazy { ImportManager(this, database) }
     val progressStore: ProgressStore by lazy { ProgressStore(this, database) }
     val facts: FactsRepository by lazy { FactsRepository(this, database) }
+    val exams by lazy { com.mcqbooks.study.data.exam.ExamStore(java.io.File(filesDir, "exams")) }
     val settings: Settings by lazy { Settings(this) }
     val library: LibraryRepository by lazy { LibraryRepositoryImpl(this, database) }
     val engine: ExtractionEngine by lazy { ExtractionEngine(this, database, library) }

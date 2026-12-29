@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import com.mcqbooks.study.ui.book.BookViewModel
+import com.mcqbooks.study.ui.exam.ExamsScreen
 import com.mcqbooks.study.ui.book.ChapterListScreen
 import com.mcqbooks.study.ui.browse.BrowseScreen
 import com.mcqbooks.study.ui.fix.ChapterManagerScreen
@@ -32,6 +33,7 @@ fun AppRoot(
     settingsViewModel: SettingsViewModel,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showExams by rememberSaveable { mutableStateOf(false) }
     var showFacts by rememberSaveable { mutableStateOf(false) }
     var bookId by rememberSaveable { mutableStateOf<Long?>(null) }
     var browseChapter by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -47,6 +49,11 @@ fun AppRoot(
     val manage = manageChapter
     val viewer = viewerPage
     when {
+        showExams -> {
+            BackHandler { showExams = false }
+            stateHolder.SaveableStateProvider("exams") { ExamsScreen(onBack = { showExams = false }) }
+        }
+
         showFacts -> {
             BackHandler { showFacts = false }
             stateHolder.SaveableStateProvider("facts") { FactsReaderScreen(onBack = { showFacts = false }) }
@@ -65,6 +72,7 @@ fun AppRoot(
                 onOpenBook = { bookId = it },
                 onOpenSettings = { showSettings = true },
                 onOpenFacts = { showFacts = true },
+                onOpenExams = { showExams = true },
             )
         }
 
