@@ -5,6 +5,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -145,5 +154,57 @@ fun rememberTick(enabled: Boolean): () -> Unit {
             if (enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
         tick
+    }
+}
+
+/**
+ * One action of a top or bottom bar, the same in MCQ and Facts: an icon (or a short glyph such
+ * as "70") over a short label, with a tap area of at least 44 x 48 dp.
+ */
+@Composable
+fun BarAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: Int? = null,
+    glyph: String = "",
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    description: String? = null,
+    minWidth: Dp = 44.dp,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val color = when {
+        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+        selected -> scheme.primary
+        else -> scheme.onSurfaceVariant
+    }
+    Column(
+        modifier = modifier
+            .widthIn(min = minWidth)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) scheme.primaryContainer.copy(alpha = 0.6f) else scheme.surface.copy(alpha = 0f))
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) Icon(painterResource(icon), contentDescription = description, tint = color, modifier = Modifier.size(22.dp))
+        else Text(glyph, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = color, maxLines = 1, softWrap = false)
+    }
+}
+
+/** The bottom bar of the study screen and of a Facts chapter. It takes its own space, so it covers nothing. */
+@Composable
+fun BottomActionBar(content: @Composable RowScope.() -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
     }
 }

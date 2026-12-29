@@ -53,6 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mcqbooks.study.McqApp
+import com.mcqbooks.study.R
+import com.mcqbooks.study.ui.common.BarAction
+import com.mcqbooks.study.ui.common.BottomActionBar
 import com.mcqbooks.study.CrashReportStore
 import com.mcqbooks.study.data.db.FactEntity
 import com.mcqbooks.study.data.db.FactStudiedEntity
@@ -700,8 +703,9 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             val name = book
             if (!search && !deletedView && !tablesView && chapter >= 0 && name != null) {
                 val index = chapters.indexOfFirst { it.number == chapter }
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { if (index > 0) openChapter(name, chapters[index - 1].number) }, enabled = index > 0) { Text("Previous") }
+                BottomActionBar {
+                    BarAction(label = "Previous", icon = R.drawable.ic_study_prev, enabled = index > 0,
+                        onClick = { if (index > 0) openChapter(name, chapters[index - 1].number) }, modifier = Modifier.weight(1f))
                     Button(onClick = {
                         val number = chapter
                         val atRound = round
@@ -731,46 +735,58 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 refreshMarks()
                             }
                         }
-                    }) { Text(if (done) "Done ✓ (undo)" else "Done") }
-                    TextButton(onClick = { if (index < chapters.lastIndex) openChapter(name, chapters[index + 1].number) }, enabled = index < chapters.lastIndex) { Text("Next") }
+                    }, modifier = Modifier.weight(1.6f).heightIn(min = 48.dp)) { Text(if (done) "Done ✓ (undo)" else "Done", maxLines = 1) }
+                    BarAction(label = "Next", icon = R.drawable.ic_study_next, enabled = index < chapters.lastIndex,
+                        onClick = { if (index < chapters.lastIndex) openChapter(name, chapters[index + 1].number) }, modifier = Modifier.weight(1f))
                 }
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (chapter < 0 || showToolbar || search || deletedView || tablesView) Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
-                        if (deletedView) deletedView = false
-                        else if (search) { search = false; query = "" }
-                        else if (returnToSearch && chapter >= 0) backToSearch()
-                        else if (chapter == -2) { chapter = -1; selectedTableName = null; tablesView = true }
-                        else if (chapter >= 0) chapter = -1
-                        else if (tablesView) { tablesView = false; tablesBookChoice = null }
-                        else if (book != null) book = null
-                        else onBack()
-                    }) { Text(if (search || deletedView || chapter != -1 || book != null || tablesView) "‹ Back" else "Close") }
+            if (chapter < 0 || showToolbar || search || deletedView || tablesView) Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val inner = search || deletedView || chapter != -1 || book != null || tablesView
+                BarAction(label = if (inner) "Back" else "Close", icon = R.drawable.ic_back, onClick = {
+                    if (deletedView) deletedView = false
+                    else if (search) { search = false; query = "" }
+                    else if (returnToSearch && chapter >= 0) backToSearch()
+                    else if (chapter == -2) { chapter = -1; selectedTableName = null; tablesView = true }
+                    else if (chapter >= 0) chapter = -1
+                    else if (tablesView) { tablesView = false; tablesBookChoice = null }
+                    else if (book != null) book = null
+                    else onBack()
+                })
+                Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                     Text(
                         when { deletedView -> "Deleted"; search -> "Search"; tablesView && tablesBookChoice == null -> "Tables · Choose book"; tablesView -> if (tablesBookChoice == ALL_BOOKS_TABLES) "Tables · All books" else "Tables · ${tablesBookChoice}"; chapter == -2 -> "Table: ${selectedTableName.orEmpty()}"; chapter >= 0 -> "Ch $chapter: ${embeddedBidiText(currentChapter?.title.orEmpty())}"; book != null -> book!!; else -> "Facts" },
-                        Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
+                        fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
-                    if (chapter >= 0 && book != null) {
+                    val count = if (chapter >= 0 && book != null) {
                         val bookFacts = byBook[book].orEmpty().filterNot { it.id in hidden }
-                        Text("${bookFacts.count { it.id in studiedIds }}/${bookFacts.size}", style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp))
-                    }
+                        " · ${bookFacts.count { it.id in studiedIds }}/${bookFacts.size}"
+                    } else ""
+                    Text("R$round$count", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 }
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (chapter != -1 && !search) TextButton(onClick = { hide = !hide; repo.setHideMode(hide) }) { Text(if (hide) "Show" else "Hide") }
-                    if (!search) TextButton(onClick = { deletedView = false; search = true }) { Text("Search") }
-                    if (chapter == -1 && !tablesView && !search) TextButton(onClick = { tablesBookChoice = book; tablesView = true }) { Text("Tables") }
-                    if (chapter >= 0) TextButton(onClick = { showSizes = true }) { Text("70: ≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70") }
-                    if (chapter >= 0) TextButton(onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() }) { Text(if (focusChoice) "Focus ✓" else "Focus") }
-                    Text("R$round", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = 4.dp))
-                    TextButton(onClick = { menu = true }) { Text("Menu") }
-                }
+                if (chapter != -1 && !search) BarAction(
+                    label = if (hide) "Show" else "Hide",
+                    icon = if (hide) R.drawable.ic_facts_show else R.drawable.ic_facts_hide,
+                    selected = hide,
+                    onClick = { hide = !hide; repo.setHideMode(hide) },
+                )
+                if (!search) BarAction(label = "Search", icon = R.drawable.ic_facts_search, onClick = { deletedView = false; search = true })
+                if (chapter == -1 && !tablesView && !search) BarAction(label = "Tables", icon = R.drawable.ic_facts_tables, onClick = { tablesBookChoice = book; tablesView = true })
+                if (chapter >= 0) BarAction(
+                    label = "≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70", glyph = "70",
+                    description = "Book sizes", onClick = { showSizes = true },
+                )
+                if (chapter >= 0) BarAction(
+                    label = "Focus", icon = R.drawable.ic_facts_focus, selected = focusChoice,
+                    onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() },
+                )
+                BarAction(label = "Menu", icon = R.drawable.ic_study_more, onClick = { menu = true })
             }
             when {
                 deletedView -> {
@@ -791,7 +807,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 }
                 search -> {
                     ReaderField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), label = "Search facts", singleLine = true)
-                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box {
                             FilterChip(selected = searchBook != null, onClick = { bookMenu = true }, label = { Text(searchBook ?: "All books") })
                             DropdownMenu(bookMenu, { bookMenu = false }) {

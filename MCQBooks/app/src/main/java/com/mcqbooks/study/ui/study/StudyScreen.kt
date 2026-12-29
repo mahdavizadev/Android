@@ -1,5 +1,8 @@
 package com.mcqbooks.study.ui.study
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.mcqbooks.study.ui.common.BarAction
+import com.mcqbooks.study.ui.common.BottomActionBar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,11 +14,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,7 +48,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -196,7 +194,7 @@ fun StudyScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 96.dp),
+                .padding(bottom = 72.dp),
         )
     }
 }
@@ -264,7 +262,6 @@ private fun StudyPager(
     var menuOpen by remember { mutableStateOf(false) }
     var jumpOpen by remember { mutableStateOf(false) }
     var answerDialogOpen by rememberSaveable { mutableStateOf(false) }
-    var starAtBottom by rememberSaveable { mutableStateOf(false) }
     var integrityEditorQuestionId by rememberSaveable { mutableStateOf<String?>(null) }
     // Study controls are persistent: never auto-hide them after inactivity or a tap.
     val showChrome = true
@@ -295,10 +292,11 @@ private fun StudyPager(
         label = "progress",
     )
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 68.dp
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+    val bottomInset = 12.dp
     val starLabel = stringResource(if (question.starred) R.string.unstar else R.string.star)
 
-    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+    Box(Modifier.weight(1f).fillMaxWidth()) {
         HorizontalPager(
             state = pagerState,
             // Composes the neighbours too, which preloads the next question's image.
@@ -321,10 +319,6 @@ private fun StudyPager(
                 onIntegrityFix = { integrityEditorQuestionId = item.questionId },
                 hasOptions = tappable[item.questionId],
                 onHasOptions = { tappable[item.questionId] = it },
-                onShowAnswer = {
-                    viewModel.markAnswered(item)
-                    revealedId = item.questionId
-                },
                 onOptionSelected = { label, correct ->
                     viewModel.markAnswered(item)
                     revealedId = item.questionId
@@ -417,37 +411,6 @@ private fun StudyPager(
                         }
                     }
                 }
-                if (!starAtBottom) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    this@Row.AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) {
-                        ChromeCircle {
-                            IconButton(
-                                onClick = { onStarToggle(question) },
-                                modifier = Modifier.size(52.dp),
-                            ) {
-                                AnimatedContent(
-                                    targetState = question.starred,
-                                    transitionSpec = {
-                                        (scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn()) togetherWith
-                                            (scaleOut() + fadeOut())
-                                    },
-                                    label = "star",
-                                ) { starred ->
-                                    Icon(
-                                        painter = painterResource(
-                                            if (starred) R.drawable.ic_study_star_filled else R.drawable.ic_study_star_outline,
-                                        ),
-                                        contentDescription = starLabel,
-                                        tint = if (starred) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     this@Row.AnimatedVisibility(visible = showChrome || menuOpen, enter = fadeIn(), exit = fadeOut()) {
                         ChromeCircle {
@@ -460,10 +423,6 @@ private fun StudyPager(
                         }
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (starAtBottom) "Move star button to top" else "Move star button to bottom") },
-                            onClick = { starAtBottom = !starAtBottom; menuOpen = false },
-                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.study_jump)) },
                             onClick = {
@@ -504,69 +463,51 @@ private fun StudyPager(
             }
         }
 
-        if (starAtBottom) {
-            Box(
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = Dimens.md, bottom = Dimens.lg),
-            ) {
-                ChromeCircle {
-                    IconButton(onClick = { thump(); viewModel.toggleStar(question) }) {
-                        Icon(
-                            painter = painterResource(if (question.starred) R.drawable.ic_study_star_filled else R.drawable.ic_study_star_outline),
-                            contentDescription = starLabel,
-                            tint = if (question.starred) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
-        }
+    }
 
-        // Fixed upper-right navigation controls.
-        AnimatedVisibility(
-            visible = showChrome,
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 52.dp, end = Dimens.sm),
-            enter = slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(Dimens.corner),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier
-                    .padding(horizontal = Dimens.xs, vertical = Dimens.xs),
-            ) {
-                Row(
-                    modifier = Modifier.padding(Dimens.sm),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            tick()
-                            scope.launch { pagerState.animateScrollToPage(page - 1) }
-                        },
-                        enabled = page > 0,
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_study_prev),
-                            contentDescription = stringResource(R.string.previous),
-                        )
-                    }
-                    FilledTonalIconButton(
-                        onClick = {
-                            tick()
-                            scope.launch { pagerState.animateScrollToPage(page + 1) }
-                        },
-                        enabled = page < items.lastIndex,
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_study_next),
-                            contentDescription = stringResource(R.string.next),
-                        )
-                    }
-                }
+    // One thumb: previous, star, show answer (only when there is nothing to tap) and next.
+    // The slots keep their places, so buttons never move under the thumb.
+    BottomActionBar {
+        BarAction(
+            label = stringResource(R.string.previous),
+            icon = R.drawable.ic_study_prev,
+            enabled = page > 0,
+            onClick = {
+                tick()
+                scope.launch { pagerState.animateScrollToPage(page - 1) }
+            },
+            modifier = Modifier.weight(1f),
+        )
+        BarAction(
+            label = starLabel,
+            icon = if (question.starred) R.drawable.ic_study_star_filled else R.drawable.ic_study_star_outline,
+            selected = question.starred,
+            onClick = { onStarToggle(question) },
+            modifier = Modifier.weight(1f),
+        )
+        Box(Modifier.weight(1.6f), contentAlignment = Alignment.Center) {
+            if (tappable[question.questionId] == false && !revealed) {
+                Button(
+                    onClick = {
+                        viewModel.markAnswered(question)
+                        revealedId = question.questionId
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Show answer", maxLines = 1) }
             }
         }
+        BarAction(
+            label = stringResource(R.string.next),
+            icon = R.drawable.ic_study_next,
+            enabled = page < items.lastIndex,
+            onClick = {
+                tick()
+                scope.launch { pagerState.animateScrollToPage(page + 1) }
+            },
+            modifier = Modifier.weight(1f),
+        )
+    }
     }
 
     if (jumpOpen) {
@@ -682,7 +623,6 @@ private fun QuestionPage(
     onOptionSelected: (String, Boolean) -> Unit,
     hasOptions: Boolean?,
     onHasOptions: (Boolean) -> Unit,
-    onShowAnswer: () -> Unit,
 ) {
     val scale = remember { mutableFloatStateOf(1f) }
     val vertical = rememberScrollState()
@@ -780,12 +720,6 @@ private fun QuestionPage(
                     modifier = Modifier.heightIn(min = 120.dp),
                 )
             }
-        }
-        if (hasOptions == false && !revealed) {
-            Button(
-                onClick = onShowAnswer,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.md, vertical = Dimens.sm).heightIn(min = 52.dp),
-            ) { Text("Show answer") }
         }
         val structuredTextQuestion = question.imagePath?.startsWith("images/text_") == true
         AnimatedVisibility(
