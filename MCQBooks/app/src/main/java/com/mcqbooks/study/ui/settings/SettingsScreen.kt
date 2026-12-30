@@ -410,7 +410,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 McqTextButton(
                     enabled = selectedBook != null && chapterText.toIntOrNull()?.let { it > 0 } == true && afterText.toIntOrNull() != null && aiJson.isNotBlank(),
                     onClick = {
-                        val book = selectedBook ?: return@TextButton
+                        val book = selectedBook ?: return@McqTextButton
                         viewModel.addAiQuestion(book.id, chapterText.toInt(), afterText.toInt(), aiJson)
                         showRecoveryDialog = false
                         aiJson = ""

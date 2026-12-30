@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.study
 
+import androidx.compose.foundation.layout.size
 import com.mcqbooks.study.ui.common.McqIcon
 import com.mcqbooks.study.R
 import com.mcqbooks.study.ui.theme.status

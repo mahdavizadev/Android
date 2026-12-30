@@ -188,7 +188,7 @@ fun TextQuestionEditorSheet(
             },
             confirmButton = {
                 McqTextButton(onClick = {
-                    val chapter = selectedChapter ?: return@TextButton
+                    val chapter = selectedChapter ?: return@McqTextButton
                     scope.launch {
                         runCatching {
                             if (adding) viewModel.addTextQuestion(
@@ -220,7 +220,7 @@ fun TextQuestionEditorSheet(
             },
             confirmButton = {
                 McqTextButton(onClick = {
-                    val chapter = selectedChapter ?: return@TextButton
+                    val chapter = selectedChapter ?: return@McqTextButton
                     scope.launch {
                         runCatching {
                             val root = JSONObject(aiJson.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
