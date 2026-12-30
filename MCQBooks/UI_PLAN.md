@@ -6,7 +6,7 @@
 - [x] 3. Fonts (1.16.0, green build d4ea357; next: step 4)
 - [x] 4. Colors (1.17.0, green build e3c64ac; next: step 5)
 - [x] 5. Icons and shared parts (1.18.0, green build run 379. Empty states and one main button per screen come with steps 7-10. Spoken descriptions and 48dp of old controls not fully checked: check in step 14; next: step 6)
-- [ ] 6. Bottom tabs (code done, 1.19.0: ui/AppRoot.kt has a Screen back stack; tabs show only on the four tab roots; Exams and Facts buttons and the Exams "Library" back button are replaced by the tabs; add PDF and book list are on Books. Waiting for green build; next: step 7)
+- [x] 6. Bottom tabs (code done, 1.19.0: ui/AppRoot.kt has a Screen back stack; tabs show only on the four tab roots; Exams and Facts buttons and the Exams "Library" back button are replaced by the tabs; add PDF and book list are on Books. Green build run 380; next: step 7)
 - [ ] 7. Today screen
 - [ ] 8. Books and chapters
 - [ ] 9. Question screen
