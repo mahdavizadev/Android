@@ -17,6 +17,7 @@ on:
       - mcq-books/daily-plan-2026-12-30
       - mcq-books/exam-groups-2026-12-30
       - mcq-books/design-2027
+      - main
     paths:
       - ".github/workflows/mcq-books-build.yml"
       - "MCQBooks/**"
