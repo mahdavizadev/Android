@@ -10,7 +10,7 @@
 - [x] 7. Today screen (code done, 1.20.0: ring, one main button, continue studying, rows; Fewer / More / Skip book / Rebuild are in "Adjust today"; TodayViewModel. Green build run 382; 1.20.1 makes it compact after a phone screenshot; next: step 8)
 - [x] 8. Books and chapters (code done, 1.21.0: Books totals line, search, filter and sort row, book rows with a menu for Rename; list logic in ui/library/LibraryList.kt; chapter summary header and rows; study options have All / Starred / Not seen / order, the rest under More options, last choice remembered. Green build run 384. Not checked on a phone; next: step 9)
 - [x] 9. Question screen (code done, 1.22.0: header, one card, text direction, Show answer always in the bar, end summary with Practise wrong ones / Next chapter, "next after right answer" setting. Green build run 385. Not checked on a phone; next: step 10)
-- [ ] 10. Exams (1.23.0 code pushed, waiting for the build)
+- [x] 10. Exams (1.23.0: clock-based timer, Pause and exit, screen stays on, number grid, study-style question design, grouped build screen, one main button. Green build run 387. Not checked on a phone. If Android kills the app during a timed exam, time after that is not counted; next: step 11)
 - [ ] 11. Tidy the Facts code
 - [ ] 12. Facts look
 - [ ] 13. Settings, plan and repair screens
