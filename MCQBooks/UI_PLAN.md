@@ -14,6 +14,12 @@
 - [x] 11. Tidy the Facts code (1.24.0: reader split into ViewModel, UI state, frame/actions and view files; no test changed; green build run 388, run 387 was the before run. Old FactsScreen.kt kept: owner has not agreed to delete it. Only it has: Today page-range review, By drug, Easy to forget, Pathology, Forgot marks, table-name search, type and Mine search filters, topic-done review, type/stars/drugs when editing. Next: step 12)
 - [x] 12. Facts look (1.25.0, green build run 390 on 74bb726, incl. unit and emulator tests. Not checked on a phone. Same PDF sample: phone font 13 pages (lines 11, tables 2); Vazirmatn or Estedad 17 pages (lines 15, tables 2). Owner to decide if the PDF should be tighter; next: step 13)
 - [ ] 13. Settings, plan and repair screens
+  - Part 1 done (green build run 392, still 1.25.0): Settings groups (Appearance with color circles, Studying, Backup, Tools, About);
+    Plan settings, calendar and stats use the same top bar, cards and switch rows; arrow icons for Up / Down / Top; their text is in
+    res/values/strings_settings.xml (weekday names are still in code).
+  - Left: chapter manager, page viewer, browse grid and question editor with shared parts; chapter map, add question and
+    Markdown import as full screens with numbered steps; clearer error messages; move the rest of the English text to strings;
+    then raise the version.
 - [ ] 14. Final check and merge (then make the repo private again: public since 30 Dec 2026)
 
 ## Phone test list (give this to me when all steps are done)
@@ -34,6 +40,8 @@ Export progress and back up Facts and exams first. Add to this list after every 
 
 - Step 12: bottom bar (Search, Tables, 70, Focus, Menu), Round chip at top, menu groups, studied mark / star / 70 / Hard,
   table headers and shading, save a PDF and compare its page count with an old one.
+- Step 13 part 1: every Settings control and backup button; color circles; Plan settings save and cancel, move books;
+  exam calendar add / edit / delete; stats.
 
 ## Nothing-removed list
 Check this after every step. A button may move; it must not disappear.
