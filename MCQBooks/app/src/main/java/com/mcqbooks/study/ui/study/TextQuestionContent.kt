@@ -1,6 +1,9 @@
 package com.mcqbooks.study.ui.study
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.style.TextAlign
+import com.mcqbooks.study.ui.theme.Dimens
 import com.mcqbooks.study.ui.common.McqIcon
 import com.mcqbooks.study.R
 import com.mcqbooks.study.ui.theme.status
@@ -83,142 +86,126 @@ internal fun TextQuestionContent(
     }
 
     val size = textSize.questionSp()
+    val line = (if (size <= 16f) 28 else if (size <= 19f) 34 else 40).sp
     val colors = MaterialTheme.colorScheme
     var selectedOptionLabel by remember(questionId) { mutableStateOf<String?>(null) }
     val hasKey = !correctAnswerLabel.isNullOrBlank()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surfaceContainerLowest)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (value.chapterTitle.isNotBlank()) {
-            Surface(
-                color = colors.secondaryContainer.copy(alpha = 0.72f),
-                contentColor = colors.onSecondaryContainer,
-                shape = RoundedCornerShape(50),
-            ) {
-                Text(
-                    text = value.chapterTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-            }
-        }
-
-        // Render the JSON stem as a reading card rather than raw serialized text.
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = colors.surfaceContainerHigh,
-            contentColor = colors.onSurface,
-            shape = RoundedCornerShape(22.dp),
-            tonalElevation = 1.dp,
+    // Persian reads right to left, English left to right.
+    val rightToLeft = remember(value) { isRightToLeftQuestion(listOf(value.stem) + value.options.map { it.text }) }
+    val align = if (rightToLeft) TextAlign.Right else TextAlign.Left
+    fun sideOf(text: String) =
+        if (rightToLeft && hasRightToLeftLetters(text)) TextDirection.Rtl
+        else if (rightToLeft) TextDirection.Ltr
+        else TextDirection.Content
+    CompositionLocalProvider(LocalLayoutDirection provides if (rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.background)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                shape = RoundedCornerShape(Dimens.corner),
+                border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
-                Text(
-                    text = "Question ${value.number}",
-                    color = colors.primary,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = value.stem,
-                    color = colors.onSurface,
-                    fontSize = size.sp,
-                    lineHeight = (if (size <= 16f) 28 else if (size <= 19f) 34 else 40).sp,
-                    fontWeight = FontWeight.Medium,
-                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = listOf("Question ${value.number}", value.chapterTitle)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · "),
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Text(
+                        text = value.stem,
+                        fontSize = size.sp,
+                        lineHeight = line,
+                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyLarge.copy(textDirection = sideOf(value.stem)),
+                        textAlign = align,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-        }
 
-        if (value.options.isNotEmpty()) {
-            Text(
-                text = "Options",
-                color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-            )
-        }
-        value.options.forEach { option ->
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            value.options.forEach { option ->
                 val status = MaterialTheme.status
                 val isCorrect = correctAnswerLabel.matchesOption(option.label)
                 val isSelected = selectedOptionLabel == option.label
                 val showCorrect = (answerRevealed || selectedOptionLabel != null) && isCorrect
+                val showWrong = isSelected && !isCorrect && hasKey
                 val optionBackground = when {
                     isSelected && !hasKey -> colors.secondaryContainer
-                    isSelected && !isCorrect -> colors.errorContainer
+                    showWrong -> colors.errorContainer
                     showCorrect -> status.successContainer
                     else -> colors.surface
                 }
                 val optionForeground = when {
                     isSelected && !hasKey -> colors.onSecondaryContainer
-                    isSelected && !isCorrect -> colors.onErrorContainer
+                    showWrong -> colors.onErrorContainer
                     showCorrect -> status.onSuccessContainer
                     else -> colors.onSurface
                 }
+                val edge = when {
+                    showWrong -> colors.error
+                    showCorrect -> status.success
+                    else -> colors.outlineVariant
+                }
                 Surface(
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = !answerRevealed && selectedOptionLabel == null) {
-                        selectedOptionLabel = option.label
-                        onOptionSelected(option.label, isCorrect)
-                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(enabled = !answerRevealed && selectedOptionLabel == null) {
+                            selectedOptionLabel = option.label
+                            onOptionSelected(option.label, isCorrect)
+                        },
                     color = optionBackground,
                     contentColor = optionForeground,
-                    shape = RoundedCornerShape(17.dp),
-                    tonalElevation = if (isSelected || showCorrect) 2.dp else 1.dp,
+                    shape = RoundedCornerShape(Dimens.cornerSm),
+                    border = BorderStroke(1.dp, edge),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Surface(
-                            color = colors.primaryContainer,
-                            contentColor = colors.onPrimaryContainer,
-                            shape = RoundedCornerShape(11.dp),
-                            modifier = Modifier.heightIn(min = 34.dp),
-                        ) {
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                            )
-                        }
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (showCorrect || showWrong) optionForeground else colors.primary,
+                        )
                         Text(
                             text = option.text,
-                            color = optionForeground,
                             fontSize = size.sp,
-                            lineHeight = (if (size <= 16f) 28 else if (size <= 19f) 34 else 40).sp,
-                            style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                            lineHeight = line,
+                            style = MaterialTheme.typography.bodyLarge.copy(textDirection = sideOf(option.text)),
+                            textAlign = align,
                             modifier = Modifier.weight(1f),
                         )
-                        if (showCorrect || (isSelected && !isCorrect && hasKey)) {
-                            Surface(
-                                color = if (showCorrect) status.success else colors.error,
-                                contentColor = if (showCorrect) status.onSuccess else colors.onError,
-                                shape = RoundedCornerShape(50),
-                            ) {
-                                McqIcon(if (showCorrect) R.drawable.ic_check else R.drawable.ic_close, if (showCorrect) "Right" else "Wrong", Modifier.padding(4.dp).size(18.dp))
-                            }
+                        if (showCorrect || showWrong) {
+                            McqIcon(
+                                if (showCorrect) R.drawable.ic_check else R.drawable.ic_close,
+                                if (showCorrect) "Right" else "Wrong",
+                                Modifier.size(20.dp),
+                                if (showCorrect) status.success else colors.error,
+                            )
                         }
                     }
                 }
             }
-        }
-        if (value.source.isNotBlank()) {
-            Text(
-                text = value.source,
-                color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+            if (value.source.isNotBlank()) {
+                Text(
+                    text = value.source,
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 }
