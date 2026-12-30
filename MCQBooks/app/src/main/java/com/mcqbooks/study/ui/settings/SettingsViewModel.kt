@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as McqApp
@@ -67,6 +69,20 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             )
             "Question ${afterQuestion + 1} added. Following questions in the chapter were renumbered."
         }
+
+    fun backupExams(uri: Uri) = runTask(R.string.exam_backup_failed) {
+        withContext(Dispatchers.IO) {
+            val out = checkNotNull(app.contentResolver.openOutputStream(uri, "wt")) { "Cannot write the file" }
+            app.getString(R.string.exam_backup_done, out.use { app.exams.backup(it) })
+        }
+    }
+
+    fun restoreExams(uri: Uri) = runTask(R.string.exam_restore_failed) {
+        withContext(Dispatchers.IO) {
+            val input = checkNotNull(app.contentResolver.openInputStream(uri)) { "Cannot read the file" }
+            app.getString(R.string.exam_restore_done, input.use { app.exams.restore(it) })
+        }
+    }
 
     fun importProgress(uri: Uri) = runTask(R.string.progress_import_failed) {
         val result = app.progressStore.import(uri)

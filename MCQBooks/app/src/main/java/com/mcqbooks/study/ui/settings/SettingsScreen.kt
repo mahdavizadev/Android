@@ -103,6 +103,17 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         if (uri != null) viewModel.importProgress(uri)
     }
 
+    val examBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri: Uri? ->
+        if (uri != null) viewModel.backupExams(uri)
+    }
+    val examRestoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) viewModel.restoreExams(uri)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -255,6 +266,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
                 ) { Text(stringResource(R.string.study_import)) }
+                FilledTonalButton(
+                    onClick = { examBackupLauncher.launch("mcq-exams-${LocalDate.now()}.zip") },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp),
+                ) { Text(stringResource(R.string.exam_backup)) }
+                FilledTonalButton(
+                    onClick = { examRestoreLauncher.launch(arrayOf("*/*")) },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp),
+                ) { Text(stringResource(R.string.exam_restore)) }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 message?.let {
                     Surface(

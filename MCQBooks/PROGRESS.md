@@ -81,3 +81,8 @@
 ## 1.14.0: exam calendar (30 Dec 2026)
 - data/plan/ExamCalendar.kt, ui/plan/ExamCalendarScreen.kt; stored in plan_meta "calendar", included in progress backup. Next exam is one line on the Today card.
 - Not tested on a phone.
+
+## 1.15.0: exam backup (30 Dec 2026)
+- Branch `mcq-books/design-2027`. Settings > Back up exams / Restore exams (one ZIP from files/exams).
+- Restore merges: it never replaces submitted or newer exam work. state.json is saved on a background thread.
+- Test: ExamBackupTest. Not tested on a phone.

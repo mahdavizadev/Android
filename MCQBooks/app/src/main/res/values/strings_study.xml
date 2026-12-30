@@ -42,6 +42,12 @@
     <string name="study_haptics_note">Small vibrations when you tap and swipe.</string>
     <string name="study_export">Export progress and corrections</string>
     <string name="study_import">Import progress</string>
+    <string name="exam_backup">Back up exams</string>
+    <string name="exam_restore">Restore exams</string>
+    <string name="exam_backup_done">Exam backup saved (%1$d exams).</string>
+    <string name="exam_restore_done">Restore finished: %1$d exams added or updated.</string>
+    <string name="exam_backup_failed">Could not back up exams (%1$s).</string>
+    <string name="exam_restore_failed">Could not restore exams (%1$s).</string>
     <string name="study_data_note">Saves your progress and corrections to a file. Loading a file only adds: nothing is removed, and books that are not on this phone are skipped.</string>
     <string name="study_about_version">Version %1$s</string>
     <string name="study_about_text">An offline study app for picture-based MCQ books. Everything stays on this phone.</string>

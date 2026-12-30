@@ -2,7 +2,7 @@
 
 ## Status
 - [x] 1. Setup and feature list (green build at 9e2feb1; next: step 2)
-- [ ] 2. Back up exam data
+- [ ] 2. Back up exam data (code done, 1.15.0; waiting for green build; next: step 3)
 - [ ] 3. Fonts
 - [ ] 4. Colors
 - [ ] 5. Icons and shared parts
@@ -98,6 +98,7 @@ Written from the code (version 1.14.0), not checked on a phone.
 - [ ] Theme: System, Light, Dark; 9 color themes; AMOLED black; question text size; dynamic color
 - [ ] Keep screen on; haptics
 - [ ] Export progress and corrections; Import progress
+- [ ] Back up exams; Restore exams
 - [ ] Copy photo-transcription prompt; add a recovered question (book, chapter, after number, AI JSON)
 - [ ] About and version
 
