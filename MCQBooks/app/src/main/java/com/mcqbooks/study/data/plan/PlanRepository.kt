@@ -23,6 +23,7 @@ fun planQuestionOf(q: QuestionEntity, stat: QuestionStatEntity?): PlanQuestion =
     wrong = stat?.wrong ?: 0,
     streak = stat?.streak ?: 0,
     lastGuessed = stat?.recent?.lastOrNull() == AnswerResult.GUESSED.code,
+    oldData = stat == null,
 )
 
 /** Done and total for each part of today's list, and the books in it. */
@@ -116,6 +117,12 @@ class PlanRepository(private val database: AppDatabase) {
             review = count(PlanKind.STARRED, PlanKind.OLD),
             books = items.map { it.bookId }.distinct().mapNotNull { id -> names[id]?.let { id to it } },
         )
+    }
+
+    suspend fun stats(now: Long = System.currentTimeMillis()): PlanStats {
+        val saved = database.questionStatDao().all().associateBy { it.bookId to it.questionId }
+        val questions = database.planDao().liveQuestions().map { planQuestionOf(it, saved[it.bookId to it.questionId]) }
+        return planStats(questions, settings(), studyDay(now))
     }
 
     /** Where the user was today, or null. */

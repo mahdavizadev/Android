@@ -37,7 +37,7 @@ private const val STEP = 10
 
 /** Today's progress at the top of the Library. It is read again each time the Library is shown. */
 @Composable
-fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit) {
+fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, onStats: () -> Unit) {
     val app = LocalContext.current.applicationContext as McqApp
     val repository = remember { PlanRepository(app.database) }
     val scope = rememberCoroutineScope()
@@ -100,7 +100,10 @@ fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit) {
                 }
                 TextButton(onClick = { act { repository.rebuild() } }) { Text("Rebuild") }
             }
-            TextButton(onClick = onSettings) { Text("Plan settings") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onSettings) { Text("Plan settings") }
+                TextButton(onClick = onStats) { Text("Stats") }
+            }
         }
     }
 }

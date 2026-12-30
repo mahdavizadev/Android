@@ -23,7 +23,7 @@ Never save any token in the repo, logs or remote URL.
 3. [done, check CI] plan_meta table, data/plan/{PlanRepository,DayList}.kt, plan mode in StudyViewModel/StudyScreen (bookId -1), temporary "Today" button in Library header. Old Facts workflow is skipped on this branch.
    Step 5: stats screen (forecast via forecastFinishDay, mistakes per book, leech list), "no mistake history before 1.12.0" note, gentle start for old data.
 4. [done; CI failed on a missing dp import in TodayCard.kt, fixed; check CI] ui/plan/{TodayCard,PlanSettingsScreen}.kt, data/plan/SettingsCodec.kt, plan settings in the progress backup.
-5. Stats, leeches, gentle start.
+5. [done, check CI] PlanStats.kt, ui/plan/PlanStatsScreen.kt, old-data note, gentle start (oldData gets ~1/3 of starred places).
 6. Final checks, green build, install guide.
 
 Migration 12->13 is not released yet: later steps may add tables to it.

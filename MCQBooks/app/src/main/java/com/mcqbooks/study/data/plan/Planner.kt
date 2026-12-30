@@ -55,6 +55,8 @@ data class PlanQuestion(
     val wrong: Int = 0,
     val streak: Int = 0,
     val lastGuessed: Boolean = false,
+    /** Seen or starred before the app saved results: no history yet. */
+    val oldData: Boolean = false,
 )
 
 data class PlanItem(val bookId: Long, val questionId: String, val kind: PlanKind, val wrong: Int = 0)
@@ -219,7 +221,12 @@ fun planDay(
                 .thenBy { it.lastDay == null }
                 .thenBy { dueDay(it, today, s.examDay) }
                 .thenBy { (it.bookId.toString() + it.questionId).hashCode() },
-        ).take(starredRoom)
+        )
+    // Gentle start: old data gets about a third of the places (more when little else is due),
+    // so a big old pile never pushes newly answered questions out of their schedule.
+    val (backlog, tracked) = starred.partition { it.oldData }
+    val fromBacklog = backlog.take(maxOf(starredRoom / 3, starredRoom - tracked.size))
+    val starredPick = tracked.take(starredRoom - fromBacklog.size) + fromBacklog
     val old = due.filter { !it.starred && !isMistake(it) && it.chapter != EXAM_COPY_CHAPTER }
         .sortedWith(
             compareBy<PlanQuestion> { it.lastDay ?: Long.MIN_VALUE }
@@ -227,7 +234,7 @@ fun planDay(
         ).take(oldRoom)
 
     var review = mistakes.map { PlanItem(it.bookId, it.questionId, PlanKind.MISTAKE, it.wrong) } +
-        starred.map { PlanItem(it.bookId, it.questionId, PlanKind.STARRED, it.wrong) } +
+        starredPick.map { PlanItem(it.bookId, it.questionId, PlanKind.STARRED, it.wrong) } +
         old.map { PlanItem(it.bookId, it.questionId, PlanKind.OLD, it.wrong) }
     val fresh = takeNew(queues, total - review.size, s).map { PlanItem(it.bookId, it.questionId, PlanKind.NEW) }
     // While new questions remain, review is never the bigger part of a day.
