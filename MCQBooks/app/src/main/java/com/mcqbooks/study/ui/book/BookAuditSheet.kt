@@ -57,11 +57,11 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
     McqBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.md).padding(bottom = Dimens.lg), verticalArrangement = Arrangement.spacedBy(Dimens.sm)) {
             Text(stringResource(R.string.t_book_verification), style = MaterialTheme.typography.titleLarge)
-            Text("${rows.size} questions need review. Missing answers alone are not included.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.v_questions_need_review_missing_answers, (rows.size).toString()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                 Checkbox(checked = rows.isNotEmpty() && selected.size == rows.size, onCheckedChange = { selected = if (it) rows.map { q -> q.questionId }.toSet() else emptySet() })
                 Text(stringResource(R.string.t_select_all))
-                Text("${selected.size} selected", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.v_selected, (selected.size).toString()), style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                 McqButton(onClick = { scope.launch { viewModel.acceptAuditQuestions(bookId, selected); reload() } }, enabled = selected.isNotEmpty()) { Text(stringResource(R.string.t_accept_selected)) }
@@ -76,7 +76,7 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = q.questionId in selected, onCheckedChange = { checked -> selected = if (checked) selected + q.questionId else selected - q.questionId })
                                 Column(Modifier.weight(1f)) {
-                                    Text("Chapter ${q.chapter} · Question ${q.number}", style = MaterialTheme.typography.titleSmall)
+                                    Text(stringResource(R.string.v_chapter_question, (q.chapter).toString(), (q.number).toString()), style = MaterialTheme.typography.titleSmall)
                                     Text(q.flags.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                 }
                                 McqTextButton(enabled = q.stem.isNotBlank(), onClick = { edit = q; stem = q.stem; optionA = q.options.firstOrNull { it.first == "الف" }?.second.orEmpty(); optionB = q.options.firstOrNull { it.first == "ب" }?.second.orEmpty(); optionC = q.options.firstOrNull { it.first == "ج" }?.second.orEmpty(); optionD = q.options.firstOrNull { it.first == "د" }?.second.orEmpty() }) { Text(stringResource(R.string.t_edit)) }
@@ -92,7 +92,7 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
     edit?.let { q ->
         McqDialog(
             onDismissRequest = { edit = null },
-            title = { Text("Edit question ${q.number}") },
+            title = { Text(stringResource(R.string.v_edit_question, (q.number).toString())) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                     OutlinedTextField(value = stem, onValueChange = { stem = it }, label = { Text(stringResource(R.string.t_question)) }, modifier = Modifier.fillMaxWidth())

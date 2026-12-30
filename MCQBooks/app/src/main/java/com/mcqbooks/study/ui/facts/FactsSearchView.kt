@@ -81,10 +81,10 @@ import kotlinx.coroutines.flow.collect
 @Composable
 internal fun ColumnScope.FactsSearchView(frame: FactsFrame) = with(frame) {
     with(ui) {
-        ReaderField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), label = "Search facts", singleLine = true)
+        ReaderField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), label = stringResource(R.string.v_search_facts), singleLine = true)
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box {
-                FilterChip(selected = searchBook != null, onClick = { bookMenu = true }, label = { Text(searchBook ?: "All books") })
+                FilterChip(selected = searchBook != null, onClick = { bookMenu = true }, label = { Text(searchBook ?: stringResource(R.string.v_all_books)) })
                 DropdownMenu(bookMenu, { bookMenu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.t_all_books)) }, onClick = { searchBook = null; bookMenu = false })
                     books.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { searchBook = name; bookMenu = false }) }
@@ -101,7 +101,7 @@ internal fun ColumnScope.FactsSearchView(frame: FactsFrame) = with(frame) {
             }
         }
         searchBook?.let { name ->
-            Text("Final 70: ${sizeText(name)}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+            Text(stringResource(R.string.v_final_70, (sizeText(name)).toString()), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
         }
         if (filter == "In 70") {
@@ -114,7 +114,7 @@ internal fun ColumnScope.FactsSearchView(frame: FactsFrame) = with(frame) {
                 }
             }
         }
-        Text("${searchResults.size} found · tap to open in its chapter", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
+        Text(stringResource(R.string.v_found_tap_to_open_in, (searchResults.size).toString()), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         LazyColumn(Modifier.weight(1f), state = searchState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
             itemsIndexed(searchResults, key = { _, entry -> entry.key }) { index, entry ->
                 val f = entry.first
@@ -133,7 +133,7 @@ internal fun ColumnScope.FactsSearchView(frame: FactsFrame) = with(frame) {
                 }
                 Column {
                     Text(
-                        "${f.book} · p.${f.page}" + (if (f.chapter > 0) " · ch.${f.chapter}" else "") +
+                        "${f.book} · p.${f.page}" + (if (f.chapter > 0) stringResource(R.string.v_ch_2, (f.chapter).toString()) else "") +
                             (if (entry.isRow) "\n${f.tableName}" else "\n${f.topic}"),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.fillMaxWidth().clickable(onClick = open).padding(top = 6.dp),

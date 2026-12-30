@@ -56,18 +56,18 @@ internal fun QuestionSearchDialog(
                 state.recoveryMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
                 when {
                     state.query.isBlank() -> Text(
-                        "Searches the original Markdown text, extracted questions, and source passages around expected questions that were missed.",
+                        stringResource(R.string.v_searches_the_original_markdown_text),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     state.searching -> Text(stringResource(R.string.t_searching), style = MaterialTheme.typography.bodySmall)
                     state.results.isEmpty() -> Text(
-                        "No matches found. This searches original Markdown books imported into the app.",
+                        stringResource(R.string.v_no_matches_found_this_searches),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     else -> {
-                        Text("${state.results.size} matches", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.v_matches, (state.results.size).toString()), style = MaterialTheme.typography.labelLarge)
                         state.results.forEach { result ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -79,9 +79,9 @@ internal fun QuestionSearchDialog(
                                 ) {
                                     Text(result.bookName, style = MaterialTheme.typography.titleSmall)
                                     val label = when (result.kind) {
-                                        SearchMatchKind.EXTRACTED -> "Extracted question #${result.questionNumber}"
-                                        SearchMatchKind.MISSING_SLOT -> "Possible missed question #${result.questionNumber}"
-                                        SearchMatchKind.SOURCE_ONLY -> "Source text · not linked to an extracted question"
+                                        SearchMatchKind.EXTRACTED -> stringResource(R.string.v_extracted_question, (result.questionNumber).toString())
+                                        SearchMatchKind.MISSING_SLOT -> stringResource(R.string.v_possible_missed_question, (result.questionNumber).toString())
+                                        SearchMatchKind.SOURCE_ONLY -> stringResource(R.string.v_source_text_not_linked_to)
                                     }
                                     Text(
                                         label,
@@ -92,9 +92,9 @@ internal fun QuestionSearchDialog(
                                     if (result.chapterTitle.isNotBlank()) {
                                         Text(result.chapterTitle, style = MaterialTheme.typography.bodySmall)
                                     } else if (result.chapter != null) {
-                                        Text("Chapter ${result.chapter}", style = MaterialTheme.typography.bodySmall)
+                                        Text(stringResource(R.string.x_chapter_n, result.chapter.toString()), style = MaterialTheme.typography.bodySmall)
                                     }
-                                    Text("Source line ${result.lineNumber}", style = MaterialTheme.typography.labelSmall)
+                                    Text(stringResource(R.string.x_source_line, result.lineNumber.toString()), style = MaterialTheme.typography.labelSmall)
                                     Text(
                                         result.excerpt,
                                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),

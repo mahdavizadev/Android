@@ -100,7 +100,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                                     result.onSuccess { printSummary = it; printCounted = true }
                                         .onFailure { message = it.message ?: "Pages could not be counted. Close this window and open Print again." }
                                 }
-                            }, label = { Text("$size pt") })
+                            }, label = { Text(stringResource(R.string.v_pt, (size).toString())) })
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -132,11 +132,11 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                             }, label = { Text(label) })
                         }
                     }
-                    Text("Final 70: ${printSummary.final70Pages} pages")
-                    Text("Tables: ${printSummary.tablePages} pages")
-                    Text("Total PDF: ${printSummary.totalPages} pages (suggested about 70)")
+                    Text(stringResource(R.string.v_final_70_pages, (printSummary.final70Pages).toString()))
+                    Text(stringResource(R.string.v_tables_pages, (printSummary.tablePages).toString()))
+                    Text(stringResource(R.string.v_total_pdf_pages_suggested_about, (printSummary.totalPages).toString()))
                     printSummary.pagesByBook.toSortedMap().forEach { (name, pages) ->
-                        Text("$name: $pages pages", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.v_pages, (name).toString(), (pages).toString()), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
@@ -145,7 +145,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                     printOptions = false
                     if (printSummary.totalPages == 0) {
                         pdfFacts = null
-                        message = "There are no selected items to print in this choice."
+                        message = context.getString(R.string.v_there_are_no_selected_items)
                     } else printPicker.launch(when (printSelection) { FactsPrintSelection.FINAL_70 -> "MCQ-Books-Final-70.pdf"; FactsPrintSelection.TABLES -> "MCQ-Books-Tables.pdf"; FactsPrintSelection.BOTH -> "MCQ-Books-Final-70-and-Tables.pdf" })
                 }) { Text(stringResource(R.string.t_save_pdf)) }
             },

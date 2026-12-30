@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -82,7 +83,7 @@ internal fun ColumnScope.FactsChapterView(frame: FactsFrame) = with(frame) {
     with(ui) {
         if (chapterRows.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(if (chapter == -2) "No rows in this table." else "No facts in this chapter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (chapter == -2) stringResource(R.string.v_no_rows_in_this_table) else stringResource(R.string.v_no_facts_in_this_chapter), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else LazyColumn(state = readerState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
             var lastTopic = ""
@@ -103,7 +104,7 @@ internal fun ColumnScope.FactsChapterView(frame: FactsFrame) = with(frame) {
                     val hiddenHere = if (focusOn) lines.count { it.topic == line.topic && it.tableTitle == null && it.key !in keptKeys } else 0
                     if (hiddenHere > 0) item("hidden-${line.key}") {
                         McqTextButton(onClick = { openTopics = if (line.topic in openTopics) openTopics - line.topic else openTopics + line.topic }) {
-                            Text(if (line.topic in openTopics) "Hide $hiddenHere again" else "+$hiddenHere hidden · tap to show", style = com.mcqbooks.study.ui.theme.McqType.small)
+                            Text(if (line.topic in openTopics) stringResource(R.string.v_hide_again, (hiddenHere).toString()) else stringResource(R.string.v_hidden_tap_to_show, (hiddenHere).toString()), style = com.mcqbooks.study.ui.theme.McqType.small)
                         }
                     }
                     lastTopic = line.topic
@@ -123,7 +124,7 @@ internal fun ColumnScope.FactsChapterView(frame: FactsFrame) = with(frame) {
                                     textAlign = if (titleRtl) TextAlign.Right else TextAlign.Left,
                                     style = LocalTextStyle.current.copy(textDirection = if (titleRtl) TextDirection.Rtl else TextDirection.Ltr))
                                 val all70 = line.table.all { it.displayFinal70() }
-                                McqTextButton(onClick = { scope.launch { repo.setFinal70(line.table.map { it.id }, !all70) } }) { Text(if (all70) "All in 70 ✓" else "Add all to 70") }
+                                McqTextButton(onClick = { scope.launch { repo.setFinal70(line.table.map { it.id }, !all70) } }) { Text(if (all70) stringResource(R.string.v_all_in_70) else stringResource(R.string.v_add_all_to_70)) }
                             }
                             if (line.tableColumns.size == 1) CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                                 Row(Modifier.fillMaxWidth()) {

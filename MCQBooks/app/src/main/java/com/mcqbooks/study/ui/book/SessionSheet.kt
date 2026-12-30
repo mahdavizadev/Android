@@ -143,7 +143,7 @@ fun SessionSheet(
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
-                    "Round $roundNumber · never seen ${coverage.neverSeen} of ${coverage.total} · starred done ${coverage.starredDone}/${coverage.starred}",
+                    stringResource(R.string.v_round_never_seen_of_starred, (roundNumber).toString(), (coverage.neverSeen).toString(), (coverage.total).toString(), (coverage.starredDone).toString(), (coverage.starred).toString()),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -153,18 +153,18 @@ fun SessionSheet(
                     McqOutlinedButton(
                         onClick = { onStudy(saved.key) },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Resume ${pickName(saved.options)} (${saved.position} / ${saved.size})") }
+                    ) { Text(stringResource(R.string.v_resume, (pickName(saved.options)).toString(), (saved.position).toString(), (saved.size).toString())) }
                 }
 
                 Text(stringResource(R.string.t_show_first), style = MaterialTheme.typography.titleSmall)
                 ChoiceRow(
-                    title = "All",
+                    title = stringResource(R.string.v_all),
                     note = "Every question here",
                     count = allCount,
                     selected = options.isAll,
                 ) { change(options.allQuestions()) }
                 ChoiceRow(
-                    title = "Starred",
+                    title = stringResource(R.string.v_starred),
                     note = when {
                         coverage.starred == 0 -> "No starred questions"
                         coverage.starredDone >= coverage.starred -> "All done this round. Study all again."
@@ -174,7 +174,7 @@ fun SessionSheet(
                     selected = options.pick == StudyPick.STARRED,
                 ) { change(options.copy(pick = StudyPick.STARRED)) }
                 ChoiceRow(
-                    title = "Not seen",
+                    title = stringResource(R.string.v_not_seen),
                     note = "Never answered",
                     count = notSeenCount,
                     selected = options.pick == StudyPick.NOT_SEEN,
@@ -192,12 +192,12 @@ fun SessionSheet(
                     )
                 }
                 McqTextButton(onClick = { showMore = !showMore }) {
-                    Text(if (showMore) "Hide options" else "More options")
+                    Text(if (showMore) stringResource(R.string.v_hide_options) else stringResource(R.string.v_more_options))
                 }
 
                 if (showMore) {
                     ChoiceRow(
-                        title = "Random 1:${options.divisor}",
+                        title = stringResource(R.string.v_random_1, (options.divisor).toString()),
                         note = "Non-starred, least answered first, per chapter",
                         count = randomCount,
                         selected = options.pick == StudyPick.RANDOM,
@@ -213,13 +213,13 @@ fun SessionSheet(
                     }
                     val byCount = coverage.nonStarredByCount
                     Text(
-                        "Non-starred answered:  0× ${byCount[0]}  ·  1× ${byCount[1]}  ·  2× ${byCount[2]}  ·  3+× ${byCount[3]}",
+                        stringResource(R.string.v_non_starred_answered_0_1, (byCount[0]).toString(), (byCount[1]).toString(), (byCount[2]).toString(), (byCount[3]).toString()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     ChoiceRow(
-                        title = "Use these filters",
+                        title = stringResource(R.string.v_use_these_filters),
                         note = if (options.skipDone) "Leaves out what is done this round" else "Includes what is done this round",
                         count = filterCount,
                         selected = options.pick == StudyPick.FILTERS && !options.isAll,
@@ -234,7 +234,7 @@ fun SessionSheet(
                                 onClick = {
                                     filter(options.copy(stride = n, residue = 0, parity = if (n == 1) Parity.ALL else Parity.EVEN))
                                 },
-                                label = { Text(if (n == 1) "All" else "1:$n") },
+                                label = { Text(if (n == 1) stringResource(R.string.v_all) else "1:$n") },
                             )
                         }
                     }
@@ -243,8 +243,8 @@ fun SessionSheet(
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                             (0 until options.stride).forEach { r ->
                                 val label = when {
-                                    options.stride == 2 && r == 1 -> "Odd"
-                                    options.stride == 2 && r == 0 -> "Even"
+                                    options.stride == 2 && r == 1 -> stringResource(R.string.v_odd)
+                                    options.stride == 2 && r == 0 -> stringResource(R.string.v_even)
                                     else -> "${r + 1}/${options.stride}"
                                 }
                                 FilterChip(
@@ -320,14 +320,14 @@ fun SessionSheet(
                         }
                     }
                     McqTextButton(onClick = { showChapters = !showChapters }) {
-                        Text(if (showChapters) "Hide chapters" else "By chapter")
+                        Text(if (showChapters) stringResource(R.string.v_hide_chapters) else stringResource(R.string.v_by_chapter))
                     }
                     if (showChapters) {
                         questions.filter { chapters.isEmpty() || it.chapter in chapters }.groupBy { it.chapter }.toSortedMap()
                             .forEach { (chapter, rows) ->
                                 val done = rows.count { it.questionId in doneIds }
                                 Text(
-                                    "Chapter $chapter: $done/${rows.size} done this round",
+                                    stringResource(R.string.v_chapter_done_this_round, (chapter).toString(), (done).toString(), (rows.size).toString()),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -347,7 +347,7 @@ fun SessionSheet(
                         onClick = { viewModel.start(bookId, options, onStudy) },
                         enabled = count > 0,
                         modifier = buttonModifier,
-                    ) { Text("Start ($count)", style = MaterialTheme.typography.titleMedium) }
+                    ) { Text(stringResource(R.string.v_start, (count).toString()), style = MaterialTheme.typography.titleMedium) }
                 }
             }
         }

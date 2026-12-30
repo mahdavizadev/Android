@@ -57,7 +57,7 @@ fun SessionSummary(
     ) {
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
-            "Today's results",
+            stringResource(R.string.v_today_s_results),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -71,7 +71,7 @@ fun SessionSummary(
             McqButton(onClick = onNextChapter, modifier = full.padding(top = Dimens.md)) { Text(stringResource(R.string.t_next_chapter)) }
         }
         if (onPractise != null) {
-            McqOutlinedButton(onClick = onPractise, modifier = full) { Text("Practise wrong ones ($wrong)") }
+            McqOutlinedButton(onClick = onPractise, modifier = full) { Text(stringResource(R.string.v_practise_wrong_ones, (wrong).toString())) }
         }
         if (onNextChapter == null) {
             McqButton(onClick = onDone, modifier = full.padding(top = Dimens.md)) { Text(stringResource(R.string.t_done)) }

@@ -90,7 +90,7 @@ internal fun FactsBottomBar(frame: FactsFrame) = with(frame) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row((if (showTools) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarAction(label = "Previous", icon = R.drawable.ic_study_prev, enabled = index > 0,
+                BarAction(label = stringResource(R.string.v_previous), icon = R.drawable.ic_study_prev, enabled = index > 0,
                     onClick = { if (index > 0) openChapter(name, chapters[index - 1].number) }, modifier = Modifier.weight(1f))
                 McqButton(onClick = {
                     val number = chapter
@@ -110,8 +110,8 @@ internal fun FactsBottomBar(frame: FactsFrame) = with(frame) {
                             if (!open && byBook[name].orEmpty().any { it.tableName.isNotBlank() }) {
                                 tablesBookChoice = name
                                 tablesView = true
-                                message = "All chapters done. Now review the tables."
-                            } else message = "Chapter marked Done for round $atRound."
+                                message = context.getString(R.string.v_all_chapters_done_now_review)
+                            } else message = context.getString(R.string.v_chapter_marked_done_for_round, (atRound).toString())
                         }
                         snackbar.currentSnackbarData?.dismiss()
                         val result = snackbar.showSnackbar("Done · ${added.size} ticked", actionLabel = "Undo", duration = SnackbarDuration.Long)
@@ -121,26 +121,26 @@ internal fun FactsBottomBar(frame: FactsFrame) = with(frame) {
                             refreshMarks()
                         }
                     }
-                }, modifier = Modifier.weight(1.6f).heightIn(min = 48.dp)) { if (done) IconLabel(R.drawable.ic_check, "Done (undo)") else Text(stringResource(R.string.t_done), maxLines = 1) }
-                BarAction(label = "Next", icon = R.drawable.ic_study_next, enabled = index < chapters.lastIndex,
+                }, modifier = Modifier.weight(1.6f).heightIn(min = 48.dp)) { if (done) IconLabel(R.drawable.ic_check, stringResource(R.string.v_done_undo)) else Text(stringResource(R.string.t_done), maxLines = 1) }
+                BarAction(label = stringResource(R.string.v_next), icon = R.drawable.ic_study_next, enabled = index < chapters.lastIndex,
                     onClick = { if (index < chapters.lastIndex) openChapter(name, chapters[index + 1].number) }, modifier = Modifier.weight(1f))
             }
             }
         }
         if (showTools) BottomActionBar {
-            BarAction(label = "Search", icon = R.drawable.ic_facts_search, selected = search, modifier = Modifier.weight(1f),
+            BarAction(label = stringResource(R.string.v_search), icon = R.drawable.ic_facts_search, selected = search, modifier = Modifier.weight(1f),
                 onClick = { deletedView = false; search = true })
-            BarAction(label = "Tables", icon = R.drawable.ic_facts_tables, selected = tablesView || chapter == -2, modifier = Modifier.weight(1f), onClick = {
+            BarAction(label = stringResource(R.string.v_tables), icon = R.drawable.ic_facts_tables, selected = tablesView || chapter == -2, modifier = Modifier.weight(1f), onClick = {
                 val from = book
                 search = false; deletedView = false; returnToSearch = false
                 chapter = -1; selectedTableName = null
                 tablesBookChoice = from; tablesView = true
             })
-            BarAction(label = "≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70", glyph = "70", description = "Book sizes",
+            BarAction(label = "≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70", glyph = "70", description = stringResource(R.string.v_book_sizes),
                 modifier = Modifier.weight(1f), onClick = { showSizes = true })
-            BarAction(label = "Focus", icon = R.drawable.ic_facts_focus, selected = focusChoice, enabled = chapter >= 0, modifier = Modifier.weight(1f),
+            BarAction(label = stringResource(R.string.v_focus), icon = R.drawable.ic_facts_focus, selected = focusChoice, enabled = chapter >= 0, modifier = Modifier.weight(1f),
                 onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() })
-            BarAction(label = "Menu", icon = R.drawable.ic_study_more, modifier = Modifier.weight(1f), onClick = { menu = true })
+            BarAction(label = stringResource(R.string.v_menu), icon = R.drawable.ic_study_more, modifier = Modifier.weight(1f), onClick = { menu = true })
         }
         }
     }
@@ -155,7 +155,7 @@ internal fun FactsTopBar(frame: FactsFrame, onBack: () -> Unit) = with(frame) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val inner = search || deletedView || chapter != -1 || book != null || tablesView
-            BarAction(label = if (inner) "Back" else "Close", icon = R.drawable.ic_back, onClick = {
+            BarAction(label = if (inner) stringResource(R.string.v_back) else stringResource(R.string.v_close), icon = R.drawable.ic_back, onClick = {
                 if (deletedView) deletedView = false
                 else if (search) { search = false; query = "" }
                 else if (returnToSearch && chapter >= 0) backToSearch()
@@ -167,7 +167,7 @@ internal fun FactsTopBar(frame: FactsFrame, onBack: () -> Unit) = with(frame) {
             })
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
-                    when { deletedView -> "Deleted"; search -> "Search"; tablesView && tablesBookChoice == null -> "Tables · Choose book"; tablesView -> if (tablesBookChoice == ALL_BOOKS_TABLES) "Tables · All books" else "Tables · ${tablesBookChoice}"; chapter == -2 -> "Table: ${selectedTableName.orEmpty()}"; chapter >= 0 -> "Ch $chapter: ${embeddedBidiText(currentChapter?.title.orEmpty())}"; book != null -> book!!; else -> "Facts" },
+                    when { deletedView -> stringResource(R.string.v_deleted); search -> stringResource(R.string.v_search); tablesView && tablesBookChoice == null -> stringResource(R.string.v_tables_choose_book); tablesView -> if (tablesBookChoice == ALL_BOOKS_TABLES) stringResource(R.string.v_tables_all_books) else stringResource(R.string.v_tables_2, (tablesBookChoice).toString()); chapter == -2 -> stringResource(R.string.v_table, (selectedTableName.orEmpty()).toString()); chapter >= 0 -> stringResource(R.string.v_ch, (chapter).toString(), (embeddedBidiText(currentChapter?.title.orEmpty())).toString()); book != null -> book!!; else -> stringResource(R.string.v_facts) },
                     fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
@@ -179,7 +179,7 @@ internal fun FactsTopBar(frame: FactsFrame, onBack: () -> Unit) = with(frame) {
             AssistChip(onClick = { menu = true }, label = { Text("R$round$count", maxLines = 1) })
             if (atRoot) com.mcqbooks.study.ui.common.SettingsGear()
             if (chapter != -1 && !search) BarAction(
-                label = if (hide) "Show" else "Hide",
+                label = if (hide) stringResource(R.string.v_show) else stringResource(R.string.v_hide),
                 icon = if (hide) R.drawable.ic_facts_show else R.drawable.ic_facts_hide,
                 selected = hide,
                 onClick = { hide = !hide; repo.setHideMode(hide) },

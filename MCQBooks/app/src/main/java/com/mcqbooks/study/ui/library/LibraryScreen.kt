@@ -302,8 +302,8 @@ fun LibraryScreen(
                 )
                 AddRow(
                     icon = R.drawable.ic_ui_file,
-                    title = "Import Markdown / extractor output",
-                    subtitle = ".md book, ZIP, questions_answers.json, or Anki TXT",
+                    title = stringResource(R.string.v_import_markdown_extractor_output),
+                    subtitle = stringResource(R.string.v_md_book_zip_questions_answers),
                     enabled = !busy,
                     onClick = {
                         addSheet = false
@@ -446,12 +446,12 @@ private fun ChapterMapPreviewEditor(
     ) {
         Text(preview.bookTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "${preview.chapters.size} chapters · ${preview.pageCount} PDF pages · ${preview.totalQuestions} expected questions",
+            stringResource(R.string.v_chapters_pdf_pages_expected_questions, (preview.chapters.size).toString(), (preview.pageCount).toString(), (preview.totalQuestions).toString()),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            "Check the detected boundaries. Page numbers refer to physical PDF pages, not printed page numbers. You can edit chapter names, start/end pages and expected counts.",
+            stringResource(R.string.v_check_the_detected_boundaries_page),
             style = MaterialTheme.typography.bodySmall,
         )
         preview.chapters.forEachIndexed { index, chapter ->
@@ -463,7 +463,7 @@ private fun ChapterMapPreviewEditor(
                     modifier = Modifier.padding(Dimens.md),
                     verticalArrangement = Arrangement.spacedBy(Dimens.xs),
                 ) {
-                    Text("Chapter ${chapter.number}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.v_chapter_2, (chapter.number).toString()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(
                         value = chapter.name,
                         onValueChange = { onRawChange(ChapterMapValidator.updateChapter(raw, index, "chapter_name", it)) },

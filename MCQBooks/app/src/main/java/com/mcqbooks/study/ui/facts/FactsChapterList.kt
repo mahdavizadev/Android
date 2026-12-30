@@ -84,7 +84,7 @@ internal fun ColumnScope.FactsChapterList(frame: FactsFrame) = with(frame) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             McqTextButton(onClick = { book = null }) { Text(stringResource(R.string.t_all_books)) }
             Text(
-                "Round $round · ${chapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done } }}/${chapters.size} chapters done",
+                stringResource(R.string.v_round_chapters_done, (round).toString(), (chapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done } }).toString(), (chapters.size).toString()),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 4.dp),
@@ -111,11 +111,11 @@ internal fun ColumnScope.FactsChapterList(frame: FactsFrame) = with(frame) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 4.dp)) {
-                        Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}: ${embeddedBidiText(ch.title)}", fontWeight = FontWeight.SemiBold)
-                        Text("$chStudied/${chCounted.size} studied  ·  $hard Hard  ·  $in70 in 70", style = MaterialTheme.typography.bodySmall)
+                        Text(if (ch.number == 0) stringResource(R.string.v_unchaptered) else stringResource(R.string.v_chapter_3, (ch.number).toString(), (embeddedBidiText(ch.title)).toString()), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.v_studied_hard_in_70, (chStudied).toString(), (chCounted.size).toString(), (hard).toString(), (in70).toString()), style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
-                        if (isDone) "Done ✓" else "Open",
+                        if (isDone) stringResource(R.string.v_done) else stringResource(R.string.v_open),
                         color = if (isDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(end = 8.dp),
@@ -126,7 +126,7 @@ internal fun ColumnScope.FactsChapterList(frame: FactsFrame) = with(frame) {
             val tableCount = byBook[book].orEmpty().filter { it.tableName.isNotBlank() }.distinctBy { it.tableName.trim().lowercase() }.size
             if (tableCount > 0) item("review-tables") {
                 McqButton(onClick = { tablesBookChoice = book; tablesView = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Text("Review tables ($tableCount) · after the last chapter")
+                    Text(stringResource(R.string.v_review_tables_after_the_last, (tableCount).toString()))
                 }
             }
         }

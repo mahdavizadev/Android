@@ -206,7 +206,7 @@ internal fun ReaderFactLine(
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     DropdownMenu(menu, { menu = false }) {
-        DropdownMenuItem(text = { Text(if (hard) "Clear Hard" else "Mark Hard") }, onClick = { menu = false; onToggleHard() })
+        DropdownMenuItem(text = { Text(if (hard) stringResource(R.string.v_clear_hard) else stringResource(R.string.v_mark_hard)) }, onClick = { menu = false; onToggleHard() })
         if (canMarkStudied) DropdownMenuItem(text = { Text(stringResource(R.string.t_mark_studied)) }, onClick = { menu = false; onMarkStudied() })
         if (!studied) DropdownMenuItem(text = { Text(stringResource(R.string.t_studied_up_to_here)) }, onClick = { menu = false; onStudiedUpTo() })
         if (studied) DropdownMenuItem(text = { Text(stringResource(R.string.t_unmark_from_here)) }, onClick = { menu = false; onUnmarkStudied() })
@@ -254,8 +254,8 @@ internal fun ReaderTableCell(
         if (canMarkRow) DropdownMenuItem(text = { Text(stringResource(R.string.t_mark_studied)) }, onClick = { menu = false; onMarkRowStudied() })
         DropdownMenuItem(text = { Text(stringResource(R.string.t_studied_up_to_here)) }, onClick = { menu = false; onStudiedUpTo() })
         if (rowStudied) DropdownMenuItem(text = { Text(stringResource(R.string.t_unmark_from_here)) }, onClick = { menu = false; onUnmarkRowStudied() })
-        DropdownMenuItem(text = { Text(if (hard) "Clear Hard" else "Mark Hard") }, onClick = { menu = false; onToggleHard() })
-        DropdownMenuItem(text = { Text(if (fact.displayFinal70()) "Remove this cell from 70" else "Add this cell to 70") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
+        DropdownMenuItem(text = { Text(if (hard) stringResource(R.string.v_clear_hard) else stringResource(R.string.v_mark_hard)) }, onClick = { menu = false; onToggleHard() })
+        DropdownMenuItem(text = { Text(if (fact.displayFinal70()) stringResource(R.string.v_remove_this_cell_from_70) else stringResource(R.string.v_add_this_cell_to_70)) }, onClick = { menu = false; on70(!fact.displayFinal70()) })
         DropdownMenuItem(text = { Text(stringResource(R.string.t_edit)) }, onClick = { menu = false; onEdit() })
         DropdownMenuItem(text = { Text(stringResource(R.string.t_delete)) }, onClick = { menu = false; onDelete() })
     }

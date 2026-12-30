@@ -137,7 +137,7 @@ fun StudyScreen(
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val result = snackbar.showSnackbar(
-                message = if (wasStarred) "Unstarred" else "Starred",
+                message = context.getString(if (wasStarred) R.string.x_unstarred else R.string.x_starred),
                 actionLabel = undoText,
                 duration = SnackbarDuration.Short,
             )
@@ -234,14 +234,14 @@ private fun EmptySession(onBack: () -> Unit, isPlan: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = if (isPlan) "Nothing to study today" else stringResource(R.string.session_empty),
+            text = if (isPlan) stringResource(R.string.v_nothing_to_study_today) else stringResource(R.string.session_empty),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(Dimens.sm))
         Text(
-            text = if (isPlan) "There are no new or due questions in your plan."
-                else "No questions match this session. Try another round, clear filters, or pick different chapters.",
+            text = if (isPlan) stringResource(R.string.v_there_are_no_new_or)
+                else stringResource(R.string.v_no_questions_match_this_session),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -349,10 +349,10 @@ private fun StudyPager(
         }
         SessionSummary(
             title = when {
-                practice -> "Practice finished"
-                plan != null -> "End of today's list"
-                atEnd && !oneChapter -> "End of session"
-                else -> "End of chapter $chapter"
+                practice -> stringResource(R.string.v_practice_finished)
+                plan != null -> stringResource(R.string.v_end_of_today_s_list)
+                atEnd && !oneChapter -> stringResource(R.string.v_end_of_session)
+                else -> stringResource(R.string.v_end_of_chapter, (chapter).toString())
             },
             right = results.count { it == AnswerResult.RIGHT },
             wrong = wrongKeys.size,
@@ -417,7 +417,7 @@ private fun StudyPager(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     val percent = (bookProgress.coerceIn(0f, 1f) * 100).toInt()
                     DropdownMenuItem(
-                        text = { Text(if (plan != null) "Today: $percent% done" else "Book progress: $percent%") },
+                        text = { Text(if (plan != null) stringResource(R.string.v_today_done, (percent).toString()) else stringResource(R.string.v_book_progress, (percent).toString())) },
                         enabled = false,
                         onClick = {},
                     )
@@ -462,9 +462,9 @@ private fun StudyPager(
         val starredLeft = items.count { it.starred }
         Text(
             text = when {
-                practice -> "Practising wrong ones · Ch ${question.chapter}"
-                plan != null -> "${plan.reasons[keyOf(question)].orEmpty()} · Ch ${question.chapter}"
-                else -> "Round ${state.roundNumber} · Chapter ${question.chapter} · $starredLeft starred"
+                practice -> stringResource(R.string.v_practising_wrong_ones_ch, (question.chapter).toString())
+                plan != null -> stringResource(R.string.v_ch_3, (plan.reasons[keyOf(question)].orEmpty()).toString(), (question.chapter).toString())
+                else -> stringResource(R.string.v_round_chapter_starred, (state.roundNumber).toString(), (question.chapter).toString(), (starredLeft).toString())
             },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -623,7 +623,7 @@ private fun StudyPager(
             modifier = Modifier.weight(1.6f),
         ) { Text(stringResource(R.string.t_show_answer), maxLines = 1) }
         BarAction(
-            label = if (page == items.lastIndex) "Finish" else stringResource(R.string.next),
+            label = if (page == items.lastIndex) stringResource(R.string.v_finish) else stringResource(R.string.next),
             icon = R.drawable.ic_study_next,
             onClick = {
                 tick()
@@ -807,8 +807,8 @@ private fun QuestionPage(
             ) {
                 Text(
                     text = listOfNotNull(
-                        if (hasMissingAnswer) "Missing answer" else null,
-                        if (hasOptionProblem) "Check options" else null,
+                        if (hasMissingAnswer) stringResource(R.string.v_missing_answer) else null,
+                        if (hasOptionProblem) stringResource(R.string.v_check_options) else null,
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = Dimens.sm, vertical = Dimens.xs),
@@ -901,7 +901,7 @@ private fun AnswerBlock(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = question.answerLabel ?: "No answer set",
+                    text = question.answerLabel ?: stringResource(R.string.v_no_answer_set),
                     style = (
                         if (question.answerLabel != null) {
                             MaterialTheme.typography.displayMedium

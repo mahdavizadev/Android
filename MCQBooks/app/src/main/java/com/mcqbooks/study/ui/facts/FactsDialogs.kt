@@ -92,12 +92,12 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
                 "Restore" -> restorePicker.launch(arrayOf("application/json", "text/*"))
                 "Copy report" -> {
                     val report = CrashReportStore.read(context)
-                    if (report.isNullOrBlank()) message = "No crash report is saved."
+                    if (report.isNullOrBlank()) message = context.getString(R.string.v_no_crash_report_is_saved)
                     else {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("MCQ Books crash report", report))
                         CrashReportStore.clear(context)
-                        message = "Crash report copied. Paste it into this chat."
+                        message = context.getString(R.string.v_crash_report_copied_paste_it)
                     }
                 }
                 "Print / Save PDF" -> {
@@ -140,7 +140,7 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
                     Text(group, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                     actions.forEach { action -> McqTextButton(onClick = { menuAction(action) }) { Text(action) } }
                     if (group == "Reading") Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Text size $textSize", Modifier.padding(start = 12.dp))
+                        Text(stringResource(R.string.v_text_size, (textSize).toString()), Modifier.padding(start = 12.dp))
                         fun resize(by: Int) { textSize = (textSize + by).coerceIn(14, 24); prefs.edit().putInt("text_size", textSize).apply() }
                         McqOutlinedButton(onClick = { resize(-2) }, enabled = textSize > 14) { Text("A−") }
                         McqOutlinedButton(onClick = { resize(2) }, enabled = textSize < 24) { Text("A+") }
@@ -155,7 +155,7 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
             title = { Text(stringResource(R.string.t_book_sizes)) },
             text = {
                 Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Final 70 so far: ≈ %.1f pages (suggested 70)".format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.x_final70_so_far, "%.1f").format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall)
                     if (pageCounts.isEmpty()) Text(stringResource(R.string.t_load_pages_txt_to_see), style = MaterialTheme.typography.bodySmall)
                     books.forEach { name -> Text("$name: ${sizeText(name)}", style = MaterialTheme.typography.bodySmall) }
                 }
@@ -169,7 +169,7 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
             McqDialog(
                 onDismissRequest = { removeRequest = null },
                 title = { Text(stringResource(R.string.t_remove_from_final_70)) },
-                text = { Text("${chosen.size} shown items leave the Final 70 (${chosen.size - rows} lines, $rows table rows). The facts stay.") },
+                text = { Text(stringResource(R.string.v_shown_items_leave_the_final, (chosen.size).toString(), (chosen.size - rows).toString(), (rows).toString())) },
                 confirmButton = { McqTextButton(onClick = {
                     val ids = idsIn70(chosen)
                     removeRequest = null
@@ -179,7 +179,7 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
                         val result = snackbar.showSnackbar("Removed ${chosen.size} from 70", actionLabel = "Undo", withDismissAction = true, duration = SnackbarDuration.Indefinite)
                         if (result == SnackbarResult.ActionPerformed) repo.setFinal70(ids, true)
                     }
-                }) { Text("Remove ${chosen.size}") } },
+                }) { Text(stringResource(R.string.v_remove, (chosen.size).toString())) } },
                 dismissButton = { McqTextButton(onClick = { removeRequest = null }) { Text(stringResource(R.string.t_cancel)) } },
             )
         }
@@ -194,7 +194,7 @@ internal fun FactsEditDialogs(frame: FactsFrame) = with(frame) {
             var text by remember { mutableStateOf("") }
             var topic by remember { mutableStateOf("") }
             McqDialog(onDismissRequest = { adding = false }, title = { Text(stringResource(R.string.t_add_fact)) }, text = {
-                Column { ReaderField(topic, { topic = it }, label = "Topic", singleLine = true); ReaderField(text, { text = it }, label = "Fact", minLines = 3) }
+                Column { ReaderField(topic, { topic = it }, label = stringResource(R.string.v_topic), singleLine = true); ReaderField(text, { text = it }, label = stringResource(R.string.v_fact), minLines = 3) }
             }, confirmButton = { McqTextButton(onClick = { scope.launch { runCatching { repo.addMine(book ?: "Personal", topic.ifBlank { chapterRows.firstOrNull()?.topic ?: "General" }, chapterRows.minOfOrNull { it.page } ?: 0, text, 1, "other", "", "", "", "", chapter.coerceAtLeast(0), currentChapter?.title.orEmpty()) }.onSuccess { adding = false }.onFailure { message = it.message } } }) { Text(stringResource(R.string.t_save)) } }, dismissButton = { McqTextButton(onClick = { adding = false }) { Text(stringResource(R.string.t_cancel)) } })
         }
 
@@ -205,10 +205,10 @@ internal fun FactsEditDialogs(frame: FactsFrame) = with(frame) {
             var cells by remember { mutableStateOf("") }
             McqDialog(onDismissRequest = { addingTableRow = false }, title = { Text(stringResource(R.string.t_add_table_row)) }, text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReaderField(topic, { topic = it }, label = "Topic", singleLine = true)
-                    ReaderField(table, { table = it }, label = "Table name", singleLine = true)
-                    ReaderField(row, { row = it }, label = "Row name", singleLine = true)
-                    ReaderField(cells, { cells = it }, label = "Column = value; Column = value", minLines = 2)
+                    ReaderField(topic, { topic = it }, label = stringResource(R.string.v_topic), singleLine = true)
+                    ReaderField(table, { table = it }, label = stringResource(R.string.v_table_name), singleLine = true)
+                    ReaderField(row, { row = it }, label = stringResource(R.string.v_row_name), singleLine = true)
+                    ReaderField(cells, { cells = it }, label = stringResource(R.string.v_column_value_column_value), minLines = 2)
                 }
             }, confirmButton = { McqTextButton(onClick = {
                 val parsed = cells.split(";").mapNotNull { part -> part.split("=", limit = 2).takeIf { it.size == 2 && it[0].isNotBlank() && it[1].isNotBlank() }?.let { it[0].trim() to it[1].trim() } }
@@ -229,13 +229,13 @@ internal fun FactsEditDialogs(frame: FactsFrame) = with(frame) {
         deleting?.let { f -> McqDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(R.string.t_delete_fact)) }, text = { Text(f.displayText()) },
             confirmButton = { McqTextButton(onClick = { scope.launch { repo.delete(f.id); deleting = null } }) { Text(stringResource(R.string.t_delete)) } }, dismissButton = { McqTextButton(onClick = { deleting = null }) { Text(stringResource(R.string.t_cancel)) } }) }
         restoreUri?.let { uri -> McqDialog(onDismissRequest = { restoreUri = null }, title = { Text(stringResource(R.string.t_restore_facts_backup)) }, text = { Text(stringResource(R.string.t_this_replaces_facts_data_only)) },
-            confirmButton = { McqTextButton(onClick = { restoreUri = null; scope.launch { runCatching { context.contentResolver.openInputStream(uri)?.use { repo.restoreBackup(it) } ?: error("Could not read backup.") }.onSuccess { refreshMarks(); message = "Restored $it Facts." }.onFailure { message = it.message } } }) { Text(stringResource(R.string.t_restore)) } },
+            confirmButton = { McqTextButton(onClick = { restoreUri = null; scope.launch { runCatching { context.contentResolver.openInputStream(uri)?.use { repo.restoreBackup(it) } ?: error("Could not read backup.") }.onSuccess { refreshMarks(); message = context.getString(R.string.v_restored_facts, (it).toString()) }.onFailure { message = it.message } } }) { Text(stringResource(R.string.t_restore)) } },
             dismissButton = { McqTextButton(onClick = { restoreUri = null }) { Text(stringResource(R.string.t_cancel)) } }) }
 
         chapterBatchTarget?.let { ch ->
             McqDialog(
                 onDismissRequest = { chapterBatchTarget = null },
-                title = { Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}") },
+                title = { Text(if (ch.number == 0) stringResource(R.string.v_unchaptered) else stringResource(R.string.v_chapter_2, (ch.number).toString())) },
                 text = { Text(stringResource(R.string.t_mark_every_fact_in_this)) },
                 confirmButton = {
                     McqTextButton(onClick = {
@@ -259,7 +259,7 @@ internal fun FactsEditDialogs(frame: FactsFrame) = with(frame) {
             McqDialog(
                 onDismissRequest = { unmarkIds = null },
                 title = { Text(stringResource(R.string.t_remove_marks)) },
-                text = { Text("This removes this round's ✓ from ${ids.size} items: this one and every later one in this book.") },
+                text = { Text(stringResource(R.string.v_this_removes_this_round_s, (ids.size).toString())) },
                 confirmButton = { McqTextButton(onClick = {
                     val atRound = round
                     val gone = ids.toSet()
@@ -277,14 +277,14 @@ internal fun FactsEditDialogs(frame: FactsFrame) = with(frame) {
                 title = { Text(stringResource(R.string.t_import_complete)) },
                 text = {
                     Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("New: ${summary.new}, updated: ${summary.updated}. These differ from your edits; yours are kept unless you choose the file's.")
+                        Text(stringResource(R.string.v_new_updated_these_differ_from, (summary.new).toString(), (summary.updated).toString()))
                         summary.conflicts.forEach { conflict ->
                             val resolved = conflict.id in resolvedImportIds
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Yours (70: ${if (conflict.mineFinal70) "yes" else "no"}): ${conflict.mineText}", style = MaterialTheme.typography.bodySmall)
-                                    Text(if (conflict.fileRemoved) "File: remove" else "File (70: ${if (conflict.fileFinal70) "yes" else "no"}): ${conflict.fileText}", style = MaterialTheme.typography.bodySmall)
-                                    Text(when { resolved -> "File version applied"; conflict.id in keptImportIds -> "Keeping mine"; else -> "Default: keep mine" }, color = MaterialTheme.colorScheme.primary)
+                                    Text(stringResource(R.string.x_conflict_mine, stringResource(if (conflict.mineFinal70) R.string.x_yes else R.string.x_no), conflict.mineText), style = MaterialTheme.typography.bodySmall)
+                                    Text(if (conflict.fileRemoved) stringResource(R.string.v_file_remove) else stringResource(R.string.x_conflict_file, stringResource(if (conflict.fileFinal70) R.string.x_yes else R.string.x_no), conflict.fileText), style = MaterialTheme.typography.bodySmall)
+                                    Text(when { resolved -> stringResource(R.string.v_file_version_applied); conflict.id in keptImportIds -> stringResource(R.string.v_keeping_mine); else -> stringResource(R.string.v_default_keep_mine) }, color = MaterialTheme.colorScheme.primary)
                                     Row {
                                         McqTextButton(enabled = !resolved, onClick = { keptImportIds = keptImportIds + conflict.id }) { Text(stringResource(R.string.t_keep_mine)) }
                                         McqTextButton(enabled = !resolved, onClick = {

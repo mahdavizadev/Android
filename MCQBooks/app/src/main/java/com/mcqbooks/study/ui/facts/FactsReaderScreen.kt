@@ -186,7 +186,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                     streams.forEach { runCatching { it.close() } }
                 }
             }.onSuccess {
-                if (it.conflicts.isEmpty()) message = "Imported: ${it.new} new, ${it.updated} updated; your choices were preserved."
+                if (it.conflicts.isEmpty()) message = context.getString(R.string.v_imported_new_updated_your_choices, (it.new).toString(), (it.updated).toString())
                 else { keptImportIds = emptySet(); resolvedImportIds = emptySet(); importSummary = it }
             }
                 .onFailure { message = it.message ?: "Nothing was imported. Check the file and try Import again." }
@@ -196,7 +196,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
         if (uri != null) scope.launch {
             runCatching {
                 context.contentResolver.openOutputStream(uri, "wt")?.use { repo.backupTo(it) } ?: error("Could not save backup.")
-            }.onSuccess { message = "Backup saved." }.onFailure { message = it.message ?: "The backup was not saved. Try again and choose another folder." }
+            }.onSuccess { message = context.getString(R.string.v_backup_saved) }.onFailure { message = it.message ?: "The backup was not saved. Try again and choose another folder." }
         }
     }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoreUri = it }
@@ -207,7 +207,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(json) } ?: error("Could not write the export.")
                 }
-            }.onSuccess { message = "Final 70 JSON exported." }.onFailure { message = it.message ?: "The export was not saved. Try again and choose another folder." }
+            }.onSuccess { message = context.getString(R.string.v_final_70_json_exported) }.onFailure { message = it.message ?: "The export was not saved. Try again and choose another folder." }
         }
     }
     val pagesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -216,11 +216,11 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                 runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
             }.orEmpty()
             val counts = parsePageCounts(text)
-            if (counts.isEmpty()) message = "No book sizes found. Choose PAGES.txt from your UPLOAD folder."
+            if (counts.isEmpty()) message = context.getString(R.string.v_no_book_sizes_found_choose)
             else {
                 pageCounts = counts
                 prefs.edit().putString("book_pages", text).apply()
-                message = "Sizes saved for ${counts.size} books."
+                message = context.getString(R.string.v_sizes_saved_for_books, (counts.size).toString())
             }
         }
     }
@@ -388,7 +388,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                 }
                 withContext(Dispatchers.Main) {
                     pdfFacts = null
-                    result.onSuccess { saved -> message = "PDF saved. Final 70: ${saved.final70Pages} pages; tables: ${saved.tablePages} pages." }
+                    result.onSuccess { saved -> message = context.getString(R.string.v_pdf_saved_final_70_pages, (saved.final70Pages).toString(), (saved.tablePages).toString()) }
                     result.onFailure { error -> message = error.message ?: "The PDF was not saved. Free some space and try again." }
                 }
             }

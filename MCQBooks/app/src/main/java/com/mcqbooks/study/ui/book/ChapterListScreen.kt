@@ -339,20 +339,20 @@ fun ChapterListScreen(
     newRoundAsk?.let { next ->
         McqDialog(
             onDismissRequest = { newRoundAsk = null },
-            title = { Text("Start round $next?") },
+            title = { Text(stringResource(R.string.v_start_round_2, (next).toString())) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                    Text("Never answered: ${coverage.neverSeen} of ${coverage.total}")
-                    Text("Starred not done in round ${next - 1}: ${coverage.starred - coverage.starredDone} of ${coverage.starred}")
+                    Text(stringResource(R.string.v_never_answered_of, (coverage.neverSeen).toString(), (coverage.total).toString()))
+                    Text(stringResource(R.string.v_starred_not_done_in_round, (next - 1).toString(), (coverage.starred - coverage.starredDone).toString(), (coverage.starred).toString()))
                     Text(
-                        "Stars, star history and answered counts stay. Only \"done this round\" starts again.",
+                        stringResource(R.string.v_stars_star_history_and_answered),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
             confirmButton = {
-                McqTextButton(onClick = { viewModel.startNextRound(bookId, next); newRoundAsk = null }) { Text("Start round $next") }
+                McqTextButton(onClick = { viewModel.startNextRound(bookId, next); newRoundAsk = null }) { Text(stringResource(R.string.v_start_round, (next).toString())) }
             },
             dismissButton = { McqTextButton(onClick = { newRoundAsk = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -370,7 +370,7 @@ fun ChapterListScreen(
             onDismissRequest = { belowExpectedOpen = false },
             title = { Text(stringResource(R.string.t_chapters_below_the_expected_count)) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                below.forEach { chapter -> Text("Chapter ${chapter.chapter}: ${chapter.detected} / ${chapter.actual}") }
+                below.forEach { chapter -> Text(stringResource(R.string.v_chapter, (chapter.chapter).toString(), (chapter.detected).toString(), (chapter.actual).toString())) }
             } },
             confirmButton = { McqTextButton(onClick = { belowExpectedOpen = false }) { Text(stringResource(R.string.t_close)) } },
         )
@@ -378,7 +378,7 @@ fun ChapterListScreen(
     expectedEditChapter?.let { chapter ->
         McqDialog(
             onDismissRequest = { expectedEditChapter = null },
-            title = { Text("Expected count · Chapter $chapter") },
+            title = { Text(stringResource(R.string.v_expected_count_chapter, (chapter).toString())) },
             text = {
                 OutlinedTextField(
                     value = expectedEditText,
@@ -538,7 +538,7 @@ private fun BookSummaryHeader(
         McqTextButton(
             onClick = onStartRound,
             modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) { Text("Start round ${roundNumber + 1}") }
+        ) { Text(stringResource(R.string.v_start_round, (roundNumber + 1).toString())) }
     }
 }
 
@@ -640,7 +640,7 @@ private fun ChapterRow(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text(if (textOnly) "Expected count" else stringResource(R.string.ui_manage)) },
+                                text = { Text(if (textOnly) stringResource(R.string.v_expected_count) else stringResource(R.string.ui_manage)) },
                                 onClick = {
                                     menu = false
                                     onManage()

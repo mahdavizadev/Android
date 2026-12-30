@@ -60,9 +60,9 @@ fun TodayCard(
             McqButton(onClick = onContinue, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text(
                     when (today.done) {
-                        0 -> "Start"
-                        today.total -> "Done for today. Look again"
-                        else -> "Continue"
+                        0 -> stringResource(R.string.v_start_2)
+                        today.total -> stringResource(R.string.v_done_for_today_look_again)
+                        else -> stringResource(R.string.v_continue)
                     },
                     style = MaterialTheme.typography.titleMedium,
                 )
@@ -82,7 +82,7 @@ fun TodayCard(
     if (adjust) McqBottomSheet(onDismissRequest = { adjust = false }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Dimens.md).padding(bottom = Dimens.lg)) {
             Text(stringResource(R.string.t_adjust_today), style = MaterialTheme.typography.titleLarge)
-            Text("${today.done} done, ${today.total - today.done} left")
+            Text(stringResource(R.string.v_done_left, (today.done).toString(), (today.total - today.done).toString()))
             if (today.total > today.done) PlanRow("Fewer", "$STEP questions less", { model.change(more = -STEP) })
             PlanRow("More", "$STEP questions more", { model.change(more = STEP) })
             today.books.forEach { (id, name) ->
@@ -104,7 +104,8 @@ private fun Ring(today: TodaySummary) {
     val empty = MaterialTheme.colorScheme.surfaceContainerHighest
     val left = today.total - today.done
     Box(Modifier.size(180.dp), Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "${today.done} done, $left left" }) {
+        val spoken = stringResource(R.string.x_done_left, today.done, left)
+        Canvas(Modifier.fillMaxSize().semantics { contentDescription = spoken }) {
             val width = 14.dp.toPx()
             val box = Size(size.width - width, size.height - width)
             val corner = Offset(width / 2, width / 2)
@@ -126,7 +127,7 @@ private fun Ring(today: TodaySummary) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("$left", style = MaterialTheme.typography.displayMedium)
             Text(stringResource(R.string.t_left))
-            Text("${today.done} done", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.v_done_2, (today.done).toString()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {

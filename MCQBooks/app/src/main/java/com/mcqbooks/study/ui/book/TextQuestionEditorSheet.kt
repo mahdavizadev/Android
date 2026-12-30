@@ -119,14 +119,14 @@ fun TextQuestionEditorSheet(
                     items(chapters.filter { it.chapter > 0 }, key = { it.chapter }) { chapter ->
                         val count = rows.count { it.chapter == chapter.chapter }
                         Row(Modifier.fillMaxWidth().clickable { selectedChapter = chapter.chapter }.padding(vertical = Dimens.sm), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Chapter ${chapter.chapter}")
-                            Text("$count questions", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.v_chapter_2, (chapter.chapter).toString()))
+                            Text(stringResource(R.string.v_questions, (count).toString()), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             } else {
                 val chapterRows = rows.filter { it.chapter == selectedChapter }.sortedBy { it.number }
-                Text("Chapter $selectedChapter · ${chapterRows.size} questions", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.v_chapter_questions, (selectedChapter).toString(), (chapterRows.size).toString()), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 fun prepareNewQuestion(number: Int) {
                     stem = ""; optionA = ""; optionB = ""; optionC = ""; optionD = ""; source = ""; answer = null
                     chapterTitle = chapterRows.firstOrNull()?.chapterTitle.orEmpty()
@@ -159,8 +159,8 @@ fun TextQuestionEditorSheet(
                                 McqTextButton(onClick = { deleting = question; renumberFollowing = true }) { Text(stringResource(R.string.t_delete), color = MaterialTheme.colorScheme.error) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                                McqTextButton(onClick = { prepareNewQuestion(question.number) }) { IconLabel(R.drawable.ic_add, "Insert before") }
-                                McqTextButton(onClick = { prepareNewQuestion(question.number + 1) }) { IconLabel(R.drawable.ic_add, "Insert after") }
+                                McqTextButton(onClick = { prepareNewQuestion(question.number) }) { IconLabel(R.drawable.ic_add, stringResource(R.string.v_insert_before)) }
+                                McqTextButton(onClick = { prepareNewQuestion(question.number + 1) }) { IconLabel(R.drawable.ic_add, stringResource(R.string.v_insert_after)) }
                             }
                         }
                     }
@@ -199,7 +199,7 @@ fun TextQuestionEditorSheet(
             OutlinedTextField(value = optionD, onValueChange = { optionD = it }, label = { Text("د") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text(stringResource(R.string.t_source)) }, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
-                McqTextButton(onClick = { answerMenu = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "Correct answer: ${answer ?: "None"}", end = true) }
+                McqTextButton(onClick = { answerMenu = true }) { IconLabel(R.drawable.ic_arrow_drop_down, stringResource(R.string.x_correct_answer, answer ?: stringResource(R.string.x_none)), end = true) }
                 DropdownMenu(expanded = answerMenu, onDismissRequest = { answerMenu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.t_none)) }, onClick = { answer = null; answerMenu = false })
                     answerChoices.forEach { letter -> DropdownMenuItem(text = { Text(letter) }, onClick = { answer = letter; answerMenu = false }) }
@@ -263,7 +263,7 @@ fun TextQuestionEditorSheet(
     deleting?.let { question ->
         McqDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete question ${question.number}?") },
+            title = { Text(stringResource(R.string.v_delete_question, (question.number).toString())) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                     Text(stringResource(R.string.t_the_question_will_disappear_from))

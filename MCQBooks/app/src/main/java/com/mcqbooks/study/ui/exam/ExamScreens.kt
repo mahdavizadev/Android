@@ -101,7 +101,7 @@ fun ExamsScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
             val store = loaded?.getOrNull()
             val exam = openId?.let { store?.exam(it) }
             when {
-                store == null -> Text(loaded?.exceptionOrNull()?.message ?: "Loading…")
+                store == null -> Text(loaded?.exceptionOrNull()?.message ?: stringResource(R.string.v_loading))
                 exam != null -> key(exam.id, version) {
                     BackHandler { openId = null }
                     if (exam.submittedAt == null) Take(store, exam, { openId = null }) { version++ }
@@ -158,18 +158,18 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
             val hasBank = store.bankSize() > 0
             if (hasBank) McqButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_build_a_new_exam)) }
             else McqButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_import_question_banks_zip)) }
-            McqOutlinedButton({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
+            McqOutlinedButton({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { IconLabel(R.drawable.ic_bolt, stringResource(R.string.v_quick_exam)) }
             if (hasBank) McqOutlinedButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_import_question_banks_zip)) }
             else McqOutlinedButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_build_a_new_exam)) }
             McqOutlinedButton({ pick(true) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_import_ready_made_exams_zip)) }
             if (exams.isEmpty()) Text(stringResource(R.string.t_no_exams_yet_import_a), style = MaterialTheme.typography.bodyMedium)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (store.bankSize() > 0) McqTextButton({ clearing = true }, enabled = !busy) {
-                Text("Clear question banks (${store.bankSize()} questions)")
+                Text(stringResource(R.string.v_clear_question_banks_questions, (store.bankSize()).toString()))
             }
             val bad = store.unanswerable()
             if (bad.isNotEmpty()) McqTextButton({ message = bad.joinToString("\n") { "${it.id} (${it.subject}) ${it.note}" } }) {
-                Text("${bad.size} questions without an answer (excluded)")
+                Text(stringResource(R.string.v_questions_without_an_answer_excluded, (bad.size).toString()))
             }
         }
         val (full, single) = exams.asReversed().partition { isComprehensive(it) { id -> store.question(id)?.subject } }
@@ -177,11 +177,11 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(comprehensive, { onTab(true) }, { Text("جامع (${full.size})") })
-                FilterChip(!comprehensive, { onTab(false) }, { Text("Single subject (${single.size})") })
+                FilterChip(!comprehensive, { onTab(false) }, { Text(stringResource(R.string.v_single_subject, (single.size).toString())) })
             }
             if (!comprehensive) {
                 val free = store.available().groupingBy { it.subject }.eachCount().toSortedMap()
-                if (free.isNotEmpty()) Text("Questions not in any exam yet: " + free.entries.joinToString { "${it.key} ${it.value}" })
+                if (free.isNotEmpty()) Text(stringResource(R.string.v_questions_not_in_any_exam) + free.entries.joinToString { "${it.key} ${it.value}" })
             }
         }
         ExamStatus.entries.forEach { status ->
@@ -193,7 +193,7 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
                         Text(e.name, style = MaterialTheme.typography.titleMedium)
                         Text(DateFormat.getDateInstance().format(Date(e.submittedAt ?: e.id)) + " · " +
                             e.ids.mapNotNull { store.question(it)?.subject }.distinct().joinToString())
-                        Text(if (e.submittedAt == null) "${e.answers.size}/${e.ids.size} answered · open"
+                        Text(if (e.submittedAt == null) stringResource(R.string.v_answered_open, (e.answers.size).toString(), (e.ids.size).toString())
                             else "Score %.1f%%".format(Locale.US, store.score(e).percent))
                         Row {
                             McqTextButton({ deleting = e }) { Text(stringResource(R.string.t_delete)) }
@@ -243,7 +243,7 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.t_exam_name_optional)) }, modifier = Modifier.fillMaxWidth())
             NumberField(minutes, "Timer in minutes (optional)") { minutes = it }
             SectionTitle("Quick exam")
-            McqOutlinedButton({ quick = true }, Modifier.fillMaxWidth()) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
+            McqOutlinedButton({ quick = true }, Modifier.fillMaxWidth()) { IconLabel(R.drawable.ic_bolt, stringResource(R.string.v_quick_exam)) }
             SectionTitle("One subject")
         }
         items(store.subjects(), key = { it }) { subject ->
@@ -252,10 +252,10 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
             val topic = topics[subject]
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
-                    Text("$subject: ${mine.count { topic == null || it.topic == topic }} unused", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.v_unused, (subject).toString(), (mine.count { topic == null || it.topic == topic }).toString()), style = MaterialTheme.typography.titleMedium)
                     Row {
                         Box {
-                            McqTextButton({ menu = true }) { Text(topic ?: "All topics") }
+                            McqTextButton({ menu = true }) { Text(topic ?: stringResource(R.string.v_all_topics)) }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem({ Text(stringResource(R.string.t_all_topics)) }, { topics.remove(subject); menu = false })
                                 mine.groupingBy { it.topic }.eachCount().toSortedMap().forEach { (t, n) ->
@@ -268,7 +268,7 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
                     NumberField(counts[subject].orEmpty(), "How many") { counts[subject] = it }
                     val all = mine.count { topic == null || it.topic == topic }
                     McqOutlinedButton({ store.single(subject, topic = topic, minutes = timer()).firstOrNull()?.let { onCreated(it.id) } }, Modifier.fillMaxWidth(), enabled = all > 0) {
-                        IconLabel(R.drawable.ic_bolt, "All $all as one exam")
+                        IconLabel(R.drawable.ic_bolt, stringResource(R.string.v_all_as_one_exam, (all).toString()))
                     }
                 }
             }
@@ -284,7 +284,7 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
                 }.onSuccess { onCreated(it.id) }.onFailure { error = it.message }
             }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.t_create_exam)) }
             McqOutlinedButton({ everySubject = true }, Modifier.fillMaxWidth(), enabled = free.isNotEmpty()) {
-                IconLabel(R.drawable.ic_bolt, "One exam for every subject")
+                IconLabel(R.drawable.ic_bolt, stringResource(R.string.v_one_exam_for_every_subject))
             }
         }
     }
@@ -338,7 +338,7 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
             left?.let { s -> Text("%d:%02d".format(Locale.US, s / 60, s % 60), style = MaterialTheme.typography.titleLarge) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            McqTextButton({ jump = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "${i + 1} of ${exam.ids.size}", end = true) }
+            McqTextButton({ jump = true }) { IconLabel(R.drawable.ic_arrow_drop_down, stringResource(R.string.v_of, (i + 1).toString(), (exam.ids.size).toString()), end = true) }
             q?.let { key(id) { Star(store, it) } }
         }
         SoftProgress((i + 1f) / exam.ids.size)
@@ -360,7 +360,7 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             McqTextButton({ change(exam.copy(index = i - 1)) }, enabled = i > 0) { Text(stringResource(R.string.t_previous)) }
             McqTextButton({ change(exam.copy(flags = if (id in exam.flags) exam.flags - id else exam.flags + id)) }) {
-                IconLabel(if (id in exam.flags) R.drawable.ic_flag_fill else R.drawable.ic_flag, if (id in exam.flags) "Flagged" else "Flag")
+                IconLabel(if (id in exam.flags) R.drawable.ic_flag_fill else R.drawable.ic_flag, if (id in exam.flags) stringResource(R.string.v_flagged) else stringResource(R.string.v_flag))
             }
             if (i < exam.ids.lastIndex) McqButton({ change(exam.copy(index = i + 1)) }) { Text(stringResource(R.string.t_next)) }
             else McqButton({ confirm = true }) { Text(stringResource(R.string.t_submit)) }
@@ -379,10 +379,10 @@ private fun QuestionGrid(exam: Exam, current: Int, onClose: () -> Unit, onPick: 
     val answered = exam.ids.count { it in exam.answers }
     McqBottomSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Filled: answered ($answered) · Outline: blank (${exam.ids.size - answered})", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.v_filled_answered_outline_blank, (answered).toString(), (exam.ids.size - answered).toString()), style = MaterialTheme.typography.bodyMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 McqIcon(R.drawable.ic_flag_fill, null)
-                Text(" Flagged (${exam.ids.count { it in exam.flags }})", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.v_flagged_2, (exam.ids.count { it in exam.flags }).toString()), style = MaterialTheme.typography.bodyMedium)
             }
             LazyVerticalGrid(
                 GridCells.Adaptive(56.dp), Modifier.weight(1f, fill = false),
@@ -393,10 +393,12 @@ private fun QuestionGrid(exam: Exam, current: Int, onClose: () -> Unit, onPick: 
                     val x = exam.ids[n]
                     val done = x in exam.answers
                     val flag = x in exam.flags
+                    val spoken = stringResource(if (done) R.string.x_q_answered else R.string.x_q_blank, n + 1) +
+                        if (flag) stringResource(R.string.x_flagged_suffix) else ""
                     Surface(
                         onClick = { onPick(n) },
                         modifier = Modifier.height(52.dp).semantics {
-                            contentDescription = "Question ${n + 1}, ${if (done) "answered" else "blank"}" + if (flag) ", flagged" else ""
+                            contentDescription = spoken
                         },
                         shape = RoundedCornerShape(Dimens.cornerSm),
                         color = if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -426,14 +428,14 @@ private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (L
             BackButton("Exams", onBack)
             Text("%.1f%%".format(Locale.US, total.percent), Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.displayLarge, textAlign = TextAlign.Center)
-            Text("Right ${total.correct} · Wrong ${total.wrong} · Blank ${total.blank}", Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+            Text(stringResource(R.string.v_right_wrong_blank, (total.correct).toString(), (total.wrong).toString(), (total.blank).toString()), Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
         items(questions.map { it.subject }.distinct(), key = { "subject-$it" }) { s ->
             val x = store.score(exam, s)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text("$s: %.1f%%".format(Locale.US, x.percent), style = MaterialTheme.typography.titleMedium)
-                    Text("Right ${x.correct} · Wrong ${x.wrong} · Blank ${x.blank}")
+                    Text(stringResource(R.string.v_right_wrong_blank, (x.correct).toString(), (x.wrong).toString(), (x.blank).toString()))
                 }
             }
         }
@@ -454,7 +456,7 @@ private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (L
 private fun Review(store: ExamStore, q: Q, mine: Int?) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val look = lookOf(q)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("${q.id} · ${q.subject}" + if (mine == null) " · blank" else "", Modifier.weight(1f))
+        Text("${q.id} · ${q.subject}" + if (mine == null) stringResource(R.string.v_blank) else "", Modifier.weight(1f))
         Star(store, q)
     }
     QuestionCard(store, q, "Question ${q.number}", look)
@@ -518,10 +520,11 @@ private fun OptionRow(number: Int, text: String, look: Look, state: OptionState,
         OptionState.RIGHT -> status.success
         OptionState.WRONG -> colors.error
     }
+    val chosenText = stringResource(R.string.x_chosen)
     Surface(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .semantics { if (state == OptionState.CHOSEN) contentDescription = "Chosen" },
+            .semantics { if (state == OptionState.CHOSEN) contentDescription = chosenText },
         color = background,
         contentColor = foreground,
         shape = RoundedCornerShape(Dimens.cornerSm),
@@ -629,7 +632,7 @@ private fun Star(store: ExamStore, q: Q) {
     var starred by remember { mutableStateOf(emptySet<Long>()) }
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(q.id) { books = stars.books(); starred = stars.starredIn(q) }
-    McqTextButton({ open = true }) { IconLabel(if (starred.isEmpty()) R.drawable.ic_star else R.drawable.ic_star_fill, if (starred.isEmpty()) "Star" else "Starred") }
+    McqTextButton({ open = true }) { IconLabel(if (starred.isEmpty()) R.drawable.ic_star else R.drawable.ic_star_fill, if (starred.isEmpty()) stringResource(R.string.v_star) else stringResource(R.string.v_starred)) }
     if (open) McqDialog(
         onDismissRequest = { open = false },
         confirmButton = { McqTextButton({ open = false }) { Text(stringResource(R.string.t_cancel)) } },
@@ -644,7 +647,7 @@ private fun Star(store: ExamStore, q: Q) {
                             runCatching { stars.set(id, q, id !in starred); starred = stars.starredIn(q) }
                                 .onFailure { Toast.makeText(context, it.message ?: "The question was not starred. Try again.", Toast.LENGTH_LONG).show() }
                         }
-                    }, Modifier.fillMaxWidth()) { if (id in starred) IconLabel(R.drawable.ic_star_fill, "$name (tap to remove)") else Text(name) }
+                    }, Modifier.fillMaxWidth()) { if (id in starred) IconLabel(R.drawable.ic_star_fill, stringResource(R.string.v_tap_to_remove, (name).toString())) else Text(name) }
                 }
             }
         },
@@ -677,7 +680,7 @@ private fun Quick(store: ExamStore, onClose: () -> Unit, onOpen: (Long) -> Unit)
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                McqTextButton({ done(listOfNotNull(store.reviewMissed())) }, enabled = missed > 0) { Text("Review my mistakes ($missed)") }
+                McqTextButton({ done(listOfNotNull(store.reviewMissed())) }, enabled = missed > 0) { Text(stringResource(R.string.v_review_my_mistakes, (missed).toString())) }
                 HorizontalDivider()
                 Text(stringResource(R.string.t_one_subject_all_its_unused))
                 NumberField(part, "Split into parts of (optional)") { part = it }

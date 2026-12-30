@@ -212,7 +212,7 @@ internal class FactsFrame(
         val first = units.indexOfFirst { unit -> unit.any { it in ids } }
         if (first < 0) return
         if (units.take(first).any { unit -> unit.any { it !in studiedIds } && unit.any { it !in hidden } }) {
-            message = "Mark earlier chapters first, or long press a line: Studied up to here. Nothing was changed."
+            message = context.getString(R.string.v_mark_earlier_chapters_first_or)
             return
         }
         addStudied(units.drop(first).takeWhile { unit -> unit.any { it in ids } }.flatten())
@@ -226,7 +226,7 @@ internal class FactsFrame(
     fun trySetRound(target: Int) {
         val next = target.coerceIn(FIRST_FACTS_ROUND, LAST_FACTS_ROUND)
         if (next == round) {
-            message = "Already on round $round."
+            message = context.getString(R.string.v_already_on_round, (round).toString())
             return
         }
         if (next < round) {
@@ -234,12 +234,12 @@ internal class FactsFrame(
             round = next
             prefs.edit().putInt("round", round).apply()
             scope.launch { repo.ensureRound(round); refreshMarks() }
-            message = "Back to round $round (review)."
+            message = context.getString(R.string.v_back_to_round_review, (round).toString())
             return
         }
         // Only one step forward at a time, and only when every chapter of every book is Done.
         if (next > round + 1) {
-            message = "Move one round at a time. Finish round $round, then go to ${round + 1}."
+            message = context.getString(R.string.v_move_one_round_at_a, (round).toString(), (round + 1).toString())
             return
         }
         if (!canAdvanceRound) {
@@ -248,20 +248,20 @@ internal class FactsFrame(
                     if (ch == 0) "$b · unchaptered" else "$b · ch.$ch"
                 }
                 val more = if (incompleteForRound.size > 5) " (+${incompleteForRound.size - 5} more)" else ""
-                message = "Round 1 needs every chapter Done before round 2 ($booksDoneCount/${books.size} books). Still open: $sample$more"
+                message = context.getString(R.string.v_round_1_needs_every_chapter, (booksDoneCount).toString(), (books.size).toString(), (sample).toString(), (more).toString())
             } else {
                 val sample = incompleteStarredForRound.take(5).joinToString("; ") { (b, ch) ->
                     if (ch == 0) "$b · unchaptered" else "$b · ch.$ch"
                 }
                 val more = if (incompleteStarredForRound.size > 5) " (+${incompleteStarredForRound.size - 5} more)" else ""
-                message = "Round $round → next: finish chapters that still have stars ($sample$more). Non-starred chapters are optional."
+                message = context.getString(R.string.v_round_next_finish_chapters_that, (round).toString(), (sample).toString(), (more).toString())
             }
             return
         }
         round = next
         prefs.edit().putInt("round", round).apply()
         scope.launch { repo.ensureRound(round); refreshMarks() }
-        message = "Now on round $round. All books move together."
+        message = context.getString(R.string.v_now_on_round_all_books, (round).toString())
     }
     fun openChapter(name: String, n: Int, restorePosition: Boolean = false) {
         readerScrollReady = false

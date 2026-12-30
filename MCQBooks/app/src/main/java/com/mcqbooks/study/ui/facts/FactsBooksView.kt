@@ -83,7 +83,7 @@ internal fun ColumnScope.FactsBooksView(frame: FactsFrame) = with(frame) {
     with(ui) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Round $round", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.v_round, (round).toString()), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 (FIRST_FACTS_ROUND..LAST_FACTS_ROUND).forEach { n ->
                     FilterChip(
@@ -104,15 +104,15 @@ internal fun ColumnScope.FactsBooksView(frame: FactsFrame) = with(frame) {
                     } else {
                         val c = prefs.getInt("last_chapter", -1)
                         if (last != null && c >= 0 && active.any { it.book == last && it.chapter == c }) openChapter(last, c, restorePosition = true)
-                        else message = "All facts are marked studied."
+                        else message = context.getString(R.string.v_all_facts_are_marked_studied)
                     }
                 }) { Text(stringResource(R.string.t_continue)) }
             }
             Text(
                 when {
-                    canAdvanceRound && round < LAST_FACTS_ROUND -> "Round $round ready — you can move to the next round."
-                    round <= 1 -> "Round 1: mark every chapter Done (see all facts). Progress: $booksDoneCount/${books.size} books."
-                    else -> "Round $round: mark Done on chapters that still have stars (${incompleteStarredForRound.size} left)."
+                    canAdvanceRound && round < LAST_FACTS_ROUND -> stringResource(R.string.v_round_ready_you_can_move, (round).toString())
+                    round <= 1 -> stringResource(R.string.v_round_1_mark_every_chapter, (booksDoneCount).toString(), (books.size).toString())
+                    else -> stringResource(R.string.v_round_mark_done_on_chapters, (round).toString(), (incompleteStarredForRound.size).toString())
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -122,7 +122,7 @@ internal fun ColumnScope.FactsBooksView(frame: FactsFrame) = with(frame) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
             item("total") {
                 Column(Modifier.padding(bottom = 6.dp)) {
-                    Text("Final 70 so far: ≈ %.1f pages (suggested 70)".format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.x_final70_so_far, "%.1f").format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall)
                     if (pageCounts.isEmpty()) Text(stringResource(R.string.t_suggested_pages_per_book_are), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -139,13 +139,13 @@ internal fun ColumnScope.FactsBooksView(frame: FactsFrame) = with(frame) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            Text(if (completed == bookChapters.size) "Round $round ✓" else "$completed/${bookChapters.size} chapters", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                            Text(if (completed == bookChapters.size) stringResource(R.string.v_round_2, (round).toString()) else stringResource(R.string.v_chapters, (completed).toString(), (bookChapters.size).toString()), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                         }
                         SoftProgress(if (counted.isEmpty()) 0f else studied.toFloat() / counted.size, Modifier.fillMaxWidth())
-                        Text("$studied/${counted.size} studied  ·  $hard Hard", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.v_studied_hard, (studied).toString(), (counted.size).toString(), (hard).toString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             if (share == null) "≈ %.1f pages".format(used)
-                            else "≈ %.1f of %.1f suggested pages  ·  %.1f %s".format(used, share, kotlin.math.abs(used - share), if (used > share) "over" else "to spare"),
+                            else "≈ %.1f of %.1f suggested pages  ·  %.1f %s".format(used, share, kotlin.math.abs(used - share), if (used > share) stringResource(R.string.v_over) else stringResource(R.string.v_to_spare)),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (share != null && used > share) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
