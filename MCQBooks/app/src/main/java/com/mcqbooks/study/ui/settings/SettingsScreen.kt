@@ -6,6 +6,17 @@ import com.mcqbooks.study.ui.common.McqDialog
 import com.mcqbooks.study.ui.common.McqTopBar
 import androidx.compose.foundation.clickable
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.mcqbooks.study.ui.theme.appColorScheme
+import com.mcqbooks.study.ui.common.SectionCard
+import com.mcqbooks.study.ui.common.ToggleRow
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,7 +24,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +31,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -137,7 +146,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 .padding(horizontal = Dimens.md, vertical = Dimens.sm),
             verticalArrangement = Arrangement.spacedBy(Dimens.md),
         ) {
-            SettingsCard(stringResource(R.string.study_section_appearance)) {
+            SectionCard(stringResource(R.string.study_section_appearance)) {
                 Row(
                     modifier = Modifier.padding(horizontal = Dimens.sm),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
@@ -169,26 +178,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         )
                     }
                 }
-                Text("Color theme", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = Dimens.sm))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.sm),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ThemePalette.entries.forEach { preset ->
-                        val label = when (preset) {
-                            ThemePalette.ROSE -> "Rose"
-                            ThemePalette.OCEAN -> "Ocean"
-                            ThemePalette.FOREST -> "Forest"
-                            ThemePalette.LAVENDER -> "Lavender"
-                            ThemePalette.AMBER -> "Amber"
-                            ThemePalette.SLATE -> "Slate"
-                            ThemePalette.CRIMSON -> "Crimson"
-                            ThemePalette.MINT -> "Mint"
-                            ThemePalette.MIDNIGHT -> "Midnight"
-                        }
-                        FilterChip(enabled = !(dynamic && android.os.Build.VERSION.SDK_INT >= 31), selected = palette == preset, onClick = { tick(); viewModel.setThemePalette(preset) }, label = { Text(label) })
-                    }
-                }
+                Text(stringResource(R.string.settings_color_theme), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = Dimens.sm))
+                ColorCircles(palette, enabled = !(dynamic && Build.VERSION.SDK_INT >= 31)) { tick(); viewModel.setThemePalette(it) }
                 ToggleRow(
                     title = stringResource(R.string.study_amoled),
                     note = stringResource(R.string.study_amoled_note),
@@ -199,34 +190,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     },
                 )
 
-                Text("Font", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Dimens.sm))
-                com.mcqbooks.study.data.settings.AppFont.entries.forEach { font ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { tick(); viewModel.setAppFont(font) }.padding(horizontal = Dimens.sm, vertical = Dimens.xs),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
-                    ) {
-                        androidx.compose.material3.RadioButton(selected = appFont == font, onClick = null)
-                        Column {
-                            val family = com.mcqbooks.study.ui.theme.appFontFamily(font)
-                            Text(if (font == com.mcqbooks.study.data.settings.AppFont.PHONE) "Phone default" else font.name.lowercase().replaceFirstChar { it.uppercase() }, fontFamily = family)
-                            Text("A 45-year-old patient · بیمار ۴۵ ساله", style = MaterialTheme.typography.bodySmall, fontFamily = family)
-                        }
-                    }
-                }
-
-                Text("Question text size", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = Dimens.sm).padding(top = Dimens.sm))
-                Row(Modifier.padding(horizontal = Dimens.sm), horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                    QuestionTextSize.entries.forEach { size ->
-                        FilterChip(selected = questionTextSize == size, onClick = { tick(); viewModel.setQuestionTextSize(size) }, label = { Text(size.name.lowercase().replaceFirstChar { it.uppercase() }) })
-                    }
-                }
-                Text(
-                    "Changes text-based imported questions and text answers. Scanned page images keep their original print size.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Dimens.sm),
-                )
                 // Dynamic colour needs Android 12 or newer.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     ToggleRow(
@@ -247,6 +210,34 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = Dimens.sm),
                     )
                 }
+                Text(stringResource(R.string.settings_font), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Dimens.sm))
+                com.mcqbooks.study.data.settings.AppFont.entries.forEach { font ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { tick(); viewModel.setAppFont(font) }.padding(horizontal = Dimens.sm, vertical = Dimens.xs),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = appFont == font, onClick = null)
+                        Column {
+                            val family = com.mcqbooks.study.ui.theme.appFontFamily(font)
+                            Text(if (font == com.mcqbooks.study.data.settings.AppFont.PHONE) stringResource(R.string.settings_font_phone) else font.name.lowercase().replaceFirstChar { it.uppercase() }, fontFamily = family)
+                            Text("A 45-year-old patient · بیمار ۴۵ ساله", style = MaterialTheme.typography.bodySmall, fontFamily = family)
+                        }
+                    }
+                }
+
+                Text(stringResource(R.string.settings_text_size), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = Dimens.sm).padding(top = Dimens.sm))
+                Row(Modifier.padding(horizontal = Dimens.sm), horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                    QuestionTextSize.entries.forEach { size ->
+                        FilterChip(selected = questionTextSize == size, onClick = { tick(); viewModel.setQuestionTextSize(size) }, label = { Text(size.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                    }
+                }
+                Text(
+                    stringResource(R.string.settings_text_size_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Dimens.sm),
+                )
                 Text(
                     text = stringResource(R.string.theme_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -255,7 +246,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 )
             }
 
-            SettingsCard(stringResource(R.string.study_section_study)) {
+            SectionCard(stringResource(R.string.study_section_study)) {
                 ToggleRow(
                     title = stringResource(R.string.study_auto_next),
                     note = stringResource(R.string.study_auto_next_note),
@@ -285,7 +276,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 )
             }
 
-            SettingsCard(stringResource(R.string.study_section_data)) {
+            SectionCard(stringResource(R.string.study_section_data)) {
                 Text(
                     text = stringResource(R.string.study_data_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -337,29 +328,29 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 }
             }
 
-            SettingsCard("Question recovery") {
+            SectionCard(stringResource(R.string.settings_tools)) {
                 Column(
                     modifier = Modifier.padding(horizontal = Dimens.sm),
                     verticalArrangement = Arrangement.spacedBy(Dimens.xs),
                 ) {
                     Text(
-                        "Add a missing printed question with help from an AI. Copy the prompt, attach a photo of the question in your AI app, then paste its JSON response here.",
+                        stringResource(R.string.settings_tools_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     McqFilledTonalButton(
                         onClick = { clipboard.setText(AnnotatedString(QuestionRecoveryService.AI_PROMPT.trim())) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text("Copy photo-transcription prompt") }
+                    ) { Text(stringResource(R.string.settings_copy_prompt)) }
                     McqFilledTonalButton(
                         onClick = { showRecoveryDialog = true },
                         enabled = libraryBooks.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text("Manually add a question with AI") }
+                    ) { Text(stringResource(R.string.settings_add_ai)) }
                 }
             }
 
-            SettingsCard(stringResource(R.string.study_section_about)) {
+            SectionCard(stringResource(R.string.study_section_about)) {
                 Column(
                     modifier = Modifier.padding(horizontal = Dimens.sm),
                     verticalArrangement = Arrangement.spacedBy(Dimens.xs),
@@ -388,15 +379,15 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     if (showRecoveryDialog) {
         McqDialog(
             onDismissRequest = { showRecoveryDialog = false },
-            title = { Text("Add recovered question") },
+            title = { Text(stringResource(R.string.settings_recover_title)) },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(Dimens.sm),
                 ) {
-                    Text("Choose the book and chapter. Enter the number of the question immediately before the new one (0 to insert at the start).", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.settings_recover_help), style = MaterialTheme.typography.bodySmall)
                     Box {
-                        McqTextButton(onClick = { bookMenu = true }) { Text(selectedBook?.name ?: "Choose book") }
+                        McqTextButton(onClick = { bookMenu = true }) { Text(selectedBook?.name ?: stringResource(R.string.settings_choose_book)) }
                         DropdownMenu(expanded = bookMenu, onDismissRequest = { bookMenu = false }) {
                             libraryBooks.forEach { book ->
                                 DropdownMenuItem(
@@ -406,11 +397,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             }
                         }
                     }
-                    OutlinedTextField(value = chapterText, onValueChange = { chapterText = it.filter(Char::isDigit) }, label = { Text("Chapter number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = afterText, onValueChange = { afterText = it.filter(Char::isDigit) }, label = { Text("Insert after question number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = chapterText, onValueChange = { chapterText = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.settings_chapter_number)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = afterText, onValueChange = { afterText = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.settings_insert_after)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(
                         value = aiJson, onValueChange = { aiJson = it },
-                        label = { Text("Paste AI JSON response") },
+                        label = { Text(stringResource(R.string.settings_paste_json)) },
                         placeholder = { Text("{ \"question\": \"...\", \"options\": {...} }") },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), minLines = 6,
                     )
@@ -425,69 +416,41 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         showRecoveryDialog = false
                         aiJson = ""
                     },
-                ) { Text("Add question") }
+                ) { Text(stringResource(R.string.settings_add_question)) }
             },
-            dismissButton = { McqTextButton(onClick = { showRecoveryDialog = false }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { showRecoveryDialog = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
 
+/** One round swatch per color theme; the chosen one has a ring and a check. */
 @Composable
-private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(Dimens.corner),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(Dimens.md),
-            verticalArrangement = Arrangement.spacedBy(Dimens.sm),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = Dimens.sm, vertical = Dimens.xs),
-            )
-            content()
-        }
-    }
-}
-
-/** A title, a quiet note and a switch; the whole row is a 56dp-high touch target. */
-@Composable
-private fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ColorCircles(selected: ThemePalette, enabled: Boolean, onSelect: (ThemePalette) -> Unit) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = Dimens.sm, vertical = Dimens.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.md),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.xs).alpha(if (enabled) 1f else 0.4f),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = note,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            thumbContent = if (checked) {
-                {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_study_check),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
+        ThemePalette.entries.forEach { preset ->
+            val name = preset.name.lowercase().replaceFirstChar { it.uppercase() }
+            val colors = appColorScheme(preset, dark)
+            val chosen = preset == selected
+            Box(
+                Modifier.size(48.dp)
+                    .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) { onSelect(preset) }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (chosen) Box(Modifier.size(44.dp).border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape))
+                Box(Modifier.size(34.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+                    if (chosen) Icon(painterResource(R.drawable.ic_study_check), null, Modifier.size(18.dp), tint = colors.onPrimary)
                 }
-            } else {
-                null
-            },
-        )
+            }
+        }
     }
+    Text(
+        selected.name.lowercase().replaceFirstChar { it.uppercase() },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = Dimens.sm),
+    )
 }

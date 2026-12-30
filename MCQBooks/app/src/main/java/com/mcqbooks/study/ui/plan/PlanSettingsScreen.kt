@@ -1,5 +1,13 @@
 package com.mcqbooks.study.ui.plan
 
+import androidx.compose.material3.IconButton
+import com.mcqbooks.study.ui.common.McqIcon
+import com.mcqbooks.study.ui.common.ToggleRow
+import com.mcqbooks.study.ui.common.McqTopBar
+import androidx.compose.ui.res.stringResource
+import com.mcqbooks.study.R
+import com.mcqbooks.study.ui.common.SectionCard
+import com.mcqbooks.study.ui.common.SectionHeader
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqFilledTonalButton
 import com.mcqbooks.study.ui.common.McqTextButton
@@ -14,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -43,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mcqbooks.study.McqApp
 import com.mcqbooks.study.data.plan.MAX_REVIEW_PERCENT
@@ -83,87 +89,95 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
     fun setBook(index: Int, book: PlanBook) = set(s.copy(books = s.books.toMutableList().also { it[index] = book }))
     fun move(index: Int, by: Int) = set(s.copy(books = s.books.toMutableList().also { it.add(index + by, it.removeAt(index)) }))
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.sm), verticalAlignment = Alignment.CenterVertically) {
-            McqTextButton(onClick = onBack) { Text("Cancel") }
-            Text("Plan settings", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            McqButton(
-                enabled = !saving,
-                onClick = {
-                    saving = true
-                    scope.launch {
-                        repository.saveSettings(s)
-                        onBack()
-                    }
-                },
-            ) { Text("Save") }
-        }
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        McqTopBar(
+            navigationIcon = { McqTextButton(onClick = onBack) { Text(stringResource(R.string.common_cancel)) } },
+            title = { Text(stringResource(R.string.plan_settings_title)) },
+            actions = {
+                McqButton(
+                    enabled = !saving,
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            repository.saveSettings(s)
+                            onBack()
+                        }
+                    },
+                ) { Text(stringResource(R.string.common_save)) }
+            },
+        )
         LazyColumn(
             contentPadding = PaddingValues(Dimens.md),
             verticalArrangement = Arrangement.spacedBy(Dimens.sm),
         ) {
             item {
-                Section("How many") {
-                    Chips(listOf("Per day", "Finish date"), if (s.finishDay == null) 0 else 1) {
+                SectionCard(stringResource(R.string.plan_how_many)) {
+                    Chips(listOf(stringResource(R.string.plan_per_day), stringResource(R.string.plan_finish_date)), if (s.finishDay == null) 0 else 1) {
                         set(s.copy(finishDay = if (it == 0) null else s.finishDay ?: (studyDay(System.currentTimeMillis()) + 90)))
                     }
                     if (s.finishDay == null) {
-                        Stepper("Questions a day", s.perDay, 10, 10..500) { set(s.copy(perDay = it)) }
+                        Stepper(stringResource(R.string.plan_questions_day), s.perDay, 10, 10..500) { set(s.copy(perDay = it)) }
                     } else {
-                        DateRow("Finish on", s.finishDay, clearable = false) { set(s.copy(finishDay = it)) }
+                        DateRow(stringResource(R.string.plan_finish_on), s.finishDay, clearable = false) { set(s.copy(finishDay = it)) }
                     }
                 }
             }
             item {
-                Section("Review") {
-                    Stepper("Review, % of the day (most: $MAX_REVIEW_PERCENT)", s.reviewPercent, 5, 0..MAX_REVIEW_PERCENT) {
+                SectionCard(stringResource(R.string.plan_review)) {
+                    Stepper(stringResource(R.string.plan_review_percent, MAX_REVIEW_PERCENT), s.reviewPercent, 5, 0..MAX_REVIEW_PERCENT) {
                         set(s.copy(reviewPercent = it))
                     }
-                    Text("Parts inside the review (0 = off):", style = MaterialTheme.typography.bodySmall)
-                    Stepper("Mistakes", s.mistakeWeight, 3, 0..48) { set(s.copy(mistakeWeight = it)) }
-                    Stepper("Starred review", s.starredWeight, 3, 0..48) { set(s.copy(starredWeight = it)) }
-                    Stepper("Non-starred old", s.oldWeight, 3, 0..48) { set(s.copy(oldWeight = it)) }
+                    Text(stringResource(R.string.plan_parts), style = MaterialTheme.typography.bodySmall)
+                    Stepper(stringResource(R.string.plan_mistakes), s.mistakeWeight, 3, 0..48) { set(s.copy(mistakeWeight = it)) }
+                    Stepper(stringResource(R.string.plan_starred_review), s.starredWeight, 3, 0..48) { set(s.copy(starredWeight = it)) }
+                    Stepper(stringResource(R.string.plan_old), s.oldWeight, 3, 0..48) { set(s.copy(oldWeight = it)) }
                 }
             }
             item {
-                Section("New questions") {
-                    Chips(listOf("All", "Odd", "Even"), s.parity.ordinal) { set(s.copy(parity = PlanParity.entries[it])) }
-                    Toggle("Starred only", s.starredNewOnly) { set(s.copy(starredNewOnly = it)) }
-                    Toggle("Finish the chapter", s.finishChapter) { set(s.copy(finishChapter = it)) }
-                    Text("Books at the same time")
+                SectionCard(stringResource(R.string.plan_new)) {
+                    Chips(listOf(stringResource(R.string.plan_all), stringResource(R.string.plan_odd), stringResource(R.string.plan_even)), s.parity.ordinal) { set(s.copy(parity = PlanParity.entries[it])) }
+                    ToggleRow(stringResource(R.string.plan_starred_only), s.starredNewOnly) { set(s.copy(starredNewOnly = it)) }
+                    ToggleRow(stringResource(R.string.plan_finish_chapter), s.finishChapter) { set(s.copy(finishChapter = it)) }
+                    Text(stringResource(R.string.plan_books_at_once))
                     Chips(listOf("1", "2", "3"), s.booksAtOnce - 1) { set(s.copy(booksAtOnce = it + 1)) }
                 }
             }
             item {
-                Section("Order in the day") {
-                    Chips(listOf("Mixed", "Review first", "New first"), s.order.ordinal) { set(s.copy(order = PlanOrder.entries[it])) }
+                SectionCard(stringResource(R.string.plan_order)) {
+                    Chips(listOf(stringResource(R.string.plan_mixed), stringResource(R.string.plan_review_first), stringResource(R.string.plan_new_first)), s.order.ordinal) { set(s.copy(order = PlanOrder.entries[it])) }
                 }
             }
             item {
-                Section("Days") {
-                    Text("Rest days")
+                SectionCard(stringResource(R.string.plan_days)) {
+                    Text(stringResource(R.string.plan_rest))
                     DayChips(s.restDays) { set(s.copy(restDays = it)) }
-                    Text("Light days (half)")
+                    Text(stringResource(R.string.plan_light))
                     DayChips(s.lightDays) { set(s.copy(lightDays = it)) }
-                    DateRow("Exam date", s.examDay, clearable = true) { set(s.copy(examDay = it)) }
+                    DateRow(stringResource(R.string.plan_exam_date), s.examDay, clearable = true) { set(s.copy(examDay = it)) }
                 }
             }
             item {
-                Text("Books, in study order", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                SectionHeader(stringResource(R.string.plan_books))
             }
             itemsIndexed(s.books, key = { _, book -> book.bookId }) { index, book ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(Dimens.sm)) {
-                        Toggle(names[book.bookId].orEmpty(), book.on) { setBook(index, book.copy(on = it)) }
+                        ToggleRow(names[book.bookId].orEmpty(), book.on) { setBook(index, book.copy(on = it)) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            McqTextButton(onClick = { move(index, -1) }, enabled = index > 0) { Text("Up") }
-                            McqTextButton(onClick = { move(index, 1) }, enabled = index < s.books.lastIndex) { Text("Down") }
-                            McqTextButton(onClick = { move(index, -index) }, enabled = index > 0) { Text("Top") }
+                            IconButton(onClick = { move(index, -1) }, enabled = index > 0) {
+                                McqIcon(R.drawable.ic_move_up, stringResource(R.string.plan_move_up))
+                            }
+                            IconButton(onClick = { move(index, 1) }, enabled = index < s.books.lastIndex) {
+                                McqIcon(R.drawable.ic_move_down, stringResource(R.string.plan_move_down))
+                            }
+                            IconButton(onClick = { move(index, -index) }, enabled = index > 0) {
+                                McqIcon(R.drawable.ic_move_top, stringResource(R.string.plan_move_top))
+                            }
                             McqTextButton(onClick = { chaptersFor = book.bookId }) {
-                                Text(if (book.chapters.isEmpty()) "All chapters" else "${book.chapters.size} chapters")
+                                Text(if (book.chapters.isEmpty()) stringResource(R.string.plan_all_chapters) else stringResource(R.string.plan_n_chapters, book.chapters.size))
                             }
                         }
-                        if (s.booksAtOnce > 1) Stepper("Share", book.share, 1, 1..9) { setBook(index, book.copy(share = it)) }
+                        if (s.booksAtOnce > 1) Stepper(stringResource(R.string.plan_share), book.share, 1, 1..9) { setBook(index, book.copy(share = it)) }
                     }
                 }
             }
@@ -175,10 +189,10 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
         val book = s.books.getOrNull(index) ?: return@let
         McqDialog(
             onDismissRequest = { chaptersFor = null },
-            title = { Text("Chapters for new questions") },
+            title = { Text(stringResource(R.string.plan_chapters_title)) },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    Text("Nothing ticked means all chapters.", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.plan_chapters_note), style = MaterialTheme.typography.bodySmall)
                     chapters[id].orEmpty().forEach { chapter ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
@@ -187,24 +201,14 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
                                     setBook(index, book.copy(chapters = if (on) book.chapters + chapter else book.chapters - chapter))
                                 },
                             )
-                            Text("Chapter $chapter")
+                            Text(stringResource(R.string.plan_chapter_n, chapter))
                         }
                     }
                 }
             },
-            confirmButton = { McqTextButton(onClick = { chaptersFor = null }) { Text("OK") } },
-            dismissButton = { McqTextButton(onClick = { setBook(index, book.copy(chapters = emptySet())) }) { Text("All") } },
+            confirmButton = { McqTextButton(onClick = { chaptersFor = null }) { Text(stringResource(R.string.common_ok)) } },
+            dismissButton = { McqTextButton(onClick = { setBook(index, book.copy(chapters = emptySet())) }) { Text(stringResource(R.string.plan_all)) } },
         )
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Dimens.md), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            content()
-        }
     }
 }
 
@@ -215,14 +219,6 @@ private fun Stepper(label: String, value: Int, step: Int, range: IntRange, onCha
         McqFilledTonalButton(onClick = { onChange((value - step).coerceIn(range.first, range.last)) }) { Text("\u2212") }
         Text("$value", Modifier.padding(horizontal = Dimens.sm), style = MaterialTheme.typography.titleMedium)
         McqFilledTonalButton(onClick = { onChange((value + step).coerceIn(range.first, range.last)) }) { Text("+") }
-    }
-}
-
-@Composable
-private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -254,8 +250,8 @@ private fun DateRow(label: String, day: Long?, clearable: Boolean, onChange: (Lo
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
-        McqFilledTonalButton(onClick = { open = true }) { Text(day?.let { LocalDate.ofEpochDay(it).toString() } ?: "Not set") }
-        if (clearable && day != null) McqTextButton(onClick = { onChange(null) }) { Text("Clear") }
+        McqFilledTonalButton(onClick = { open = true }) { Text(day?.let { LocalDate.ofEpochDay(it).toString() } ?: stringResource(R.string.plan_not_set)) }
+        if (clearable && day != null) McqTextButton(onClick = { onChange(null) }) { Text(stringResource(R.string.plan_clear)) }
     }
     if (open) {
         val state = rememberDatePickerState(initialSelectedDateMillis = day?.let { it * DAY_MS })
@@ -265,7 +261,7 @@ private fun DateRow(label: String, day: Long?, clearable: Boolean, onChange: (Lo
                 McqTextButton(onClick = {
                     state.selectedDateMillis?.let { onChange(it / DAY_MS) }
                     open = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.common_ok)) }
             },
         ) { DatePicker(state = state) }
     }
