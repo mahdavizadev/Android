@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.book
 
+import com.mcqbooks.study.ui.common.IconLabel
+import com.mcqbooks.study.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -147,8 +149,8 @@ fun TextQuestionEditorSheet(
                                 TextButton(onClick = { deleting = question; renumberFollowing = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                                TextButton(onClick = { prepareNewQuestion(question.number) }) { Text("＋ Insert before") }
-                                TextButton(onClick = { prepareNewQuestion(question.number + 1) }) { Text("＋ Insert after") }
+                                TextButton(onClick = { prepareNewQuestion(question.number) }) { IconLabel(R.drawable.ic_add, "Insert before") }
+                                TextButton(onClick = { prepareNewQuestion(question.number + 1) }) { IconLabel(R.drawable.ic_add, "Insert after") }
                             }
                         }
                     }
@@ -171,7 +173,7 @@ fun TextQuestionEditorSheet(
                     OutlinedTextField(value = optionD, onValueChange = { optionD = it }, label = { Text("د") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text("Source") }, modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { answerMenu = true }) { Text("Correct answer: ${answer ?: "None"} ▾") }
+                        TextButton(onClick = { answerMenu = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "Correct answer: ${answer ?: "None"}", end = true) }
                         DropdownMenu(expanded = answerMenu, onDismissRequest = { answerMenu = false }) {
                             DropdownMenuItem(text = { Text("None") }, onClick = { answer = null; answerMenu = false })
                             answerChoices.forEach { letter -> DropdownMenuItem(text = { Text(letter) }, onClick = { answer = letter; answerMenu = false }) }

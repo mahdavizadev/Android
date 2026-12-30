@@ -5,7 +5,7 @@
 - [x] 2. Back up exam data (1.15.0, green build 9b6cf65; next: step 3)
 - [x] 3. Fonts (1.16.0, green build d4ea357; next: step 4)
 - [x] 4. Colors (1.17.0, green build e3c64ac; next: step 5)
-- [ ] 5. Icons and shared parts
+- [ ] 5. Icons and shared parts (part 1 done: Material Symbols Rounded, text symbols replaced, McqIcon / IconLabel / McqIconButton / BackButton, corners 12 and 20. Left: build check; shared top bar, buttons, card, list row, progress bar, empty state, confirm dialog, bottom sheet and swapping them in; spacing; 48dp and descriptions check; one main button per screen; version 1.18.0)
 - [ ] 6. Bottom tabs: Today, Books, Exams, Facts
 - [ ] 7. Today screen
 - [ ] 8. Books and chapters

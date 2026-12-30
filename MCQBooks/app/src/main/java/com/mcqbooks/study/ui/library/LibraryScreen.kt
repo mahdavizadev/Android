@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.library
 
+import com.mcqbooks.study.ui.common.McqIcon
+import com.mcqbooks.study.ui.common.McqIconButton
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -695,11 +697,7 @@ private fun ContinueStudyingCard(
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f),
                 )
             }
-            Text(
-                text = "▶",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
+            McqIcon(R.drawable.ic_play_arrow, null, Modifier.size(32.dp), MaterialTheme.colorScheme.onTertiaryContainer)
         }
     }
 }
@@ -775,13 +773,7 @@ private fun SearchAndSortBar(
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
-                    Text(
-                        text = "✕",
-                        modifier = Modifier
-                            .clickable { onSearchChange("") }
-                            .padding(8.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    McqIconButton(R.drawable.ic_close, "Clear search") { onSearchChange("") }
                 }
             },
             shape = RoundedCornerShape(12.dp),
@@ -936,14 +928,7 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            text = "✎",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier
-                                .clickable(onClick = onRename)
-                                .padding(4.dp),
-                        )
+                        McqIconButton(R.drawable.ic_edit, "Rename book", onRename)
                     }
                     Text(
                         text = stringResource(R.string.ui_book_chapters, book.chapters),

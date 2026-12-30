@@ -1,5 +1,9 @@
 package com.mcqbooks.study.ui.facts
 
+import com.mcqbooks.study.ui.common.McqIcon
+import com.mcqbooks.study.ui.common.IconLabel
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
 import android.net.Uri
 import android.graphics.BitmapFactory
 import java.util.Base64
@@ -735,7 +739,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 refreshMarks()
                             }
                         }
-                    }, modifier = Modifier.weight(1.6f).heightIn(min = 48.dp)) { Text(if (done) "Done ✓ (undo)" else "Done", maxLines = 1) }
+                    }, modifier = Modifier.weight(1.6f).heightIn(min = 48.dp)) { if (done) IconLabel(R.drawable.ic_check, "Done (undo)") else Text("Done", maxLines = 1) }
                     BarAction(label = "Next", icon = R.drawable.ic_study_next, enabled = index < chapters.lastIndex,
                         onClick = { if (index < chapters.lastIndex) openChapter(name, chapters[index + 1].number) }, modifier = Modifier.weight(1f))
                 }
@@ -1418,8 +1422,7 @@ private fun StudiedButton(studied: Boolean, enabled: Boolean, onClick: () -> Uni
         Modifier.size(40.dp).clickable(enabled = enabled, role = Role.Button, onClickLabel = "Mark studied", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (studied) "✓" else "○", style = MaterialTheme.typography.headlineSmall,
-            color = if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f))
+        McqIcon(if (studied) R.drawable.ic_check else R.drawable.ic_radio_button_unchecked, if (studied) "Studied" else "Not studied", Modifier.size(24.dp), if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f))
     }
 }
 

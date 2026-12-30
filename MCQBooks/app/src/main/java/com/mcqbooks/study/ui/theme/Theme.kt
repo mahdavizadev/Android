@@ -36,8 +36,8 @@ object Dimens {
     val md: Dp = 16.dp
     val lg: Dp = 24.dp
     val xl: Dp = 32.dp
-    val corner: Dp = 28.dp
-    val cornerSm: Dp = 16.dp
+    val corner: Dp = 20.dp
+    val cornerSm: Dp = 12.dp
 }
 
 /** Colours for success, warning and danger. Always pair them with an icon and text. */
@@ -137,7 +137,7 @@ private fun typography(family: FontFamily): Typography {
 private val McqShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(Dimens.cornerSm),
+    medium = RoundedCornerShape(Dimens.corner),
     large = RoundedCornerShape(Dimens.corner),
     extraLarge = RoundedCornerShape(Dimens.corner),
 )

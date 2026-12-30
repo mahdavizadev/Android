@@ -1,5 +1,10 @@
 package com.mcqbooks.study.ui.exam
 
+import com.mcqbooks.study.ui.common.McqIcon
+import com.mcqbooks.study.ui.common.IconLabel
+import com.mcqbooks.study.ui.common.BackButton
+import com.mcqbooks.study.R
+import androidx.compose.foundation.layout.Row
 import com.mcqbooks.study.ui.theme.status
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -118,10 +123,10 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
     fun pick(exam: Boolean) { asExam = exam; picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            TextButton(onBack) { Text("← Library") }
+            BackButton("Library", onBack)
             Button({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import question banks (ZIP)") }
             OutlinedButton({ pick(true) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import ready-made exams (ZIP)") }
-            Button({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { Text("⚡ Quick exam") }
+            Button({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
             Button(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text("Build a new exam") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (store.bankSize() > 0) TextButton({ clearing = true }, enabled = !busy) {
@@ -198,11 +203,11 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
     fun timer() = minutes.toIntOrNull()?.takeIf { it > 0 }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            TextButton(onBack) { Text("← Exams") }
+            BackButton("Exams", onBack)
             OutlinedTextField(name, { name = it }, label = { Text("Exam name (optional)") }, modifier = Modifier.fillMaxWidth())
             NumberField(minutes, "Timer in minutes (optional)") { minutes = it }
             OutlinedButton({ everySubject = true }, Modifier.fillMaxWidth(), enabled = free.isNotEmpty()) {
-                Text("⚡ One exam for every subject")
+                IconLabel(R.drawable.ic_bolt, "One exam for every subject")
             }
         }
         items(store.subjects(), key = { it }) { subject ->
@@ -227,7 +232,7 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
                     NumberField(counts[subject].orEmpty(), "How many") { counts[subject] = it }
                     val all = mine.count { topic == null || it.topic == topic }
                     Button({ store.single(subject, topic = topic, minutes = timer()).firstOrNull()?.let { onCreated(it.id) } }, Modifier.fillMaxWidth(), enabled = all > 0) {
-                        Text("⚡ All $all as one exam")
+                        IconLabel(R.drawable.ic_bolt, "All $all as one exam")
                     }
                 }
             }
@@ -272,10 +277,10 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
     val id = exam.ids[i]
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onBack) { Text("← Exit") }
+            BackButton("Exit", onBack)
             left?.let { s -> Text("%d:%02d".format(Locale.US, s / 60, s % 60), Modifier.padding(top = 12.dp)) }
             store.question(id)?.let { key(id) { Star(store, it) } }
-            TextButton({ jump = true }) { Text("${i + 1}/${exam.ids.size} ▾") }
+            TextButton({ jump = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "${i + 1}/${exam.ids.size}", end = true) }
         }
         key(id) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,7 +302,7 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton({ change(exam.copy(index = i - 1)) }, enabled = i > 0) { Text("Previous") }
             TextButton({ change(exam.copy(flags = if (id in exam.flags) exam.flags - id else exam.flags + id)) }) {
-                Text(if (id in exam.flags) "⚑ Flagged" else "⚐ Flag")
+                IconLabel(if (id in exam.flags) R.drawable.ic_flag_fill else R.drawable.ic_flag, if (id in exam.flags) "Flagged" else "Flag")
             }
             if (i < exam.ids.lastIndex) TextButton({ change(exam.copy(index = i + 1)) }) { Text("Next") }
             else Button({ confirm = true }) { Text("Submit") }
@@ -311,7 +316,11 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
                 items(exam.ids.indices.toList()) { n ->
                     val x = exam.ids[n]
                     TextButton({ change(exam.copy(index = n)); jump = false }, Modifier.fillMaxWidth()) {
-                        Text("${n + 1}  ${if (x in exam.answers) "● answered" else "○ blank"}${if (x in exam.flags) "  ⚑" else ""}")
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            McqIcon(if (x in exam.answers) R.drawable.ic_circle_fill else R.drawable.ic_radio_button_unchecked, null)
+                            Text("  ${n + 1}  ${if (x in exam.answers) "answered" else "blank"}  ")
+                            if (x in exam.flags) McqIcon(R.drawable.ic_flag_fill, "Flagged")
+                        }
                     }
                 }
             }
@@ -327,7 +336,7 @@ private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (L
     val questions = exam.ids.mapNotNull { store.question(it) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            TextButton(onBack) { Text("← Exams") }
+            BackButton("Exams", onBack)
             Text("%.1f%%".format(Locale.US, total.percent), style = MaterialTheme.typography.displaySmall)
             Text("Correct ${total.correct} · Wrong ${total.wrong} · Blank ${total.blank}")
             exam.ids.mapNotNull { store.question(it)?.subject }.distinct().forEach { s ->
@@ -356,9 +365,13 @@ private fun Review(store: ExamStore, q: Q, mine: Int?) = Card(Modifier.fillMaxWi
         Rich(q.stem)
         Images(store, q.stemImages)
         q.options.forEach { (k, text) ->
-            val mark = when { k == q.correct -> "✓ "; k == mine -> "✗ "; else -> "" }
+            val mark = when { k == q.correct -> R.drawable.ic_check; k == mine -> R.drawable.ic_close; else -> null }
             val tint = when { k == q.correct -> MaterialTheme.status.successContainer; k == mine -> MaterialTheme.status.dangerContainer; else -> Color.Transparent }
-            Rich("$mark$k) $text" + if (k == mine) "  ◄" else "", Modifier.background(tint).padding(4.dp))
+            Row(Modifier.background(tint).padding(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                if (mark != null) McqIcon(mark, if (k == q.correct) "Correct answer" else "Wrong answer")
+                Rich("$k) $text", Modifier.weight(1f).padding(horizontal = 4.dp))
+                if (k == mine) McqIcon(R.drawable.ic_arrow_back, "Your answer")
+            }
         }
         HorizontalDivider()
         Rich(q.explanation)
@@ -445,7 +458,7 @@ private fun Star(store: ExamStore, q: Q) {
     var starred by remember { mutableStateOf(emptySet<Long>()) }
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(q.id) { books = stars.books(); starred = stars.starredIn(q) }
-    TextButton({ open = true }) { Text(if (starred.isEmpty()) "☆ Star" else "★ Starred") }
+    TextButton({ open = true }) { IconLabel(if (starred.isEmpty()) R.drawable.ic_star else R.drawable.ic_star_fill, if (starred.isEmpty()) "Star" else "Starred") }
     if (open) AlertDialog(
         onDismissRequest = { open = false },
         confirmButton = { TextButton({ open = false }) { Text("Cancel") } },
@@ -460,7 +473,7 @@ private fun Star(store: ExamStore, q: Q) {
                             runCatching { stars.set(id, q, id !in starred); starred = stars.starredIn(q) }
                                 .onFailure { Toast.makeText(context, it.message ?: "Could not star", Toast.LENGTH_LONG).show() }
                         }
-                    }, Modifier.fillMaxWidth()) { Text(if (id in starred) "★ $name (tap to remove)" else name) }
+                    }, Modifier.fillMaxWidth()) { if (id in starred) IconLabel(R.drawable.ic_star_fill, "$name (tap to remove)") else Text(name) }
                 }
             }
         },

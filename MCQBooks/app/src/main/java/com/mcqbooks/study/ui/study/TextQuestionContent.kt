@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.study
 
+import com.mcqbooks.study.ui.common.McqIcon
+import com.mcqbooks.study.R
 import com.mcqbooks.study.ui.theme.status
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -202,12 +204,7 @@ internal fun TextQuestionContent(
                                 contentColor = if (showCorrect) status.onSuccess else colors.onError,
                                 shape = RoundedCornerShape(50),
                             ) {
-                                Text(
-                                    text = if (showCorrect) "✓" else "✕",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
+                                McqIcon(if (showCorrect) R.drawable.ic_check else R.drawable.ic_close, if (showCorrect) "Right" else "Wrong", Modifier.padding(4.dp).size(18.dp))
                             }
                         }
                     }

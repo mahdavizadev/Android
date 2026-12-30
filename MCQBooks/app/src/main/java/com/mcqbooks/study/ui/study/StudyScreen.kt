@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.study
 
+import com.mcqbooks.study.ui.common.IconLabel
 import androidx.compose.foundation.layout.PaddingValues
 import com.mcqbooks.study.data.plan.AnswerResult
 import com.mcqbooks.study.data.plan.planKey
@@ -513,7 +514,7 @@ private fun StudyPager(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.sm, vertical = Dimens.xs),
             horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
         ) {
-            GradeButton("✕ Wrong", result == AnswerResult.WRONG, Modifier.weight(1f)) {
+            GradeButton("Wrong", result == AnswerResult.WRONG, Modifier.weight(1f), icon = R.drawable.ic_close) {
                 tick()
                 viewModel.grade(question, AnswerResult.WRONG, correction = true)
             }
@@ -521,7 +522,7 @@ private fun StudyPager(
                 tick()
                 viewModel.grade(question, AnswerResult.GUESSED, correction = true)
             }
-            GradeButton("✓ Right", result == AnswerResult.RIGHT, Modifier.weight(1f)) {
+            GradeButton("Right", result == AnswerResult.RIGHT, Modifier.weight(1f), icon = R.drawable.ic_check) {
                 tick()
                 viewModel.grade(question, AnswerResult.RIGHT, correction = true)
             }
@@ -627,15 +628,15 @@ private fun StudyPager(
 }
 
 @Composable
-private fun GradeButton(label: String, selected: Boolean, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+private fun GradeButton(label: String, selected: Boolean, modifier: Modifier, enabled: Boolean = true, icon: Int? = null, onClick: () -> Unit) {
     val padding = PaddingValues(horizontal = 4.dp)
     if (selected) {
         Button(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.heightIn(min = 48.dp)) {
-            Text(label, maxLines = 1)
+            if (icon != null) IconLabel(icon, label) else Text(label, maxLines = 1)
         }
     } else {
         FilledTonalButton(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.heightIn(min = 48.dp)) {
-            Text(label, maxLines = 1)
+            if (icon != null) IconLabel(icon, label) else Text(label, maxLines = 1)
         }
     }
 }
