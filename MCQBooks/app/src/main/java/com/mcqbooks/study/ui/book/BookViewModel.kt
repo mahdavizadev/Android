@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.book
 
+import com.mcqbooks.study.data.repo.USER_ANSWER_FLAG
+import com.mcqbooks.study.data.repo.reviewFlags
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -87,7 +89,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         val book = database.bookDao().findById(bookId) ?: return@withContext emptyList()
         val dir = File(libraryDir(app), book.dirName)
         database.questionDao().forBook(bookId).mapNotNull { row ->
-            val flags = flagsFromJson(row.flagsJson).filter { it != "answer_missing" }
+            val flags = reviewFlags(row.flagsJson).filter { it != "answer_missing" }
             if (flags.isEmpty()) return@mapNotNull null
             val image = row.imagePath ?: return@mapNotNull null
             val sidecar = File(dir, image.removeSuffix(".png") + ".json")
@@ -110,7 +112,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             database.withTransaction {
                 val dao = database.questionDao()
                 val changed = questionIds.mapNotNull { id -> dao.find(bookId, id) }.map { row ->
-                    val remaining = flagsFromJson(row.flagsJson).filter { it == "answer_missing" }
+                    val remaining = flagsFromJson(row.flagsJson).filter { it == "answer_missing" || it == USER_ANSWER_FLAG }
                     row.copy(flagsJson = org.json.JSONArray(remaining).toString())
                 }
                 if (changed.isNotEmpty()) dao.upsert(changed)

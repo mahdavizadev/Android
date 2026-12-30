@@ -1,5 +1,8 @@
 package com.mcqbooks.study.data.progress
 
+import com.mcqbooks.study.data.repo.rememberOriginalName
+import com.mcqbooks.study.data.repo.originalNameIn
+import com.mcqbooks.study.data.repo.findBookByImportName
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
@@ -39,7 +42,7 @@ class ProgressStore(private val context: Context, private val database: AppDatab
 
     suspend fun export(uri: Uri): ExportResult = withContext(Dispatchers.IO) {
         val questionDao = database.questionDao()
-        val rows = (questionDao.withProgress() + questionDao.removedRows())
+        val rows = (questionDao.withProgress() + questionDao.removedRows() + questionDao.userAnswered())
             .distinctBy { it.bookId to it.questionId }
         val allBooks = database.bookDao().all()
         val textBooks = allBooks.filter { it.style == "text" }.mapNotNull { book ->
@@ -67,6 +70,7 @@ class ProgressStore(private val context: Context, private val database: AppDatab
             database.studyRoundDao().allRounds(), database.studyRoundDao().allVisits(),
             database.studyRoundDao().allStarEvents(), textBooks, manualCounts,
             database.questionStatDao().all(),
+            allBooks.mapNotNull { b -> originalNameIn(File(libraryDir(context), b.dirName))?.let { b.id to it } }.toMap(),
         )
         val text = progressToJson(books, System.currentTimeMillis(), PlanRepository(database).settingsForBackup(),
             database.planDao().get("calendar"))
@@ -85,15 +89,18 @@ class ProgressStore(private val context: Context, private val database: AppDatab
 
         val parsedBooks = (parsed as ProgressParse.Success).books
         for (backup in parsedBooks) {
-            val current = database.bookDao().findByName(backup.name) ?: continue
+            val current = findBook(backup) ?: continue
             val sourceJson = backup.textSourceJson
             if (current.style == "text") {
                 var metadata = current.pagesJson
-                backup.manualExpectedCounts.forEach { (chapter, count) ->
+                val typed = manualExpectedCountsFromMetadata(current.pagesJson)
+                backup.manualExpectedCounts.filterKeys { it !in typed }.forEach { (chapter, count) ->
                     metadata = withManualExpectedCountMetadata(chapter, count, metadata)
                 }
                 if (metadata != current.pagesJson) database.bookDao().update(current.copy(pagesJson = metadata))
-                if (sourceJson != null) {
+                // Questions edited on this phone are never replaced by the file.
+                val editedHere = File(File(libraryDir(context), current.dirName), "local_question_edits.json").isFile
+                if (sourceJson != null && !editedHere) {
                     try {
                         restoreTextBook(current, sourceJson, backup.localTextEditsJson, backup.textExpectedCounts)
                     } catch (error: Exception) {
@@ -111,7 +118,7 @@ class ProgressStore(private val context: Context, private val database: AppDatab
         val missing = ArrayList<String>()
         database.withTransaction {
             for (book in parsedBooks) {
-                val row = database.bookDao().findByName(book.name)
+                val row = findBook(book)
                 if (row == null) {
                     missing.add(book.name)
                 } else {
@@ -177,22 +184,31 @@ class ProgressStore(private val context: Context, private val database: AppDatab
                 }
             }
         }
-        parsed.plan?.let { PlanRepository(database).restoreSettings(it) }
-        parsed.calendar?.let { database.planDao().put(PlanMetaEntity("calendar", it)) }
+        // Only where this phone has nothing: newer settings are never replaced.
+        val plan = PlanRepository(database)
+        if (!plan.hasSettings()) parsed.plan?.let { plan.restoreSettings(it) }
+        if (database.planDao().get("calendar") == null) {
+            parsed.calendar?.let { database.planDao().put(PlanMetaEntity("calendar", it)) }
+        }
         ProgressImportResult(null, matched, missing, updated)
     }
+    private suspend fun findBook(backup: ProgressBook) =
+        findBookByImportName(context, database, backup.name)
+            ?: backup.originalName?.let { findBookByImportName(context, database, it) }
+
     private suspend fun restoreTextBook(
         existing: com.mcqbooks.study.data.db.BookEntity,
         sourceJson: String,
         localEditsJson: String?,
         expectedCounts: Map<Int, Int>,
     ) {
+        val directory = File(libraryDir(context), existing.dirName)
+        rememberOriginalName(directory, existing.name)
         val parsed = TextPackageParser.parseJson(sourceJson, existing.name)
         val book = parsed.copy(
             name = existing.name,
             expectedCounts = expectedCounts.takeIf { it.isNotEmpty() } ?: parsed.expectedCounts,
         )
-        val directory = File(libraryDir(context), existing.dirName)
         directory.mkdirs()
         File(directory, "questions_answers.json").writeText(sourceJson, Charsets.UTF_8)
         val editsFile = File(directory, "local_question_edits.json")

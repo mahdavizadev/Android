@@ -58,6 +58,8 @@ class PlanRepository(private val database: AppDatabase) {
         return encodeSettings(settings()) { names[it] }
     }
 
+    suspend fun hasSettings(): Boolean = database.planDao().get(SETTINGS_KEY) != null
+
     suspend fun restoreSettings(text: String) {
         val books = database.bookDao().all().sortedWith(compareBy(bookNameOrder) { it.name })
         val byName = books.associate { it.name to it.id }

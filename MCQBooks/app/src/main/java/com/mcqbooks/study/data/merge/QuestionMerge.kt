@@ -1,5 +1,7 @@
 package com.mcqbooks.study.data.merge
 
+import com.mcqbooks.study.data.repo.flagsFromJson
+import com.mcqbooks.study.data.repo.USER_ANSWER_FLAG
 import com.mcqbooks.study.data.db.ORIGIN_AUTO
 import com.mcqbooks.study.data.db.ORIGIN_MANUAL
 import com.mcqbooks.study.data.db.QuestionEntity
@@ -55,6 +57,12 @@ fun mergeBook(
         }
         previous?.let { used.add(it.questionId) }
 
+        // A chosen answer wins over the file; so does any answer when the file has none.
+        val chosen = previous != null && USER_ANSWER_FLAG in flagsFromJson(previous.flagsJson)
+        val answer = if (chosen) previous?.answerLabel else q.answer ?: previous?.answerLabel
+        val flags = q.flags.filter { answer == null || it != "answer_missing" } +
+            if (chosen) listOf(USER_ANSWER_FLAG) else emptyList()
+
         upserts.add(
             QuestionEntity(
                 bookId = bookId,
@@ -63,9 +71,9 @@ fun mergeBook(
                 number = q.number,
                 position = index,
                 imagePath = q.image,
-                answerLabel = q.answer,
+                answerLabel = answer,
                 answerImagePath = q.answerImage,
-                flagsJson = JsonArray(q.flags.map { JsonPrimitive(it) }).toString(),
+                flagsJson = JsonArray(flags.map { JsonPrimitive(it) }).toString(),
                 starred = previous?.starred ?: false,
                 seen = previous?.seen ?: false,
                 lastSeenAt = previous?.lastSeenAt,

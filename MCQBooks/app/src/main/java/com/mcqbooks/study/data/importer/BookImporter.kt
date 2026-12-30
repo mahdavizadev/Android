@@ -1,5 +1,6 @@
 package com.mcqbooks.study.data.importer
 
+import com.mcqbooks.study.data.repo.findBookByImportName
 import android.content.Context
 import android.net.Uri
 import com.mcqbooks.study.R
@@ -100,7 +101,7 @@ class BookImporter(private val context: Context, private val database: AppDataba
             }
         }
 
-        val dirName = database.bookDao().findByName(book.name)?.dirName
+        val dirName = findBookByImportName(context, database, book.name)?.dirName
             ?: newDirName(book.name, database.bookDao().dirNames())
         val target = File(libraryDir(context), dirName)
         ensureDirectory(target)

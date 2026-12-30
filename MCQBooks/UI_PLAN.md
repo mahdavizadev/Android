@@ -156,3 +156,8 @@ Written from the code (version 1.14.0), not checked on a phone.
 - Book screen: "Resume questions" at the bottom (hidden when the last session is all answered or from an older round).
 - Today: "Resume" button on the Continue studying card; Back returns to the book.
 - Facts: the small Continue button is now a large "Continue reading" button at the top of the book list and inside a book.
+
+## 1.29.0: bug report of 30 Dec (18 items; items 1-18 numbered as in that report)
+- Done: 1-4 (cut again keeps user pictures; chosen answers kept and exported; progress file never replaces
+  local text edits, plan or calendar; renamed books are found again on import).
+- Left: 5-18.

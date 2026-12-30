@@ -1,5 +1,10 @@
 package com.mcqbooks.study.ui.library
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import java.io.File
+import com.mcqbooks.study.data.importer.libraryDir
+import com.mcqbooks.study.data.repo.rememberOriginalName
 import com.mcqbooks.study.data.session.ResumePoint
 import com.mcqbooks.study.data.session.findResumePoint
 import android.app.Application
@@ -77,6 +82,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val current = app.database.bookDao().findById(bookId) ?: error("Book not found.")
         val duplicate = app.database.bookDao().findByName(cleanName)
         require(duplicate == null || duplicate.id == bookId) { "A book with this name already exists." }
+        if (cleanName != current.name) {
+            withContext(Dispatchers.IO) { rememberOriginalName(File(libraryDir(app), current.dirName), current.name) }
+        }
         app.database.bookDao().renameBook(bookId, cleanName)
     }
 

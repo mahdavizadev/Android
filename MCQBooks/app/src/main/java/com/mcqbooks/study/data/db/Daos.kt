@@ -142,8 +142,12 @@ interface QuestionDao {
     @Query("UPDATE questions SET removed = :removed WHERE bookId = :bookId AND questionId = :questionId")
     suspend fun setRemoved(bookId: Long, questionId: String, removed: Boolean)
 
-    @Query("UPDATE questions SET answerLabel = :label WHERE bookId = :bookId AND questionId = :questionId")
-    suspend fun setAnswerLabel(bookId: Long, questionId: String, label: String?)
+    @Query("UPDATE questions SET answerLabel = :label, flagsJson = :flagsJson WHERE bookId = :bookId AND questionId = :questionId")
+    suspend fun setAnswerAndFlags(bookId: Long, questionId: String, label: String?, flagsJson: String)
+
+    /** Questions whose answer the user chose. */
+    @Query("SELECT * FROM questions WHERE flagsJson LIKE '%answer_user%'")
+    suspend fun userAnswered(): List<QuestionEntity>
 
     @Query("UPDATE questions SET number = :number, position = :position WHERE bookId = :bookId AND questionId = :questionId")
     suspend fun setNumbering(bookId: Long, questionId: String, number: Int, position: Int)

@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.study
 
+import com.mcqbooks.study.data.repo.setUserAnswer
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -287,7 +288,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     /** Saves or corrects the answer key chosen by the user; it persists across all rounds. */
     fun setAnswerLabel(question: QuestionEntity, label: String) {
         viewModelScope.launch {
-            database.questionDao().setAnswerLabel(question.bookId, question.questionId, label)
+            database.withTransaction { database.questionDao().setUserAnswer(question.bookId, question.questionId, label) }
         }
     }
 

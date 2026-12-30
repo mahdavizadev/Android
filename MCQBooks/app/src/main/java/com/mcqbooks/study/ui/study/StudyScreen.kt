@@ -787,7 +787,7 @@ private fun QuestionPage(
         onTap = onTap,
     ) {
         Spacer(Modifier.height(topInset))
-        if (question.flagsJson != "[]" && com.mcqbooks.study.data.importer.shouldShowCropWarning(question.imagePath)) {
+        if (com.mcqbooks.study.data.repo.reviewFlags(question.flagsJson).isNotEmpty() && com.mcqbooks.study.data.importer.shouldShowCropWarning(question.imagePath)) {
             Surface(
                 color = MaterialTheme.colorScheme.tertiaryContainer,
                 shape = RoundedCornerShape(Dimens.cornerSm),

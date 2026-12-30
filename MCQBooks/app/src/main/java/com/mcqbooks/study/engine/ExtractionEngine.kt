@@ -509,7 +509,16 @@ class ExtractionEngine(
             backup?.renameTo(finalDir)
             throw EngineException(appContext.getString(R.string.engine_err_install))
         }
-        if (backup != null) copyManualImages(backup, finalDir)
+        if (backup != null) {
+            try {
+                carryOverUserFiles(backup, finalDir)
+            } catch (e: IOException) {
+                // Never go on without the user's pictures: put the old book back.
+                finalDir.deleteRecursively()
+                backup.renameTo(finalDir)
+                throw e
+            }
+        }
         job.note("Registering $dirName")
         try {
             return library.registerExtractedBook(dirName, kind, sourcePath)
@@ -517,18 +526,6 @@ class ExtractionEngine(
             finalDir.deleteRecursively()
             backup?.renameTo(finalDir)
             throw t
-        }
-    }
-
-    private fun copyManualImages(oldBook: File, newBook: File) {
-        val newImages = File(newBook, "images")
-        newImages.mkdirs()
-        File(oldBook, "images").listFiles()?.forEach { file ->
-            val name = file.name
-            if (file.isFile && name.length > 1 && name[0] == 'm' && name[1].isDigit()) {
-                val target = File(newImages, name)
-                if (!target.exists()) runCatching { file.copyTo(target) }
-            }
         }
     }
 

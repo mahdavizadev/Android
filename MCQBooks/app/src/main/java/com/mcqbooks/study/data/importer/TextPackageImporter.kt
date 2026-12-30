@@ -1,5 +1,6 @@
 package com.mcqbooks.study.data.importer
 
+import com.mcqbooks.study.data.repo.findBookByImportName
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -203,17 +204,17 @@ internal class TextPackageImporter(private val context: Context, private val dat
 
     private suspend fun chooseTarget(requested: String): Pair<String, String> {
         val base = requested.trim().ifBlank { "Imported MCQ Book" }
-        val existing = database.bookDao().findByName(base)
+        val existing = findBookByImportName(context, database, base)
         if (existing == null) return base to newDirName(base, database.bookDao().dirNames())
         if (existing.sourceKind == SourceKind.NONE.name && existing.style == "text") return base to existing.dirName
         val textName = "$base (text)"
-        val textExisting = database.bookDao().findByName(textName)
+        val textExisting = findBookByImportName(context, database, textName)
         if (textExisting == null) return textName to newDirName(textName, database.bookDao().dirNames())
         if (textExisting.sourceKind == SourceKind.NONE.name && textExisting.style == "text") return textName to textExisting.dirName
         var n = 2
         while (true) {
             val candidate = "$textName $n"
-            val match = database.bookDao().findByName(candidate)
+            val match = findBookByImportName(context, database, candidate)
             if (match == null) return candidate to newDirName(candidate, database.bookDao().dirNames())
             if (match.sourceKind == SourceKind.NONE.name && match.style == "text") return candidate to match.dirName
             n++

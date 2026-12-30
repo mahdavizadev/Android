@@ -94,7 +94,7 @@ fun buildChapterSummaries(rows: List<QuestionEntity>, metas: List<ChapterMetaEnt
             status = chapterStatus(live.size, actual),
             diff = if (actual == null) 0 else live.size - actual,
             forcedVerified = meta?.forcedVerified ?: false,
-            flagged = live.count { row -> flagsFromJson(row.flagsJson).any { it != "answer_missing" } },
+            flagged = live.count { row -> reviewFlags(row.flagsJson).any { it != "answer_missing" } },
             noAnswer = live.count { it.answerLabel == null && it.answerImagePath == null },
             removed = all.count { it.removed },
             starred = live.count { it.starred },
@@ -134,6 +134,12 @@ fun boxFromJson(text: String?): NormBox? {
     return NormBox(values[0], values[1], values[2], values[3])
 }
 
+/** Marks an answer the user chose. It is kept on re-import and is not a warning. */
+const val USER_ANSWER_FLAG = "answer_user"
+
+/** The flags that ask the user to check a question. */
+fun reviewFlags(text: String): List<String> = flagsFromJson(text).filter { it != USER_ANSWER_FLAG }
+
 fun flagsFromJson(text: String): List<String> =
     runCatching {
         (Json.parseToJsonElement(text) as? JsonArray)
@@ -172,7 +178,7 @@ fun QuestionEntity.toRow(): QuestionRow = QuestionRow(
     imagePath = imagePath,
     answerLabel = answerLabel,
     answerImagePath = answerImagePath,
-    flags = flagsFromJson(flagsJson),
+    flags = reviewFlags(flagsJson),
     removed = removed,
     manual = origin == ORIGIN_MANUAL,
     starred = starred,

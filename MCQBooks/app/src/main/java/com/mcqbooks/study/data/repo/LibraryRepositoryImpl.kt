@@ -114,7 +114,7 @@ class LibraryRepositoryImpl(
     }
 
     override suspend fun setAnswerLabel(bookId: Long, questionId: String, label: String?) {
-        database.questionDao().setAnswerLabel(bookId, questionId, label?.trim()?.takeIf { it.isNotEmpty() })
+        database.withTransaction { database.questionDao().setUserAnswer(bookId, questionId, label?.trim()?.takeIf { it.isNotEmpty() }) }
     }
 
     override suspend fun addManualQuestion(

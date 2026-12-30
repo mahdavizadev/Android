@@ -1,5 +1,8 @@
 package com.mcqbooks.study.data.progress
 
+import com.mcqbooks.study.data.repo.withUserAnswer
+import com.mcqbooks.study.data.repo.flagsFromJson
+import com.mcqbooks.study.data.repo.USER_ANSWER_FLAG
 import com.mcqbooks.study.data.db.BookEntity
 import com.mcqbooks.study.data.db.ChapterMetaEntity
 import com.mcqbooks.study.data.db.QuestionStatEntity
@@ -31,6 +34,9 @@ data class ProgressEntry(
     val answered: Int = 0,
     /** Right/wrong history; null in files from before 1.12.0. Its bookId is not used. */
     val history: QuestionStatEntity? = null,
+    /** True when the user chose the answer; [answer] is null when they cleared it. */
+    val answerChosen: Boolean = false,
+    val answer: String? = null,
 )
 
 /**
@@ -61,6 +67,8 @@ data class ProgressBook(
     val localTextEditsJson: String? = null,
     val textExpectedCounts: Map<Int, Int> = emptyMap(),
     val manualExpectedCounts: Map<Int, Int?> = emptyMap(),
+    /** The name the book was imported with, when it was renamed. */
+    val originalName: String? = null,
 )
 
 sealed interface ProgressParse {
@@ -83,6 +91,7 @@ fun progressBooksOf(
     textBooks: Map<Long, TextBookBackupData> = emptyMap(),
     manualCounts: Map<Long, Map<Int, Int?>> = emptyMap(),
     stats: List<QuestionStatEntity> = emptyList(),
+    originalNames: Map<Long, String> = emptyMap(),
 ): List<ProgressBook> {
     val statById = stats.associateBy { it.bookId to it.questionId }
     val byBook = rows.groupBy { it.bookId }
@@ -94,7 +103,10 @@ fun progressBooksOf(
         .sortedBy { it.name.lowercase() }
         .mapNotNull { book ->
             val mine = byBook[book.id].orEmpty()
-            val used = mine.filter { it.starred || it.answeredCount > 0 || (book.id to it.questionId) in statById }
+            val used = mine.filter {
+                it.starred || it.answeredCount > 0 || (book.id to it.questionId) in statById ||
+                    USER_ANSWER_FLAG in flagsFromJson(it.flagsJson)
+            }
             val removed = mine.filter { it.removed }.map { it.questionId }
             val bookMetas = metaByBook[book.id].orEmpty()
             val actual = bookMetas
@@ -119,7 +131,9 @@ fun progressBooksOf(
                 ProgressBook(
                     name = book.name,
                     entries = used.map {
-                        ProgressEntry(it.questionId, it.starred, it.seen, it.lastSeenAt, it.answeredCount, statById[book.id to it.questionId])
+                        val chosen = USER_ANSWER_FLAG in flagsFromJson(it.flagsJson)
+                        ProgressEntry(it.questionId, it.starred, it.seen, it.lastSeenAt, it.answeredCount,
+                            statById[book.id to it.questionId], chosen, it.answerLabel.takeIf { chosen })
                     },
                     removed = removed,
                     actualCounts = actual,
@@ -131,6 +145,7 @@ fun progressBooksOf(
                     localTextEditsJson = textData?.localEditsJson,
                     textExpectedCounts = textData?.expectedCounts.orEmpty(),
                     manualExpectedCounts = manualCounts[book.id].orEmpty(),
+                    originalName = originalNames[book.id]?.takeIf { it != book.name },
                 )
             }
         }
@@ -147,12 +162,14 @@ fun progressToJson(books: List<ProgressBook>, exportedAt: Long, plan: String? = 
             books.forEach { book ->
                 addJsonObject {
                     put("book", book.name)
+                    book.originalName?.let { put("originalName", it) }
                     putJsonArray("questions") {
                         book.entries.forEach { entry ->
                             addJsonObject {
                                 put("id", entry.id)
                                 put("starred", entry.starred)
                                 put("seen", entry.seen)
+                                if (entry.answerChosen) put("chosenAnswer", entry.answer.orEmpty())
                                 if (entry.answered > 0) put("answered", entry.answered)
                                 if (entry.lastSeenAt != null) put("lastSeenAt", entry.lastSeenAt)
                                 entry.history?.let { h ->
@@ -245,6 +262,8 @@ fun parseProgress(text: String): ProgressParse {
                     lastSeenAt = entry["lastSeenAt"].asText()?.toLongOrNull(),
                     answered = entry["answered"].asText()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                     history = parseHistory(id, entry["history"] as? JsonObject),
+                    answerChosen = entry["chosenAnswer"] != null,
+                    answer = entry["chosenAnswer"].asText()?.takeIf { it.isNotBlank() },
                 ),
             )
         }
@@ -288,8 +307,7 @@ fun parseProgress(text: String): ProgressParse {
         }?.toMap().orEmpty()
         books.add(ProgressBook(
             name, entries, removed, actual, forced, rounds, visits, starEvents,
-            book["textSourceJson"].asText(), book["localTextEditsJson"].asText(), textExpected, manualExpected,
-        ))
+            book["textSourceJson"].asText(), book["localTextEditsJson"].asText(), textExpected, manualExpected, originalName = book["originalName"].asText()))
     }
     return ProgressParse.Success(books, root["plan"].asText(), root["calendar"].asText())
 }
@@ -331,7 +349,10 @@ fun mergeProgress(existing: List<QuestionEntity>, entries: List<ProgressEntry>):
             starHits = maxOf(row.starHits, if (row.starred || entry.starred) 1 else 0),
             seenCount = answered,
             lastSeenAt = listOfNotNull(row.lastSeenAt, entry.lastSeenAt).maxOrNull(),
-        )
+        ).let {
+            // An answer chosen on this phone stays; the file only fills in.
+            if (entry.answerChosen && USER_ANSWER_FLAG !in flagsFromJson(it.flagsJson)) withUserAnswer(it, entry.answer) else it
+        }
         if (merged != row) {
             rows[entry.id] = merged
             changed[entry.id] = merged

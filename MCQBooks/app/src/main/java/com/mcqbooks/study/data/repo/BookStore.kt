@@ -14,7 +14,8 @@ internal class BookStore(private val database: AppDatabase) {
         database.withTransaction {
             val bookDao = database.bookDao()
             val now = System.currentTimeMillis()
-            val existing = bookDao.findByName(book.name)
+            // The folder identifies the book, so cutting a renamed book again updates it.
+            val existing = bookDao.all().firstOrNull { it.dirName == dirName } ?: bookDao.findByName(book.name)
             val hasPages = book.format >= 2
             val pagesJson = if (hasPages) pagesToJson(book.pages) else null
 
