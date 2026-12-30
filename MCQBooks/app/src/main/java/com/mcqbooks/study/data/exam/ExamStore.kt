@@ -187,6 +187,25 @@ class ExamStore(private val dir: File) {
         return Exam(nextId(), name, ids).also { list.add(it); save() }
     }
 
+    @Synchronized fun bankSize() = pool.size
+
+    /**
+     * Removes every imported question bank, so changed ones can be imported. Built exams that were
+     * not started go too. Started and finished exams and ready-made exams stay, with their questions.
+     */
+    @Synchronized fun clearBanks() {
+        list.removeAll { !it.readyMade && it.submittedAt == null && it.answers.isEmpty() }
+        val kept = list.flatMapTo(HashSet()) { it.ids }
+        val gone = pool.filter { it !in kept }
+        gone.forEach { raw.remove(it); cache.remove(it) }
+        used.removeAll(pool)
+        pool.clear()
+        write(bankFile, JsonArray(raw.values.toList()).toString())
+        save()
+        val images = cache.values.flatMapTo(HashSet()) { q -> (q.stemImages + q.explanationImages).map { image(it).name } }
+        File(dir, "images").listFiles()?.filter { it.name !in images }?.forEach { it.delete() }
+    }
+
     /** Questions whose answer is missing (removed by a re-import) are left out of the total. */
     @Synchronized fun score(exam: Exam, subject: String? = null): Score {
         var c = 0; var w = 0; var b = 0

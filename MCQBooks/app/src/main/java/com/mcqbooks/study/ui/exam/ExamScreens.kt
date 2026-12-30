@@ -97,6 +97,7 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
     var message by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<Exam?>(null) }
     var quick by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     var exams by remember { mutableStateOf(store.exams()) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -122,6 +123,9 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
             Button({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { Text("⚡ Quick exam") }
             Button(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text("Build a new exam") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (store.bankSize() > 0) TextButton({ clearing = true }, enabled = !busy) {
+                Text("Clear question banks (${store.bankSize()} questions)")
+            }
             val bad = store.unanswerable()
             if (bad.isNotEmpty()) TextButton({ message = bad.joinToString("\n") { "${it.id} (${it.subject}) ${it.note}" } }) {
                 Text("${bad.size} questions without an answer (excluded)")
@@ -160,6 +164,11 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
         }
     }
     if (quick) Quick(store, { quick = false; exams = store.exams() }, onOpen)
+    if (clearing) Confirm(
+        "Remove all imported question banks? Exams you built but did not start are deleted too. " +
+            "Started and finished exams and ready-made exams stay. This cannot be undone.",
+        { clearing = false },
+    ) { store.clearBanks(); exams = store.exams() }
     deleting?.let { e ->
         Confirm("Delete \"${e.name}\"?", { deleting = null }) { store.delete(e.id); exams = store.exams() }
     }

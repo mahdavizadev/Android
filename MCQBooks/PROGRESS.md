@@ -73,3 +73,7 @@
 
 ## 1.13.1: daily plan shows done and left (30 Dec 2026)
 - Exam planner: user sent a calendar (exam 9 Ordibehesht 1406, 5 rounds, 18 exams, 10 of them جامع). Claude proposed dates; wait for the user's OK before building.
+
+## 1.13.2: clear question banks (30 Dec 2026)
+- Exams > "Clear question banks". Keeps started, finished and ready-made exams with their questions.
+- Planner: the user will send the dates; wait for them.
