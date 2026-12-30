@@ -121,6 +121,8 @@ fun AppRoot(
                                 viewModel = libraryViewModel,
                                 todayTab = tab == Tab.TODAY,
                                 onOpenBook = { open(Screen.Chapters(it)) },
+                                // Back from the questions returns to the book.
+                                onResumeBook = { book, session -> open(Screen.Chapters(book)); open(Screen.Study(book, session)) },
                                 onOpenPlan = { open(Screen.Plan) },
                                 onOpenPlanSettings = { open(Screen.PlanSettings) },
                                 onOpenPlanStats = { open(Screen.PlanStats) },

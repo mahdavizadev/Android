@@ -89,6 +89,11 @@ internal fun ColumnScope.FactsChapterList(frame: FactsFrame) = with(frame) {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
+            continueFact(book)?.let { next ->
+                McqButton(onClick = { continueAt(next) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(stringResource(R.string.continue_facts_chapter, next.chapter))
+                }
+            }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(chapters, key = { it.number }) { ch ->

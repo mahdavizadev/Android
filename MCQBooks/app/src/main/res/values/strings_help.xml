@@ -16,7 +16,7 @@
     </string-array>
     <string name="help_bars_title">Facts: buttons</string>
     <string-array name="help_bars">
-        <item formatted="false">Back: one step back. R1, R2 …: the current round and how many lines of this book are ticked. Tap it to open the menu.</item>
+        <item formatted="false">Back: one step back. Continue reading: the next unread line. R1, R2 …: the current round and how many lines of this book are ticked. Tap it to open the menu.</item>
         <item formatted="false">Hide / Show: hides the answer words so you can test yourself. Tap a line to see them.</item>
         <item formatted="false">Search: find any line or table row. Filters: book, In 70, Not in 70, Hard, Hard but not in 70, stars, and # marks. # is the number of exam questions that need the line.</item>
         <item formatted="false">Tables: all tables of a book, or of all books.</item>
@@ -48,7 +48,7 @@
     <string name="help_app_title">The rest of the app</string>
     <string-array name="help_app">
         <item formatted="false">Today: your questions for the day. Start or Continue does them. Adjust today gives fewer or more, skips a book or rebuilds the list. Plan settings sets how many a day.</item>
-        <item formatted="false">Books: add and open books. In a book choose a chapter, then what to study. Press and hold to choose several chapters.</item>
+        <item formatted="false">Books: add and open books. In a book choose a chapter, then what to study. Press and hold to choose several chapters. “Resume questions” at the bottom goes straight to where you stopped.</item>
         <item formatted="false">Question screen: choose an answer or tap Show answer, then Right, Wrong or I guessed. Star the ones to see again.</item>
         <item formatted="false">Exams: import a question bank, then build an exam or use Quick exam. Score = (right − wrong ÷ 3) ÷ all questions.</item>
     </string-array>

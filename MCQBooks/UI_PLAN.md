@@ -151,3 +151,8 @@ Written from the code (version 1.14.0), not checked on a phone.
 - [ ] Search: text, book, In 70 / Not in 70 / Hard / Hard not in 70, stars, No # / #1 / #2+, open result; remove shown from 70 (include table rows)
 - [ ] Menu: round; text size A- / A+; import (with conflict list: keep mine / use file); backup all; restore; export Final 70; book sizes (PAGES.txt); print / save PDF; add fact; add table row; deleted list with Restore; copy crash report
 - [ ] Print: PDF text size, join books, Final 70 / Tables / both, page counts, Save PDF
+
+## 1.28.0 (owner's request, 30 Dec): one-tap continue
+- Book screen: "Resume questions" at the bottom (hidden when the last session is all answered or from an older round).
+- Today: "Resume" button on the Continue studying card; Back returns to the book.
+- Facts: the small Continue button is now a large "Continue reading" button at the top of the book list and inside a book.

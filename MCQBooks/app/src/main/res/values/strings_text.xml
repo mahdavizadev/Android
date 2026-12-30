@@ -119,4 +119,8 @@
     <string name="t_show_answer">Show answer</string>
     <string name="t_choose_the_correct_answer">Choose the correct answer</string>
     <string name="t_not_now">Not now</string>
+    <string name="resume_questions">Resume questions\nChapter %1$d · %2$d of %3$d</string>
+    <string name="resume_questions_short">Resume · %1$d of %2$d</string>
+    <string name="continue_facts_book">Continue reading\n%1$s · chapter %2$d</string>
+    <string name="continue_facts_chapter">Continue reading · chapter %1$d</string>
 </resources>

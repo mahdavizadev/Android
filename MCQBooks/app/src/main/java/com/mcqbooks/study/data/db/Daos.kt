@@ -204,6 +204,10 @@ interface SessionStateDao {
     @Query("SELECT * FROM session_state WHERE bookId = :bookId AND chapters = :chapters ORDER BY updatedAt DESC LIMIT 1")
     suspend fun latest(bookId: Long, chapters: String): SessionStateEntity?
 
+    /** The most recently used session of a book, whatever its choices. */
+    @Query("SELECT * FROM session_state WHERE bookId = :bookId ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun latestForBook(bookId: Long): SessionStateEntity?
+
     @Query(
         "UPDATE session_state SET `index` = :index, questionId = :questionId, updatedAt = :time " +
             "WHERE bookId = :bookId AND mode = :mode AND updatedAt <= :time",

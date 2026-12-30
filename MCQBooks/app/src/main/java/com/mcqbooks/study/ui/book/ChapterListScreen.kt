@@ -74,6 +74,8 @@ import com.mcqbooks.study.data.session.chaptersFromText
 import com.mcqbooks.study.data.session.chaptersToText
 import com.mcqbooks.study.data.session.Coverage
 import com.mcqbooks.study.data.session.coverageOf
+import com.mcqbooks.study.data.session.ResumePoint
+import androidx.compose.ui.text.style.TextAlign
 import com.mcqbooks.study.engine.EngineState
 import com.mcqbooks.study.ui.common.BackButton
 import com.mcqbooks.study.ui.common.PillTone
@@ -142,6 +144,9 @@ fun ChapterListScreen(
     val chapterCoverage = remember(questions, doneIds) {
         questions.groupBy { it.chapter }.mapValues { (chapter, rows) -> coverageOf(rows, setOf(chapter), doneIds) }
     }
+    // Read again whenever the screen is shown or an answer changes.
+    var resume by remember(bookId) { mutableStateOf<ResumePoint?>(null) }
+    LaunchedEffect(bookId, questions, roundNumber) { resume = viewModel.resumePoint(bookId) }
     var newRoundAsk by rememberSaveable { mutableStateOf<Int?>(null) }
     val bookProgress = if (coverage.total == 0) 0f else 1f - coverage.neverSeen.toFloat() / coverage.total
     val totalFound = chapterList.sumOf { it.detected }
@@ -243,6 +248,22 @@ fun ChapterListScreen(
                         .padding(Dimens.md)
                         .heightIn(min = 56.dp),
                 ) { Text(stringResource(R.string.study_selected)) }
+            } else if (data != null) {
+                resume?.let { point ->
+                    McqButton(
+                        onClick = { tick(); onStudy(point.key) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(Dimens.md)
+                            .heightIn(min = 56.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.resume_questions, point.chapter, point.position, point.size),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         },
     ) { innerPadding ->

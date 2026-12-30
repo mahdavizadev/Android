@@ -93,20 +93,6 @@ internal fun ColumnScope.FactsBooksView(frame: FactsFrame) = with(frame) {
                         label = { Text("$n") },
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                McqTextButton(onClick = {
-                    val last = prefs.getString("last_book", null)
-                    val order = if (last != null && last in books) listOf(last) + (books - last) else books
-                    val next = order.firstNotNullOfOrNull { nextUnread(it) }
-                    if (next != null) {
-                        openChapter(next.book, next.chapter, restorePosition = false)
-                        jumpToFactId = next.id
-                    } else {
-                        val c = prefs.getInt("last_chapter", -1)
-                        if (last != null && c >= 0 && active.any { it.book == last && it.chapter == c }) openChapter(last, c, restorePosition = true)
-                        else message = context.getString(R.string.v_all_facts_are_marked_studied)
-                    }
-                }) { Text(stringResource(R.string.t_continue)) }
             }
             Text(
                 when {
@@ -118,6 +104,25 @@ internal fun ColumnScope.FactsBooksView(frame: FactsFrame) = with(frame) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
+            val next = continueFact()
+            McqButton(
+                onClick = {
+                    if (next != null) continueAt(next)
+                    else {
+                        val last = prefs.getString("last_book", null)
+                        val c = prefs.getInt("last_chapter", -1)
+                        if (last != null && c >= 0 && active.any { it.book == last && it.chapter == c }) openChapter(last, c, restorePosition = true)
+                        else message = context.getString(R.string.v_all_facts_are_marked_studied)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            ) {
+                Text(
+                    if (next == null) stringResource(R.string.t_continue)
+                    else stringResource(R.string.continue_facts_book, next.book, next.chapter),
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
             item("total") {

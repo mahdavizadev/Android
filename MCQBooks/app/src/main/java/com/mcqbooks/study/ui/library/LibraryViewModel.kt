@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.library
 
+import com.mcqbooks.study.data.session.ResumePoint
+import com.mcqbooks.study.data.session.findResumePoint
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -85,6 +87,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val prefs = getApplication<android.app.Application>().getSharedPreferences("md_expected", android.content.Context.MODE_PRIVATE)
         prefs.edit().putInt("chapters", chapters).putString("counts", counts.joinToString(",")).apply()
     }
+    suspend fun resumePoint(bookId: Long): ResumePoint? = findResumePoint(app.database, bookId)
+
     fun resumeImport() = app.importManager.resume()
     fun dismissImportCard() = app.importManager.dismiss()
 

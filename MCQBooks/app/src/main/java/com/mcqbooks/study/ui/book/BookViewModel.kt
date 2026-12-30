@@ -28,6 +28,8 @@ import com.mcqbooks.study.data.session.clearedStars
 import com.mcqbooks.study.data.session.decodeIds
 import com.mcqbooks.study.data.session.encodeIds
 import com.mcqbooks.study.data.session.resumeIndex
+import com.mcqbooks.study.data.session.ResumePoint
+import com.mcqbooks.study.data.session.findResumePoint
 import com.mcqbooks.study.engine.EngineState
 import java.io.File
 import java.util.UUID
@@ -505,6 +507,8 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
     fun open(id: Long) {
         bookId.value = id
     }
+
+    suspend fun resumePoint(bookId: Long): ResumePoint? = findResumePoint(database, bookId)
 
     /**
      * What was started last anywhere in the app, else (first time) for this chapter selection.

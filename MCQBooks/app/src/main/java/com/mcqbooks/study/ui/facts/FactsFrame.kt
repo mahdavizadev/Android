@@ -205,6 +205,17 @@ internal class FactsFrame(
         val id = units[index].firstOrNull() ?: return null
         return byBook[name]?.firstOrNull { it.id == id }
     }
+    /** The first unread fact: in [only], or else in the book read last and then the others. */
+    fun continueFact(only: String? = null): FactEntity? {
+        if (only != null) return nextUnread(only)
+        val last = prefs.getString("last_book", null)
+        val order = if (last != null && last in books) listOf(last) + (books - last) else books
+        return order.firstNotNullOfOrNull { nextUnread(it) }
+    }
+    fun continueAt(fact: FactEntity) {
+        openChapter(fact.book, fact.chapter)
+        jumpToFactId = fact.id
+    }
     fun markChapterStudied(ch: ReaderChapter) {
         val name = ch.facts.firstOrNull()?.book ?: return
         val units = screenUnitsByBook[name].orEmpty()

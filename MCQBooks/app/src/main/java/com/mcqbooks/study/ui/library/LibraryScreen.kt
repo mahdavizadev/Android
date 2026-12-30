@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.library
 
+import androidx.compose.runtime.LaunchedEffect
+import com.mcqbooks.study.data.session.ResumePoint
 import com.mcqbooks.study.ui.common.McqOutlinedButton
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.StepTitle
@@ -91,6 +93,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel,
     todayTab: Boolean,
     onOpenBook: (Long) -> Unit,
+    onResumeBook: (Long, String) -> Unit,
     onOpenPlan: () -> Unit,
     onOpenPlanSettings: () -> Unit,
     onOpenPlanStats: () -> Unit,
@@ -203,12 +206,19 @@ fun LibraryScreen(
             val continueBook = continueBookOf(list.orEmpty(), viewModel.lastBookId)
             if (todayTab && !list.isNullOrEmpty()) {
                 item(key = "today_plan") {
+                    var resume by remember { mutableStateOf<ResumePoint?>(null) }
+                    LaunchedEffect(continueBook) { resume = continueBook?.let { viewModel.resumePoint(it.id) } }
                     TodayCard(bookCount = list.size, onContinue = onOpenPlan, onSettings = onOpenPlanSettings, onStats = onOpenPlanStats, onCalendar = onOpenCalendar) {
                         if (continueBook != null) ContinueStudyingCard(
                             book = continueBook,
                             onContinue = {
                                 viewModel.markOpened(continueBook.id)
                                 onOpenBook(continueBook.id)
+                            },
+                            resume = resume,
+                            onResume = { point ->
+                                viewModel.markOpened(continueBook.id)
+                                onResumeBook(continueBook.id, point.key)
                             },
                         )
                     }
@@ -559,6 +569,8 @@ private fun EmptyLibrary() {
 private fun ContinueStudyingCard(
     book: LibraryBook,
     onContinue: () -> Unit,
+    resume: ResumePoint?,
+    onResume: (ResumePoint) -> Unit,
 ) {
     val progress = if (book.total == 0) 0f else book.seen.toFloat() / book.total.toFloat()
     val progressPct = (progress * 100).toInt()
@@ -602,6 +614,11 @@ private fun ContinueStudyingCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                 )
+                if (resume != null) {
+                    McqOutlinedButton(onClick = { onResume(resume) }) {
+                        Text(stringResource(R.string.resume_questions_short, resume.position, resume.size))
+                    }
+                }
             }
             McqIcon(R.drawable.ic_play_arrow, null, Modifier.size(32.dp), MaterialTheme.colorScheme.onSurface)
         }
