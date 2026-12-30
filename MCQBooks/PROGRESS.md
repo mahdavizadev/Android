@@ -98,3 +98,6 @@
 
 ## 1.21.0: books and chapters (30 Dec 2026)
 - Step 8 of the design plan. Tests added: LibraryListTest, AllChoiceTest. Green build run 384. Not checked on a phone.
+
+## 1.22.0: question screen (30 Dec 2026)
+- Step 9 of the design plan. Practice runs never change saved results. Test added: StudyRulesTest. Green build run 385. Not checked on a phone.
