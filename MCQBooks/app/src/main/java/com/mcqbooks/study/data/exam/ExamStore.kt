@@ -2,7 +2,12 @@ package com.mcqbooks.study.data.exam
 
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlin.random.Random
 import kotlinx.serialization.json.*
 
@@ -47,6 +52,8 @@ class ExamStore(private val dir: File) {
     private var list = mutableListOf<Exam>()
     private val state get() = File(dir, "state.json")
     private val bankFile get() = File(dir, "questions.json")
+    private val writer = Executors.newSingleThreadExecutor { Thread(it, "exam-save").apply { isDaemon = true } }
+    private var pending: Future<*>? = null
 
     init {
         if (bankFile.exists()) Json.parseToJsonElement(bankFile.readText()).jsonArray.forEach {
@@ -107,6 +114,7 @@ class ExamStore(private val dir: File) {
         }
         write(bankFile, JsonArray(raw.values.toList()).toString())
         save()
+        flush()
         return Report(source, good.values.groupingBy { it.subject }.eachCount(), errors)
     }
 
@@ -202,6 +210,7 @@ class ExamStore(private val dir: File) {
         pool.clear()
         write(bankFile, JsonArray(raw.values.toList()).toString())
         save()
+        flush()
         val images = cache.values.flatMapTo(HashSet()) { q -> (q.stemImages + q.explanationImages).map { image(it).name } }
         File(dir, "images").listFiles()?.filter { it.name !in images }?.forEach { it.delete() }
     }
@@ -219,7 +228,82 @@ class ExamStore(private val dir: File) {
         (o["answers"] as JsonObject).mapValues { it.value.jsonPrimitive.int }, strings(o.arr("flags")).toSet(),
         o.str("index").toInt(), o.str("secondsLeft").toIntOrNull(), o.str("submittedAt").toLongOrNull(), o.str("readyMade") == "true")
 
+    /** One ZIP with question banks, images, all exams and used questions. Returns the exam count. */
+    @Synchronized fun backup(out: OutputStream): Int {
+        save()
+        flush()
+        ZipOutputStream(out).use { zip ->
+            fun add(name: String, file: File) {
+                zip.putNextEntry(ZipEntry(name))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+            File(dir, "images").listFiles()?.forEach { add("images/${it.name}", it) }
+            if (bankFile.exists()) add(bankFile.name, bankFile)
+            add(state.name, state)
+        }
+        return list.size
+    }
+
+    private val Exam.untouched get() = submittedAt == null && answers.isEmpty() && flags.isEmpty()
+
+    /**
+     * Merges a backup into the current data. Nothing here is deleted or overwritten by older work:
+     * a saved exam replaces a local one only if it was submitted or started and the local one was not.
+     * Returns how many exams were added or brought forward.
+     */
+    @Synchronized fun restore(input: InputStream): Int {
+        val staged = File(dir, "restore").apply { deleteRecursively(); mkdirs() }
+        var bank: String? = null
+        var saved: String? = null
+        ZipInputStream(input).use { zip ->
+            generateSequence { zip.nextEntry }.filter { !it.isDirectory }.forEach { e ->
+                val name = e.name.substringAfterLast('/')
+                when {
+                    e.name == "questions.json" -> bank = zip.readBytes().toString(Charsets.UTF_8)
+                    e.name == "state.json" -> saved = zip.readBytes().toString(Charsets.UTF_8)
+                    e.name.startsWith("images/") && name != ".." -> File(staged, name).outputStream().use { zip.copyTo(it) }
+                }
+            }
+        }
+        // Read everything before changing anything, so a bad file changes nothing.
+        val root = Json.parseToJsonElement(requireNotNull(saved) { "This ZIP is not an exam backup" }).jsonObject
+        val questions = bank?.let { text -> Json.parseToJsonElement(text).jsonArray.map { it.jsonObject to parseQ(it.jsonObject) } }.orEmpty()
+        val exams = root.arr("exams").map { readExam(it.jsonObject) }
+
+        File(dir, "images").mkdirs()
+        staged.listFiles()?.forEach { if (!image(it.name).exists()) it.copyTo(image(it.name)) }
+        staged.deleteRecursively()
+        questions.forEach { (o, q) -> if (q.id !in cache) { raw[q.id] = o; cache[q.id] = q } }
+        pool += strings(root.arr("pool"))
+        used += strings(root.arr("used"))
+        var changed = 0
+        exams.forEach { old ->
+            var i = list.indexOfFirst { it.id == old.id }
+            if (i < 0 && old.readyMade) i = list.indexOfFirst { it.readyMade && it.name == old.name && it.untouched }
+            if (i < 0) { list.add(old); changed++ }
+            else if (list[i].submittedAt == null && (old.submittedAt != null || (list[i].untouched && !old.untouched))) {
+                list[i] = old; changed++
+            }
+        }
+        write(bankFile, JsonArray(raw.values.toList()).toString())
+        save()
+        flush()
+        return changed
+    }
+
+    /** Takes a snapshot now and writes it on one background thread, in order. */
     private fun save() {
+        val pool = pool.toList()
+        val used = used.toList()
+        val list = list.toList()
+        pending = writer.submit { writeState(pool, used, list) }
+    }
+
+    /** Waits for the last save and throws if it failed. */
+    @Synchronized fun flush() { pending?.get() }
+
+    private fun writeState(pool: List<String>, used: List<String>, list: List<Exam>) {
         dir.mkdirs()
         val root = buildJsonObject {
             put("pool", array(pool))
@@ -237,6 +321,7 @@ class ExamStore(private val dir: File) {
     }
 
     private fun write(file: File, text: String) {
+        dir.mkdirs()
         val tmp = File(dir, file.name + ".tmp")
         tmp.writeText(text)
         check(tmp.renameTo(file)) { "Could not save exam data" }
