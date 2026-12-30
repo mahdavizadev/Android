@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,24 +69,15 @@ import com.mcqbooks.study.data.repo.LibraryBook
 import com.mcqbooks.study.data.repo.SourceKind
 import com.mcqbooks.study.engine.EngineState
 import com.mcqbooks.study.ui.common.KeepScreenOn
-import com.mcqbooks.study.ui.common.PillTone
 import com.mcqbooks.study.ui.common.SoftProgress
-import com.mcqbooks.study.ui.common.StatusPill
-import com.mcqbooks.study.ui.common.rememberAnimatedInt
 import com.mcqbooks.study.ui.common.rememberTick
 import com.mcqbooks.study.ui.theme.Dimens
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.ui.platform.LocalContext
-import android.content.Context
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.CircleShape
 
@@ -105,7 +98,6 @@ fun LibraryScreen(
     val haptics by viewModel.haptics.collectAsStateWithLifecycle()
     val questionSearch by viewModel.questionSearch.collectAsStateWithLifecycle()
     val tick = rememberTick(haptics)
-    val context = LocalContext.current
 
     val importing = importState is ImportState.Running
     val cutting = engineState is EngineState.Running
@@ -115,10 +107,6 @@ fun LibraryScreen(
     var mdChapterCountText by rememberSaveable { mutableStateOf("") }
     var mdQuestionsPerChapterText by rememberSaveable { mutableStateOf("") }
     var showQuestionSearch by rememberSaveable { mutableStateOf(false) }
-    var sortOrder by rememberSaveable { mutableStateOf("name_asc") }
-    var showSortMenu by remember { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var filterMode by rememberSaveable { mutableStateOf("all") }
     var renameBook by remember { mutableStateOf<LibraryBook?>(null) }
     var renameText by rememberSaveable { mutableStateOf("") }
     var renameError by remember { mutableStateOf<String?>(null) }
@@ -181,7 +169,7 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = Dimens.md, end = Dimens.md, top = Dimens.sm, bottom = if (todayTab) Dimens.sm else 112.dp),
-            verticalArrangement = Arrangement.spacedBy(if (todayTab) Dimens.sm else Dimens.md),
+            verticalArrangement = Arrangement.spacedBy(Dimens.sm),
         ) {
             item(key = "header") {
                 TabHeader(if (todayTab) "Today" else "Books") {
@@ -208,73 +196,42 @@ fun LibraryScreen(
                 }
             }
             val list = books
-            // Continue studying: last opened in-progress, else most progressed incomplete
-            val continueBook = run {
-                val all = list.orEmpty()
-                val prefs = context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
-                val lastId = prefs.getLong("last_book_id", -1L)
-                val last = all.firstOrNull { it.id == lastId && it.total > 0 && it.seen < it.total }
-                last ?: all
-                    .filter { it.total > 0 && it.seen > 0 && it.seen < it.total }
-                    .maxByOrNull { it.seen }
-            }
+            val continueBook = continueBookOf(list.orEmpty(), viewModel.lastBookId)
             if (todayTab && !list.isNullOrEmpty()) {
                 item(key = "today_plan") {
                     TodayCard(bookCount = list.size, onContinue = onOpenPlan, onSettings = onOpenPlanSettings, onStats = onOpenPlanStats, onCalendar = onOpenCalendar) {
                         if (continueBook != null) ContinueStudyingCard(
                             book = continueBook,
                             onContinue = {
-                                context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
-                                    .edit()
-                                    .putLong("last_book_id", continueBook.id)
-                                    .apply()
+                                viewModel.markOpened(continueBook.id)
                                 onOpenBook(continueBook.id)
                             },
                         )
                     }
                 }
             }
-            if (!todayTab) item(key = "search_sort") {
-                SearchAndSortBar(
-                    searchQuery = searchQuery,
-                    onSearchChange = { searchQuery = it },
-                    sortOrder = sortOrder,
-                    onSortChange = { sortOrder = it },
-                    showSortMenu = showSortMenu,
-                    onShowSortMenu = { showSortMenu = it },
-                )
+            if (!todayTab && !list.isNullOrEmpty()) {
+                item(key = "totals") { TotalsLine(list.orEmpty()) }
+                item(key = "search") {
+                    BookSearchField(viewModel.listState.query) { viewModel.changeList(viewModel.listState.copy(query = it)) }
+                }
+                item(key = "filter_sort") { FilterSortRow(viewModel.listState, viewModel::changeList) }
             }
             if (list != null && list.isEmpty()) item(key = "empty") { EmptyLibrary() }
-            if (!todayTab && !list.isNullOrEmpty()) {
-                            item(key = "filter_chips") {
-                FilterChipsBar(
-                    filterMode = filterMode,
-                    onFilterChange = { filterMode = it },
+            val shown = if (todayTab) emptyList() else visibleBooks(list.orEmpty(), viewModel.listState)
+            items(shown, key = { it.id }) { book ->
+                BookRow(
+                    book = book,
+                    onClick = {
+                        viewModel.markOpened(book.id)
+                        onOpenBook(book.id)
+                    },
+                    onRename = {
+                        renameBook = book
+                        renameText = book.name
+                        renameError = null
+                    },
                 )
-            }
-            item(key = "overall_progress") {
-                    OverallProgressHeader(books = list.orEmpty())
-                }
-            }
-            val sortedBooks = run {
-                val q = searchQuery.trim().lowercase()
-                var filtered = if (q.isEmpty()) list.orEmpty() else list.orEmpty().filter { it.name.lowercase().contains(q) }
-                filtered = when (filterMode) {
-                    "in_progress" -> filtered.filter { it.total > 0 && it.seen > 0 && it.seen < it.total }
-                    "completed" -> filtered.filter { it.total > 0 && it.seen >= it.total }
-                    "starred" -> filtered.filter { it.starred > 0 }
-                    else -> filtered
-                }
-                when (sortOrder) {
-                    "name_desc" -> filtered.sortedByDescending { it.name.lowercase() }
-                    "questions" -> filtered.sortedWith(compareByDescending<LibraryBook> { it.total }.thenBy { it.name.lowercase() })
-                    "progress_desc" -> filtered.sortedWith(compareByDescending<LibraryBook> { if (it.total == 0) 0.0 else it.seen.toDouble() / it.total }.thenBy { it.name.lowercase() })
-                    "progress_asc" -> filtered.sortedWith(compareBy<LibraryBook> { if (it.total == 0) 0.0 else it.seen.toDouble() / it.total }.thenBy { it.name.lowercase() })
-                    else -> filtered.sortedBy { it.name.lowercase() }
-                }
-            }
-            items(if (todayTab) emptyList() else sortedBooks,key={it.id}) { book ->
-                BookCard(book,onClick={context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE).edit().putLong("last_book_id", book.id).apply(); onOpenBook(book.id)},onRename={renameBook=book;renameText=book.name;renameError=null})
             }
         }
     }
@@ -672,290 +629,138 @@ private fun ContinueStudyingCard(
     }
 }
 
+/** All books in one line: count, never seen, percent and stars. */
 @Composable
-private fun FilterChipsBar(
-    filterMode: String,
-    onFilterChange: (String) -> Unit,
-) {
-    val options = listOf(
-        "all" to "All",
-        "in_progress" to "In progress",
-        "completed" to "Completed",
-        "starred" to "Starred",
+private fun TotalsLine(books: List<LibraryBook>) {
+    val total = books.sumOf { it.total }
+    val seen = books.sumOf { it.seen }
+    val percent = if (total == 0) 0 else seen * 100 / total
+    Text(
+        text = "${books.size} books · never seen ${total - seen} of $total · $percent% · ${books.sumOf { it.starred }} starred",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = Dimens.sm),
     )
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(options) { (key, label) ->
-            FilterChip(
-                selected = filterMode == key,
-                onClick = { onFilterChange(key) },
-                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-            )
-        }
-    }
 }
 
 @Composable
-private fun SearchAndSortBar(
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-    sortOrder: String,
-    onSortChange: (String) -> Unit,
-    showSortMenu: Boolean,
-    onShowSortMenu: (Boolean) -> Unit,
-) {
-    val sortLabel = when (sortOrder) {
-        "name_desc" -> "Name Z→A"
-        "questions" -> "Most questions"
-        "progress_desc" -> "Most progress"
-        "progress_asc" -> "Least progress"
-        else -> "Name A→Z"
-    }
+private fun BookSearchField(query: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text("Search books…") },
+        leadingIcon = {
+            Icon(painterResource(R.drawable.ic_ui_search), contentDescription = null, modifier = Modifier.size(20.dp))
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) McqIconButton(R.drawable.ic_close, "Clear search") { onChange("") }
+        },
+        shape = RoundedCornerShape(Dimens.cornerSm),
+    )
+}
 
+@Composable
+private fun FilterSortRow(state: LibraryListState, onChange: (LibraryListState) -> Unit) {
+    var sortMenu by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.xs),
     ) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchChange,
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            placeholder = { Text("Search books…") },
-            leadingIcon = {
-                Icon(
-                    painterResource(R.drawable.ic_ui_search),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+        LazyRow(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+            items(BookFilter.entries.toList()) { filter ->
+                FilterChip(
+                    selected = state.filter == filter,
+                    onClick = { onChange(state.copy(filter = filter)) },
+                    label = { Text(filter.label, style = MaterialTheme.typography.labelMedium) },
                 )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    McqIconButton(R.drawable.ic_close, "Clear search") { onSearchChange("") }
-                }
-            },
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        )
-
+            }
+        }
         Box {
-            McqTextButton(onClick = { onShowSortMenu(true) }) {
-                Text(sortLabel, style = MaterialTheme.typography.labelMedium)
+            McqTextButton(onClick = { sortMenu = true }) {
+                Text(state.sort.label, style = MaterialTheme.typography.labelMedium)
+                McqIcon(R.drawable.ic_arrow_drop_down, null)
             }
-            DropdownMenu(
-                expanded = showSortMenu,
-                onDismissRequest = { onShowSortMenu(false) },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Name A→Z") },
-                    onClick = { onSortChange("name_asc"); onShowSortMenu(false) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Name Z→A") },
-                    onClick = { onSortChange("name_desc"); onShowSortMenu(false) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Most questions") },
-                    onClick = { onSortChange("questions"); onShowSortMenu(false) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Most progress") },
-                    onClick = { onSortChange("progress_desc"); onShowSortMenu(false) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Least progress") },
-                    onClick = { onSortChange("progress_asc"); onShowSortMenu(false) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OverallProgressHeader(books: List<LibraryBook>) {
-    val totalQuestions = books.sumOf { it.total }
-    val seenQuestions = books.sumOf { it.seen }
-    val starredQuestions = books.sumOf { it.starred }
-    val progress = if (totalQuestions == 0) 0f else seenQuestions.toFloat() / totalQuestions.toFloat()
-    val progressPct = (progress * 100).toInt()
-    val bookCount = books.size
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "$bookCount books",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "Never seen: ${totalQuestions - seenQuestions} of $totalQuestions",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                BookSort.entries.forEach { sort ->
+                    DropdownMenuItem(
+                        text = { Text(sort.label) },
+                        onClick = {
+                            sortMenu = false
+                            onChange(state.copy(sort = sort))
+                        },
                     )
                 }
-                Text(
-                    text = "$progressPct%",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 6.dp, max = 6.dp),
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                color = MaterialTheme.colorScheme.primary,
-            )
-
-            if (starredQuestions > 0) {
-                Text(
-                    text = "$starredQuestions starred",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
 }
 
 @Composable
-private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit) {
-    val total = rememberAnimatedInt(book.total)
+private fun BookRow(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     val progress = if (book.total == 0) 0f else book.seen.toFloat() / book.total.toFloat()
-    val progressPct = (progress * 100).toInt()
-
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            .clip(RoundedCornerShape(Dimens.cornerSm))
+            .clickable(onClick = onClick)
+            .padding(start = Dimens.sm, top = Dimens.xs),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Top row: name + rename | circular progress
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = book.name,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                textDirection = TextDirection.Content,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        McqIconButton(R.drawable.ic_edit, "Rename book", onRename)
-                    }
-                    Text(
-                        text = stringResource(R.string.ui_book_chapters, book.chapters),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                // Circular progress with percentage in the center
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(52.dp),
-                ) {
-                    CircularProgressIndicator(
-                        progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.size(52.dp),
-                        strokeWidth = 4.dp,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = if (book.total == 0) "—" else "$progressPct%",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-
-            // Empty book hint
-            if (book.total == 0) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+                // Full width, so a Persian title sits on the right.
                 Text(
-                    text = stringResource(R.string.book_empty_hint),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = book.name,
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-
-            // Soft progress bar
-            SoftProgress(progress)
-
-            // Bottom stats row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
                 Text(
-                    text = "Never seen: ${book.total - book.seen} of ${book.total}",
+                    text = "${stringResource(R.string.ui_book_chapters, book.chapters)} · ${book.total} questions · ${book.total - book.seen} never seen",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                StatusPill(
-                    text = stringResource(R.string.ui_starred_count, book.starred),
-                    icon = R.drawable.ic_ui_star,
-                    tone = PillTone.Neutral,
-                )
+            }
+            Box {
+                McqIconButton(R.drawable.ic_ui_more, "More for ${book.name}") { menu = true }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Rename book") },
+                        onClick = {
+                            menu = false
+                            onRename()
+                        },
+                    )
+                }
             }
         }
+        if (book.total == 0) {
+            Text(
+                text = stringResource(R.string.book_empty_hint),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(end = Dimens.sm, bottom = Dimens.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
+        ) {
+            SoftProgress(progress, Modifier.weight(1f).height(4.dp))
+            Text(
+                text = if (book.total == 0) "—" else "${(progress * 100).toInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+            )
+            if (book.starred > 0) {
+                McqIcon(R.drawable.ic_ui_star, "Starred", Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(book.starred.toString(), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

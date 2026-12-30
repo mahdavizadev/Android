@@ -1,6 +1,10 @@
 package com.mcqbooks.study.ui.library
 
 import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,6 +47,23 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     /** The library as shown on screen, with chapter and source information. null while loading. */
     val libraryBooks: StateFlow<List<LibraryBook>?> = app.library.books()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val libraryPrefs = application.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
+
+    /** Compose state, not a flow, so typing in the search field never moves the cursor. */
+    var listState by mutableStateOf(LibraryListState())
+        private set
+    var lastBookId by mutableStateOf(libraryPrefs.getLong("last_book_id", -1L))
+        private set
+
+    fun changeList(state: LibraryListState) {
+        listState = state
+    }
+
+    fun markOpened(bookId: Long) {
+        lastBookId = bookId
+        libraryPrefs.edit().putLong("last_book_id", bookId).apply()
+    }
 
     val importState: StateFlow<ImportState> = app.importManager.state
     val engineState: StateFlow<EngineState> = app.engine.state
