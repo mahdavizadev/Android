@@ -94,6 +94,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val message by viewModel.message.collectAsStateWithLifecycle()
     val libraryBooks by viewModel.libraryBooks.collectAsStateWithLifecycle()
     var showRecoveryDialog by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     var selectedBookId by remember { mutableStateOf<Long?>(null) }
     var chapterText by remember { mutableStateOf("1") }
     var afterText by remember { mutableStateOf("0") }
@@ -149,6 +150,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 .padding(horizontal = Dimens.md, vertical = Dimens.sm),
             verticalArrangement = Arrangement.spacedBy(Dimens.md),
         ) {
+            McqFilledTonalButton(onClick = { showHelp = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(stringResource(R.string.help_open))
+            }
+
             SectionCard(stringResource(R.string.study_section_appearance)) {
                 Row(
                     modifier = Modifier.padding(horizontal = Dimens.sm),
@@ -378,6 +383,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             }
         }
     }
+
+    if (showHelp) HelpScreen { showHelp = false }
 
     if (showRecoveryDialog) {
         FullScreenForm(

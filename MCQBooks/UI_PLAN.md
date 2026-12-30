@@ -52,6 +52,7 @@ Export progress and back up Facts and exams first. Add to this list after every 
   exam calendar add / edit / delete; stats.
 - Step 13 parts 2-3: add a PDF with a chapter map; Markdown import; add a question from Settings and in the editor;
   AI question import; keyboard does not cover the fields.
+- 1.27.0: Settings > How to use the app (owner's request, 30 Dec): open each topic and check the text fits.
 
 ## Nothing-removed list
 Check this after every step. A button may move; it must not disappear.

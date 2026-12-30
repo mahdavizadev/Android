@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_title">Help</string>
+    <string name="help_open">How to use the app</string>
+    <string name="help_final70_title">How to make your Final 70 pages</string>
+    <string-array name="help_final70">
+        <item formatted="false">The Final 70 is your own short summary. It holds only the lines you mark with “70”.</item>
+        <item formatted="false">1. Import your facts (Facts &gt; Menu &gt; Import). If you have PAGES.txt, load it in Menu &gt; Book sizes, so each book gets a suggested share of the pages.</item>
+        <item formatted="false">2. Round 1: read a chapter. Tap “70” on each line you must see again before the exam. A filled “70” means the line is in. Tap again to take it out.</item>
+        <item formatted="false">3. Mark what you find difficult: press and hold a line &gt; Mark Hard. Hard does not add the line to the 70.</item>
+        <item formatted="false">4. At the end of the chapter tap Done. When a book is finished, open Tables and add the tables or cells you need.</item>
+        <item formatted="false">5. Watch the “≈ …/70” number in the bottom bar. Tap it to see each book against its share. Cut books that are over.</item>
+        <item formatted="false">6. Later rounds: use Focus and Hide. To cut, open Search, choose “In 70”, filter (for example “No # mark”), and remove lines you now know.</item>
+        <item formatted="false">7. Finish: Menu &gt; Print / Save PDF. Choose Final 70 and read the real page count. Change the text size (9, 10 or 11) or remove lines until it fits, then Save PDF.</item>
+        <item formatted="false">About the numbers: the “≈ …/70” counter is only an estimate (about 3500 letters is one page) and it also counts marked table cells. In the PDF, tables are printed after the lines and counted separately. The page count in Print is the one to trust.</item>
+    </string-array>
+    <string name="help_bars_title">Facts: buttons</string>
+    <string-array name="help_bars">
+        <item formatted="false">Back: one step back. R1, R2 …: the current round and how many lines of this book are ticked. Tap it to open the menu.</item>
+        <item formatted="false">Hide / Show: hides the answer words so you can test yourself. Tap a line to see them.</item>
+        <item formatted="false">Search: find any line or table row. Filters: book, In 70, Not in 70, Hard, Hard but not in 70, stars, and # marks. # is the number of exam questions that need the line.</item>
+        <item formatted="false">Tables: all tables of a book, or of all books.</item>
+        <item formatted="false">70: the size of your Final 70, per book.</item>
+        <item formatted="false">Focus: inside a chapter, hides lines you ticked in an earlier round, except lines in the 70 or marked Hard. In round 1 it hides nothing.</item>
+        <item formatted="false">Menu: everything else (see below).</item>
+        <item formatted="false">Previous / Next: the chapter before or after. Done: ticks the whole chapter for this round and opens the next one. You can Undo. “Done (undo)” removes Done but keeps the ticks.</item>
+    </string-array>
+    <string name="help_lines_title">Facts: on each line</string>
+    <string-array name="help_lines">
+        <item formatted="false">Number with “70”: add to or remove from the Final 70.</item>
+        <item formatted="false">Circle on the side, or a tap on the line: tick it as studied. Ticks go in order, so finish the earlier lines first.</item>
+        <item formatted="false">Stars show how important the line is. “Hard” is your mark. “Was hard” means it was hard in an earlier round.</item>
+        <item formatted="false">Press and hold a line: Mark or clear Hard, Mark studied, Studied up to here, Unmark from here, Edit, Delete.</item>
+        <item formatted="false">Press and hold a table cell: the same, plus add or remove this cell from the 70. The button by a table adds the whole table.</item>
+        <item formatted="false">In the chapter list, press and hold a chapter to tick or untick all of it.</item>
+    </string-array>
+    <string name="help_menu_title">Facts: menu</string>
+    <string-array name="help_menu">
+        <item formatted="false">Round: go to the next round. Round 2 opens when every chapter is Done. Rounds 3 to 5 need only the chapters with stars.</item>
+        <item formatted="false">Text size A− / A+, Add fact, Add table row, Deleted (get lines back).</item>
+        <item formatted="false">Print / Save PDF: your Final 70, the marked tables, or both.</item>
+        <item formatted="false">Export Final 70 (JSON): the marked lines and cells as a file the app can import.</item>
+        <item formatted="false">Import: add facts from a file. Your own marks are kept; if a line differs you choose which to keep.</item>
+        <item formatted="false">Backup all and Restore: save and load all Facts. Do a backup often.</item>
+        <item formatted="false">Copy report: copies the last crash report to send for a fix.</item>
+        <item formatted="false">Show book sizes, and Book sizes (PAGES.txt) to load the page file.</item>
+    </string-array>
+    <string name="help_app_title">The rest of the app</string>
+    <string-array name="help_app">
+        <item formatted="false">Today: your questions for the day. Start or Continue does them. Adjust today gives fewer or more, skips a book or rebuilds the list. Plan settings sets how many a day.</item>
+        <item formatted="false">Books: add and open books. In a book choose a chapter, then what to study. Press and hold to choose several chapters.</item>
+        <item formatted="false">Question screen: choose an answer or tap Show answer, then Right, Wrong or I guessed. Star the ones to see again.</item>
+        <item formatted="false">Exams: import a question bank, then build an exam or use Quick exam. Score = (right − wrong ÷ 3) ÷ all questions.</item>
+    </string-array>
+    <string name="help_backup_title">Keep your work safe</string>
+    <string-array name="help_backup">
+        <item formatted="false">Before you install a new version: Settings &gt; Export progress, Settings &gt; Back up exams, and Facts &gt; Menu &gt; Backup all.</item>
+    </string-array>
+</resources>
