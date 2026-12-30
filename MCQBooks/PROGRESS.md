@@ -95,3 +95,6 @@
 
 ## 1.18.0: icons and shared parts (30 Dec 2026)
 - Material Symbols Rounded; shared parts in ui/common/Parts.kt. Not tested on a phone.
+
+## 1.21.0: books and chapters (30 Dec 2026)
+- Step 8 of the design plan. Tests added: LibraryListTest, AllChoiceTest. Not built or tested yet.

@@ -8,7 +8,7 @@
 - [x] 5. Icons and shared parts (1.18.0, green build run 379. Empty states and one main button per screen come with steps 7-10. Spoken descriptions and 48dp of old controls not fully checked: check in step 14; next: step 6)
 - [x] 6. Bottom tabs (code done, 1.19.0: ui/AppRoot.kt has a Screen back stack; tabs show only on the four tab roots; Exams and Facts buttons and the Exams "Library" back button are replaced by the tabs; add PDF and book list are on Books. Green build run 380; next: step 7)
 - [x] 7. Today screen (code done, 1.20.0: ring, one main button, continue studying, rows; Fewer / More / Skip book / Rebuild are in "Adjust today"; TodayViewModel. Green build run 382; 1.20.1 makes it compact after a phone screenshot; next: step 8)
-- [ ] 8. Books and chapters
+- [ ] 8. Books and chapters (code written, 1.21.0: Books totals line, search, filter and sort row, book rows with a menu for Rename; list logic in ui/library/LibraryList.kt; chapter summary header and rows; study options have All / Starred / Not seen / order, the rest under More options, last choice remembered. NOT BUILT YET: needs a green build, then tick)
 - [ ] 9. Question screen
 - [ ] 10. Exams
 - [ ] 11. Tidy the Facts code
