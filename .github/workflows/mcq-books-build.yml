@@ -32,7 +32,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -114,6 +114,8 @@ jobs:
           profile: pixel_6
           force-arch: x86_64
           disable-animations: true
+          # private-repo runners are smaller; default boot limit is 600 s
+          emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash "$GITHUB_WORKSPACE/MCQBooks/ci/run-facts-emulator-tests.sh"
 
