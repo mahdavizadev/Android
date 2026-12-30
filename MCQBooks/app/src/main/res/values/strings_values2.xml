@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_unstarred">Unstarred</string>
+    <string name="x_starred">Starred</string>
+    <string name="x_done_left">%1$d done, %2$d left</string>
+    <string name="x_q_answered">Question %1$d, answered</string>
+    <string name="x_q_blank">Question %1$d, blank</string>
+    <string name="x_flagged_suffix">", flagged"</string>
+    <string name="x_chosen">Chosen</string>
+    <string name="x_final70_so_far">Final 70 so far: ≈ %1$s pages (suggested 70)</string>
+    <string name="x_correct_answer">Correct answer: %1$s</string>
+    <string name="x_none">None</string>
+    <string name="x_conflict_mine">Yours (70: %1$s): %2$s</string>
+    <string name="x_conflict_file">File (70: %1$s): %2$s</string>
+    <string name="x_yes">yes</string>
+    <string name="x_no">no</string>
+    <string name="x_chapter_n">Chapter %1$s</string>
+    <string name="x_source_line">Source line %1$s</string>
+</resources>
