@@ -16,4 +16,5 @@
     <string name="x_no">no</string>
     <string name="x_chapter_n">Chapter %1$s</string>
     <string name="x_source_line">Source line %1$s</string>
+    <string name="exam_card_questions">Questions: %1$d</string>
 </resources>

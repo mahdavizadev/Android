@@ -124,6 +124,7 @@ private fun Confirm(text: String, onNo: () -> Unit, onYes: () -> Unit) = McqDial
     dismissButton = { McqTextButton(onNo) { Text(stringResource(R.string.t_cancel)) } },
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> Unit, onBack: () -> Unit, onBuild: () -> Unit, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
@@ -152,7 +153,7 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
     }
     fun pick(exam: Boolean) { asExam = exam; picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
+        item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TabHeader("Exams")
             // One main button: build when there is a bank, import when there is none.
             val hasBank = store.bankSize() > 0
@@ -171,7 +172,7 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
             if (bad.isNotEmpty()) McqTextButton({ message = bad.joinToString("\n") { "${it.id} (${it.subject}) ${it.note}" } }) {
                 Text(stringResource(R.string.v_questions_without_an_answer_excluded, (bad.size).toString()))
             }
-        }
+        } }
         val (full, single) = exams.asReversed().partition { isComprehensive(it) { id -> store.question(id)?.subject } }
         val shown = if (comprehensive) full else single
         item {
@@ -186,15 +187,32 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
         }
         ExamStatus.entries.forEach { status ->
             val group = shown.filter { statusOf(it) == status }
-            item(key = status.name) { Text("${status.label}: ${group.size}", style = MaterialTheme.typography.titleLarge) }
+            item(key = status.name) { Text("${status.label}: ${group.size}", style = MaterialTheme.typography.titleMedium) }
             items(group, key = { it.id }) { e ->
                 Card({ onOpen(e.id) }, Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(e.name, style = MaterialTheme.typography.titleMedium)
-                        Text(DateFormat.getDateInstance().format(Date(e.submittedAt ?: e.id)) + " · " +
-                            e.ids.mapNotNull { store.question(it)?.subject }.distinct().joinToString())
-                        Text(if (e.submittedAt == null) stringResource(R.string.v_answered_open, (e.answers.size).toString(), (e.ids.size).toString())
-                            else "Score %.1f%%".format(Locale.US, store.score(e).percent))
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Imported exams keep their file name; the extension is only hidden here.
+                        Text(e.name.replace(Regex("\\.(html?|json)$", RegexOption.IGNORE_CASE), ""), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            DateFormat.getDateInstance().format(Date(e.submittedAt ?: e.id)) + " · " +
+                                stringResource(R.string.exam_card_questions, e.ids.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (e.submittedAt == null) {
+                            SoftProgress(if (e.ids.isEmpty()) 0f else e.answers.size.toFloat() / e.ids.size)
+                            Text(stringResource(R.string.v_answered_open, (e.answers.size).toString(), (e.ids.size).toString()))
+                        } else {
+                            Text("Score %.1f%%".format(Locale.US, store.score(e).percent), style = MaterialTheme.typography.titleMedium)
+                        }
+                        val subjects = e.ids.mapNotNull { store.question(it)?.subject }.groupingBy { it }.eachCount()
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            subjects.forEach { (subject, count) ->
+                                Surface(shape = RoundedCornerShape(Dimens.cornerSm), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                                    Text("$subject  $count", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                         Row {
                             McqTextButton({ deleting = e }) { Text(stringResource(R.string.t_delete)) }
                             if (e.readyMade && e.submittedAt != null) McqTextButton({ store.retake(e, false)?.let { onOpen(it.id) } }) { Text(stringResource(R.string.t_take_again)) }

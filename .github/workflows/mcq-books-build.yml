@@ -71,8 +71,8 @@ jobs:
           APK=$(find MCQBooks/app/build/outputs/apk/release -name '*.apk' -print -quit)
           test -n "$APK"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.mcqbooks.study'"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "versionCode='60' versionName='1.26.0'" || {
-            echo "Expected versionCode 60 / versionName 1.26.0"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "versionCode='61' versionName='1.26.1'" || {
+            echo "Expected versionCode 61 / versionName 1.26.1"
             "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | head -5
             exit 1
           }
@@ -81,12 +81,12 @@ jobs:
           ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' /tmp/mcq-apk-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           EXPECTED_CERT="d67606729d292db4a6f3d3687e7f34eb5eb00e00982784bec59554ad384c10c6"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-          echo "Application ID, version 60 / 1.26.0, and fixed signing certificate verified: $ACTUAL_CERT"
+          echo "Application ID, version 61 / 1.26.1, and fixed signing certificate verified: $ACTUAL_CERT"
 
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.26.0-APK
+          name: MCQ-Books-1.26.1-APK
           path: MCQBooks/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -123,7 +123,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MCQ-Books-1.26.0-emulator-test-reports
+          name: MCQ-Books-1.26.1-emulator-test-reports
           path: |
             MCQBooks/app/build/outputs/androidTest-results/connected/debug/**/*.xml
             MCQBooks/app/build/reports/androidTests/connected/debug/**
