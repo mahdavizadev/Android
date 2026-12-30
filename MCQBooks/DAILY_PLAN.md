@@ -20,7 +20,8 @@ Never save any token in the repo, logs or remote URL.
 ## Steps
 1. [done, green] question_stats table (DB 13), right/wrong/guessed in study screen, backup, version 42, CI.
 2. [done] data/plan/Planner.kt + PlannerTest.kt (13 tests). Step 3 must pass lastDay = studyDay(lastSeenAt) for seen questions without a stat.
-3. Saved today list + plan study screen.
+3. [done, check CI] plan_meta table, data/plan/{PlanRepository,DayList}.kt, plan mode in StudyViewModel/StudyScreen (bookId -1), temporary "Today" button in Library header. Old Facts workflow is skipped on this branch.
+   Step 4 must: replace the button with the Today card, save settings in plan_meta, add plan_meta to the progress backup.
 4. Today card + settings.
 5. Stats, leeches, gentle start.
 6. Final checks, green build, install guide.

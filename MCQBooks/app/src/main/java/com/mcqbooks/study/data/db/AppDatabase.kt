@@ -26,6 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FactReadProgressEntity::class,
         FactStudiedEntity::class,
         QuestionStatEntity::class,
+        PlanMetaEntity::class,
     ],
     version = 13,
     exportSchema = false,
@@ -39,6 +40,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun factsDao(): FactsDao
     abstract fun factsReaderDao(): FactsReaderDao
     abstract fun questionStatDao(): QuestionStatDao
+    abstract fun planDao(): PlanDao
 
     companion object {
         fun create(context: Context, name: String = "mcq.db"): AppDatabase =
@@ -209,7 +211,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
 
-        /** M12 to M13. Only adds the right/wrong history table. */
+        /** M12 to M13. Only adds the right/wrong history and daily plan tables. */
         private val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -217,6 +219,7 @@ abstract class AppDatabase : RoomDatabase() {
                         "`answered` INTEGER NOT NULL, `wrong` INTEGER NOT NULL, `recent` TEXT NOT NULL, `lastAt` INTEGER NOT NULL, " +
                         "`lastDay` INTEGER NOT NULL, `streak` INTEGER NOT NULL, `prevStreak` INTEGER NOT NULL, PRIMARY KEY(`bookId`, `questionId`))"
                 )
+                db.execSQL("CREATE TABLE IF NOT EXISTS `plan_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
             }
         }
 

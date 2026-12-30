@@ -2,6 +2,7 @@ package com.mcqbooks.study.ui.study
 
 import androidx.compose.foundation.layout.PaddingValues
 import com.mcqbooks.study.data.plan.AnswerResult
+import com.mcqbooks.study.data.plan.planKey
 import com.mcqbooks.study.ui.common.BarAction
 import com.mcqbooks.study.ui.common.BottomActionBar
 import android.content.ClipData
@@ -106,8 +107,10 @@ fun StudyScreen(
     sessionKey: String,
     onBack: () -> Unit,
 ) {
-    LaunchedEffect(bookId, sessionKey) { viewModel.open(bookId, sessionKey) }
-    LaunchedEffect(bookId) { bookViewModel.open(bookId) }
+    // A negative book id is the daily plan.
+    val isPlan = bookId < 0
+    LaunchedEffect(bookId, sessionKey) { if (isPlan) viewModel.openPlan() else viewModel.open(bookId, sessionKey) }
+    LaunchedEffect(bookId) { if (!isPlan) bookViewModel.open(bookId) }
     val bookChapters by bookViewModel.chapters.collectAsStateWithLifecycle()
     val loaded by viewModel.state.collectAsStateWithLifecycle()
     val keepOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
@@ -172,13 +175,14 @@ fun StudyScreen(
         if (state != null) {
             if (keepOn) KeepScreenOn()
             if (state.items.isEmpty()) {
-                EmptySession(onBack)
+                EmptySession(onBack, isPlan)
             } else {
                 StudyPager(
                     viewModel = viewModel,
                     bookViewModel = bookViewModel,
                     bookId = bookId,
-                    chapters = bookChapters?.takeIf { it.bookId == bookId }?.list.orEmpty(),
+                    chapters = bookChapters?.takeIf { isPlan || it.bookId == bookId }?.list.orEmpty(),
+                    chaptersBookId = bookChapters?.bookId,
                     state = state,
                     onBack = onBack,
                     onRemove = onRemove,
@@ -201,7 +205,7 @@ fun StudyScreen(
 }
 
 @Composable
-private fun EmptySession(onBack: () -> Unit) {
+private fun EmptySession(onBack: () -> Unit, isPlan: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -212,13 +216,14 @@ private fun EmptySession(onBack: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(R.string.session_empty),
+            text = if (isPlan) "Nothing to study today" else stringResource(R.string.session_empty),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(Dimens.sm))
         Text(
-            text = "No questions match this session. Try another round, clear filters, or pick different chapters.",
+            text = if (isPlan) "There are no new or due questions in your plan."
+                else "No questions match this session. Try another round, clear filters, or pick different chapters.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -236,6 +241,7 @@ private fun StudyPager(
     bookViewModel: BookViewModel,
     bookId: Long,
     chapters: List<com.mcqbooks.study.data.repo.ChapterSummary>,
+    chaptersBookId: Long?,
     state: StudyState,
     onBack: () -> Unit,
     onRemove: (QuestionEntity) -> Unit,
@@ -246,6 +252,8 @@ private fun StudyPager(
     onJumpHandled: () -> Unit,
 ) {
     val items = state.items
+    val plan = state.plan
+    fun keyOf(q: QuestionEntity) = planKey(q.bookId, q.questionId)
     val pagerState = rememberPagerState(initialPage = state.startIndex.coerceIn(0, items.lastIndex)) { items.size }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -266,7 +274,7 @@ private fun StudyPager(
     var integrityEditorQuestionId by rememberSaveable { mutableStateOf<String?>(null) }
     // Study controls are persistent: never auto-hide them after inactivity or a tap.
     val showChrome = true
-    val revealed = revealedId == question.questionId
+    val revealed = revealedId == keyOf(question)
     // Whether each composed question has options to tap; unknown while its text loads.
     val tappable = remember { mutableStateMapOf<String, Boolean>() }
     val today by viewModel.today.collectAsStateWithLifecycle()
@@ -278,7 +286,7 @@ private fun StudyPager(
     }
     LaunchedEffect(question.questionId) {
         // Showing or swiping to a question never counts it; only answering does.
-        if (revealedId != question.questionId) revealedId = null
+        if (revealedId != keyOf(question)) revealedId = null
     }
     // After "Undo": go back to the restored question.
     LaunchedEffect(pendingJump, items) {
@@ -295,7 +303,7 @@ private fun StudyPager(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "progress",
     )
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 68.dp
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + if (plan != null) 92.dp else 68.dp
     val bottomInset = 12.dp
     val starLabel = stringResource(if (question.starred) R.string.unstar else R.string.star)
 
@@ -306,23 +314,26 @@ private fun StudyPager(
             // Composes the neighbours too, which preloads the next question's image.
             beyondViewportPageCount = 1,
             userScrollEnabled = !zoomed,
-            key = { items[it].questionId },
+            key = { keyOf(items[it]) },
             modifier = Modifier.fillMaxSize(),
         ) { index ->
             val item = items[index]
             QuestionPage(
                 question = item,
-                bookDir = state.bookDir,
+                bookDir = plan?.bookDirs?.get(item.bookId) ?: state.bookDir,
                 isCurrent = index == pagerState.currentPage,
-                revealed = revealedId == item.questionId,
+                revealed = revealedId == keyOf(item),
                 questionTextSize = questionTextSize,
                 topInset = topInset,
                 bottomInset = bottomInset,
                 onZoomed = { zoomed = it },
                 onTap = {},
-                onIntegrityFix = { integrityEditorQuestionId = item.questionId },
-                hasOptions = tappable[item.questionId],
-                onHasOptions = { tappable[item.questionId] = it },
+                onIntegrityFix = {
+                    if (plan != null) bookViewModel.open(item.bookId)
+                    integrityEditorQuestionId = item.questionId
+                },
+                hasOptions = tappable[keyOf(item)],
+                onHasOptions = { tappable[keyOf(item)] = it },
                 onOptionSelected = { label, correct ->
                     viewModel.markAnswered(item)
                     // Without an answer key the user says Right or Wrong below.
@@ -331,17 +342,18 @@ private fun StudyPager(
                             item,
                             when {
                                 !correct -> AnswerResult.WRONG
-                                guessed[item.questionId] == true -> AnswerResult.GUESSED
+                                guessed[keyOf(item)] == true -> AnswerResult.GUESSED
                                 else -> AnswerResult.RIGHT
                             },
                         )
                     }
-                    revealedId = item.questionId
+                    revealedId = keyOf(item)
                     if (correct) {
                         scope.launch {
                             kotlinx.coroutines.delay(650)
                             if (pagerState.currentPage == index) {
-                                val chapterFinished = index == items.lastIndex || items[index + 1].chapter != item.chapter
+                                // The plan mixes books and chapters, so it only ends at the end of the list.
+                                val chapterFinished = index == items.lastIndex || (plan == null && items[index + 1].chapter != item.chapter)
                                 if (chapterFinished) {
                                     onBack()
                                 } else {
@@ -355,10 +367,11 @@ private fun StudyPager(
         }
 
         integrityEditorQuestionId?.let { questionId ->
-            if (chapters.isNotEmpty()) {
+            // In the plan, wait until the chapters of this question's book are loaded.
+            if (chapters.isNotEmpty() && (plan == null || chaptersBookId == question.bookId)) {
                 TextQuestionEditorSheet(
                     viewModel = bookViewModel,
-                    bookId = bookId,
+                    bookId = if (plan != null) question.bookId else bookId,
                     chapters = chapters,
                     initialQuestionId = questionId,
                     onDismiss = { integrityEditorQuestionId = null },
@@ -418,7 +431,8 @@ private fun StudyPager(
                             AnimatedVisibility(visible = showChrome) {
                                 val starredLeft = items.count { it.starred }
                                 Text(
-                                    text = "  ·  R${state.roundNumber}  ·  Ch ${question.chapter}  ·  ★$starredLeft",
+                                    text = if (plan != null) "  ·  ${plan.reasons[keyOf(question)].orEmpty()}  ·  Ch ${question.chapter}"
+                                    else "  ·  R${state.roundNumber}  ·  Ch ${question.chapter}  ·  ★$starredLeft",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -476,12 +490,22 @@ private fun StudyPager(
                     }
                 }
             }
+            plan?.bookNames?.get(question.bookId)?.let { name ->
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.md),
+                )
+            }
         }
 
     }
 
-    val selfGraded = tappable[question.questionId] == false || question.answerLabel.isNullOrBlank()
-    val result = today[question.questionId]
+    val selfGraded = tappable[keyOf(question)] == false || question.answerLabel.isNullOrBlank()
+    val result = today[keyOf(question)]
     if (selfGraded && revealed) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.sm, vertical = Dimens.xs),
@@ -523,21 +547,21 @@ private fun StudyPager(
             modifier = Modifier.weight(1f),
         )
         Box(Modifier.weight(1.6f), contentAlignment = Alignment.Center) {
-            if (tappable[question.questionId] == false && !revealed) {
+            if (tappable[keyOf(question)] == false && !revealed) {
                 Button(
                     onClick = {
                         viewModel.markAnswered(question)
-                        revealedId = question.questionId
+                        revealedId = keyOf(question)
                     },
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text("Show answer", maxLines = 1) }
-            } else if (!selfGraded && tappable[question.questionId] == true) {
-                val marked = result == AnswerResult.GUESSED || (result == null && guessed[question.questionId] == true)
+            } else if (!selfGraded && tappable[keyOf(question)] == true) {
+                val marked = result == AnswerResult.GUESSED || (result == null && guessed[keyOf(question)] == true)
                 GradeButton("I guessed", marked, Modifier.fillMaxWidth(), enabled = result != AnswerResult.WRONG) {
                     tick()
                     val on = !marked
-                    guessed[question.questionId] = on
+                    guessed[keyOf(question)] = on
                     if (result != null) {
                         viewModel.grade(question, if (on) AnswerResult.GUESSED else AnswerResult.RIGHT, correction = true)
                     }
@@ -585,7 +609,7 @@ private fun StudyPager(
                             onClick = {
                                 viewModel.setAnswerLabel(question, label)
                                 answerDialogOpen = false
-                                revealedId = question.questionId
+                                revealedId = keyOf(question)
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) { Text(label, style = MaterialTheme.typography.titleLarge) }

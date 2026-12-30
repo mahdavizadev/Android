@@ -35,6 +35,7 @@ fun AppRoot(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showExams by rememberSaveable { mutableStateOf(false) }
     var showFacts by rememberSaveable { mutableStateOf(false) }
+    var showPlan by rememberSaveable { mutableStateOf(false) }
     var bookId by rememberSaveable { mutableStateOf<Long?>(null) }
     var browseChapter by rememberSaveable { mutableStateOf<Int?>(null) }
     var manageChapter by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -66,6 +67,18 @@ fun AppRoot(
             }
         }
 
+        showPlan -> {
+            val leave = {
+                studyViewModel.close()
+                stateHolder.removeState("plan")
+                showPlan = false
+            }
+            BackHandler(onBack = leave)
+            stateHolder.SaveableStateProvider("plan") {
+                StudyScreen(studyViewModel, bookViewModel, bookId = -1L, sessionKey = "plan", onBack = leave)
+            }
+        }
+
         book == null -> stateHolder.SaveableStateProvider("library") {
             LibraryScreen(
                 viewModel = libraryViewModel,
@@ -73,6 +86,7 @@ fun AppRoot(
                 onOpenSettings = { showSettings = true },
                 onOpenFacts = { showFacts = true },
                 onOpenExams = { showExams = true },
+                onOpenPlan = { showPlan = true },
             )
         }
 

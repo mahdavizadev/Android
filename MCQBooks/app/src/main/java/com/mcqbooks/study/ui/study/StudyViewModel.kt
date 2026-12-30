@@ -11,6 +11,9 @@ import com.mcqbooks.study.data.db.RoundVisitEntity
 import com.mcqbooks.study.data.db.StarEventEntity
 import com.mcqbooks.study.data.importer.libraryDir
 import com.mcqbooks.study.data.plan.AnswerResult
+import com.mcqbooks.study.data.plan.PlanRepository
+import com.mcqbooks.study.data.plan.planKey
+import com.mcqbooks.study.data.plan.reason
 import com.mcqbooks.study.data.plan.recordAnswer
 import com.mcqbooks.study.data.plan.resultOn
 import com.mcqbooks.study.data.plan.studyDay
@@ -33,7 +36,21 @@ data class StudyState(
     val items: List<QuestionEntity>,
     val startIndex: Int,
     val roundNumber: Int = 1,
+    /** Null in manual study. */
+    val plan: PlanView? = null,
 )
+
+/** What a daily plan session needs on top: several books, and why each question is there. */
+data class PlanView(
+    val bookDirs: Map<Long, File>,
+    val bookNames: Map<Long, String>,
+    /** By [planKey]. */
+    val reasons: Map<String, String>,
+)
+
+/** The book id that stands for the daily plan. */
+private const val PLAN_ID = -1L
+private const val PLAN_SESSION = "plan"
 
 class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as McqApp
@@ -49,7 +66,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     val bookProgress: StateFlow<Float> = mutableBookProgress.asStateFlow()
     private var progressBookId: Long? = null
     private val mutableToday = MutableStateFlow<Map<String, AnswerResult>>(emptyMap())
-    /** Today's right / wrong / guessed per question id. */
+    /** Today's right / wrong / guessed, by [planKey]. */
     val today: StateFlow<Map<String, AnswerResult>> = mutableToday.asStateFlow()
     private var statsJob: Job? = null
 
@@ -69,7 +86,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         statsJob = viewModelScope.launch {
             database.questionStatDao().observeForBook(bookId).collect { rows ->
                 val day = studyDay(System.currentTimeMillis())
-                mutableToday.value = rows.mapNotNull { row -> row.resultOn(day)?.let { row.questionId to it } }.toMap()
+                mutableToday.value = rows.mapNotNull { row -> row.resultOn(day)?.let { planKey(row.bookId, row.questionId) to it } }.toMap()
             }
         }
         job = viewModelScope.launch {
@@ -103,6 +120,57 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val planRepository = PlanRepository(database)
+
+    /** Opens today's plan list. Calling it again while open (rotation) does nothing. */
+    fun openPlan() {
+        if (opened == PLAN_ID to PLAN_SESSION) return
+        close()
+        opened = PLAN_ID to PLAN_SESSION
+        statsJob = viewModelScope.launch {
+            database.questionStatDao().observeAll().collect { rows ->
+                val day = studyDay(System.currentTimeMillis())
+                mutableToday.value = rows.mapNotNull { row ->
+                    row.resultOn(day)?.let { planKey(row.bookId, row.questionId) to it }
+                }.toMap()
+            }
+        }
+        job = viewModelScope.launch {
+            val list = planRepository.today()
+            val bookIds = list.items.map { it.bookId }.distinct()
+            val books = database.bookDao().all().filter { it.id in bookIds }
+            val view = PlanView(
+                bookDirs = books.associate { it.id to File(libraryDir(getApplication()), it.dirName) },
+                bookNames = books.associate { it.id to it.name },
+                reasons = list.items.associate { planKey(it.bookId, it.questionId) to it.reason() },
+            )
+            val order = list.items.map { planKey(it.bookId, it.questionId) }
+            val saved = planRepository.position(list.day)
+            var start: Int? = null
+            database.planDao().observeQuestions(bookIds).collect { rows ->
+                val byKey = rows.associateBy { planKey(it.bookId, it.questionId) }
+                // Removed or re-imported questions are skipped, never an error.
+                val items = order.mapNotNull { byKey[it]?.takeIf { row -> !row.removed } }
+                val day = studyDay(System.currentTimeMillis())
+                val done = items.count { row -> row.lastSeenAt?.let { studyDay(it) } == day }
+                mutableBookProgress.value = if (items.isEmpty()) 0f else done.toFloat() / items.size
+                val first = start ?: run {
+                    // Where the user was, else the first one not answered today.
+                    val at = items.indexOfFirst { planKey(it.bookId, it.questionId) == saved }
+                    val open = items.indexOfFirst { row -> row.lastSeenAt?.let { studyDay(it) } != day }
+                    (if (at >= 0) at else open.coerceAtLeast(0)).also { start = it }
+                }
+                mutableState.value = StudyState(
+                    bookName = "Today",
+                    bookDir = File(libraryDir(getApplication()), ""),
+                    items = items,
+                    startIndex = first.coerceIn(0, maxOf(0, items.lastIndex)),
+                    plan = view,
+                )
+            }
+        }
+    }
+
     fun close() {
         job?.cancel()
         job = null
@@ -119,6 +187,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val question = mutableState.value?.items?.getOrNull(index) ?: return
         // Allocate a strictly increasing timestamp before launching: rapid swipes cannot
         // let a delayed older write overwrite the newest resume position.
+        if (bookId == PLAN_ID) {
+            viewModelScope.launch { planRepository.savePosition(studyDay(System.currentTimeMillis()), planKey(question.bookId, question.questionId)) }
+            return
+        }
         val writeAt = maxOf(System.currentTimeMillis(), lastPositionWriteAt + 1L)
         lastPositionWriteAt = writeAt
         viewModelScope.launch {
@@ -133,9 +205,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleStar(question: QuestionEntity) {
-        val roundNumber = opened?.second?.let { SessionOptions.fromKey(it).roundNumber } ?: 1
+        val manualRound = opened?.takeIf { it.first != PLAN_ID }?.second?.let { SessionOptions.fromKey(it).roundNumber }
         viewModelScope.launch {
             database.withTransaction {
+                val roundNumber = manualRound ?: database.studyRoundDao().latest(question.bookId)?.roundNumber ?: 1
                 val dao = database.questionDao()
                 val current = dao.find(question.bookId, question.questionId) ?: return@withTransaction
                 val starred = !current.starred
@@ -155,6 +228,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun markAnswered(question: QuestionEntity) {
         val (bookId, sessionKey) = opened ?: return
+        if (bookId == PLAN_ID) {
+            markPlanAnswered(question)
+            return
+        }
         val roundNumber = SessionOptions.fromKey(sessionKey).roundNumber
         viewModelScope.launch {
             database.withTransaction {
@@ -167,6 +244,23 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 if (question.questionId !in answered) {
                     database.questionDao().markSeen(question.bookId, question.questionId, now)
                     database.sessionStateDao().setAnswered(bookId, sessionKey, encodeIds(answered + question.questionId))
+                }
+            }
+        }
+    }
+
+    /** A plan answer counts in the book's current round, once per study day. */
+    private fun markPlanAnswered(question: QuestionEntity) {
+        viewModelScope.launch {
+            database.withTransaction {
+                val now = System.currentTimeMillis()
+                val rounds = database.studyRoundDao()
+                val round = rounds.latest(question.bookId)
+                    ?: StudyRoundEntity(question.bookId, 1, "[]", now).also { rounds.upsertRound(it) }
+                rounds.insertVisit(RoundVisitEntity(question.bookId, round.roundNumber, question.questionId, now))
+                val row = database.questionDao().find(question.bookId, question.questionId) ?: return@withTransaction
+                if (row.lastSeenAt?.let { studyDay(it) } != studyDay(now)) {
+                    database.questionDao().markSeen(question.bookId, question.questionId, now)
                 }
             }
         }

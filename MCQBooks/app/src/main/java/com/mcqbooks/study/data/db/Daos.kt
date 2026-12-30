@@ -405,7 +405,25 @@ interface FactsDao {
 }
 
 @Dao
+interface PlanDao {
+    @Query("SELECT value FROM plan_meta WHERE `key` = :key")
+    suspend fun get(key: String): String?
+
+    @Upsert
+    suspend fun put(entry: PlanMetaEntity)
+
+    @Query("SELECT * FROM questions WHERE removed = 0")
+    suspend fun liveQuestions(): List<QuestionEntity>
+
+    @Query("SELECT * FROM questions WHERE bookId IN (:bookIds)")
+    fun observeQuestions(bookIds: List<Long>): Flow<List<QuestionEntity>>
+}
+
+@Dao
 interface QuestionStatDao {
+    @Query("SELECT * FROM question_stats")
+    fun observeAll(): Flow<List<QuestionStatEntity>>
+
     @Query("SELECT * FROM question_stats WHERE bookId = :bookId AND questionId = :questionId")
     suspend fun find(bookId: Long, questionId: String): QuestionStatEntity?
 

@@ -235,6 +235,13 @@ data class FactStudiedEntity(
     val roundNumber: Int,
 )
 
+/** Small key/value store of the daily plan (settings, today's list). Added in database version 13. */
+@Entity(tableName = "plan_meta")
+data class PlanMetaEntity(
+    @PrimaryKey val key: String,
+    val value: String,
+)
+
 /**
  * Right/wrong history of one question, counted once per study day. No foreign key on purpose:
  * re-importing or removing a question must never delete its history. Added in database version 13.
