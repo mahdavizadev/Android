@@ -61,6 +61,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.os.SystemClock
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mcqbooks.study.data.exam.secondsLeftAfter
+import com.mcqbooks.study.ui.common.KeepScreenOn
+import com.mcqbooks.study.ui.common.McqBottomSheet
+import com.mcqbooks.study.ui.common.SoftProgress
+import com.mcqbooks.study.ui.study.hasRightToLeftLetters
+import com.mcqbooks.study.ui.study.isRightToLeftQuestion
+import com.mcqbooks.study.ui.study.questionSp
+import com.mcqbooks.study.ui.theme.Dimens
 
 @Composable
 fun ExamsScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
@@ -131,10 +153,15 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             TabHeader("Exams")
-            McqButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import question banks (ZIP)") }
+            // One main button: build when there is a bank, import when there is none.
+            val hasBank = store.bankSize() > 0
+            if (hasBank) McqButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text("Build a new exam") }
+            else McqButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import question banks (ZIP)") }
+            McqOutlinedButton({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
+            if (hasBank) McqOutlinedButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import question banks (ZIP)") }
+            else McqOutlinedButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text("Build a new exam") }
             McqOutlinedButton({ pick(true) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import ready-made exams (ZIP)") }
-            McqButton({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
-            McqButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text("Build a new exam") }
+            if (exams.isEmpty()) Text("No exams yet. Import a ZIP, then build an exam.", style = MaterialTheme.typography.bodyMedium)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (store.bankSize() > 0) McqTextButton({ clearing = true }, enabled = !busy) {
                 Text("Clear question banks (${store.bankSize()} questions)")
@@ -207,15 +234,16 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var resetting by remember { mutableStateOf<String?>(null) }
     var everySubject by remember { mutableStateOf(false) }
+    var quick by remember { mutableStateOf(false) }
     fun timer() = minutes.toIntOrNull()?.takeIf { it > 0 }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             BackButton("Exams", onBack)
             OutlinedTextField(name, { name = it }, label = { Text("Exam name (optional)") }, modifier = Modifier.fillMaxWidth())
             NumberField(minutes, "Timer in minutes (optional)") { minutes = it }
-            McqOutlinedButton({ everySubject = true }, Modifier.fillMaxWidth(), enabled = free.isNotEmpty()) {
-                IconLabel(R.drawable.ic_bolt, "One exam for every subject")
-            }
+            SectionTitle("Quick exam")
+            McqOutlinedButton({ quick = true }, Modifier.fillMaxWidth()) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
+            SectionTitle("One subject")
         }
         items(store.subjects(), key = { it }) { subject ->
             var menu by remember { mutableStateOf(false) }
@@ -238,13 +266,15 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
                     }
                     NumberField(counts[subject].orEmpty(), "How many") { counts[subject] = it }
                     val all = mine.count { topic == null || it.topic == topic }
-                    McqButton({ store.single(subject, topic = topic, minutes = timer()).firstOrNull()?.let { onCreated(it.id) } }, Modifier.fillMaxWidth(), enabled = all > 0) {
+                    McqOutlinedButton({ store.single(subject, topic = topic, minutes = timer()).firstOrNull()?.let { onCreated(it.id) } }, Modifier.fillMaxWidth(), enabled = all > 0) {
                         IconLabel(R.drawable.ic_bolt, "All $all as one exam")
                     }
                 }
             }
         }
         item {
+            SectionTitle("All subjects")
+            Text("Create exam uses the \"How many\" numbers above.", style = MaterialTheme.typography.bodyMedium)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             McqButton({
                 runCatching {
@@ -252,8 +282,12 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
                         counts.mapValues { topics[it.key] to (it.value.toIntOrNull() ?: 0) }, minutes.toIntOrNull()?.takeIf { it > 0 })
                 }.onSuccess { onCreated(it.id) }.onFailure { error = it.message }
             }, Modifier.fillMaxWidth()) { Text("Create exam") }
+            McqOutlinedButton({ everySubject = true }, Modifier.fillMaxWidth(), enabled = free.isNotEmpty()) {
+                IconLabel(R.drawable.ic_bolt, "One exam for every subject")
+            }
         }
     }
+    if (quick) Quick(store, { quick = false; free = store.available() }, onCreated)
     if (everySubject) Confirm(
         "Create a single-subject exam from all unused questions of each subject? They stay reserved until you submit or delete those exams.",
         { everySubject = false },
@@ -264,76 +298,121 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
 }
 
 @Composable
+private fun SectionTitle(text: String) =
+    Text(text, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
+
+@Composable
 private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted: () -> Unit) {
     var exam by remember { mutableStateOf(start) }
-    var left by remember { mutableStateOf(start.secondsLeft) }
+    // The time left comes from the phone's clock, so it stays right while the phone is locked.
+    val base = remember { start.secondsLeft }
+    val openedAt = remember { SystemClock.elapsedRealtime() }
+    fun timeNow() = secondsLeftAfter(base, SystemClock.elapsedRealtime() - openedAt)
+    var left by remember { mutableStateOf(base) }
     var jump by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    fun change(e: Exam) { exam = e.copy(secondsLeft = left); store.update(exam) }
+    fun change(e: Exam) { exam = e.copy(secondsLeft = timeNow()); store.update(exam) }
     fun submit() { store.submit(exam.id); onSubmitted() }
+    KeepScreenOn()
     LaunchedEffect(Unit) {
-        while ((left ?: 0) > 0) {
-            delay(1000)
-            left = left!! - 1
-            if (left!! % 10 == 0) change(exam)
+        if (base == null) return@LaunchedEffect
+        var saved = base
+        while (true) {
+            val now = timeNow()!!
+            left = now
+            if (now == 0) break
+            if (saved - now >= 10) { saved = now; change(exam) }
+            delay(250)
         }
-        if (left == 0) submit()
+        submit()
     }
-    DisposableEffect(Unit) { onDispose { store.update(exam.copy(secondsLeft = left)) } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { change(exam) }
+    DisposableEffect(Unit) { onDispose { store.update(exam.copy(secondsLeft = timeNow())) } }
     val i = exam.index.coerceIn(0, exam.ids.lastIndex)
     val id = exam.ids[i]
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BackButton("Exit", onBack)
-            left?.let { s -> Text("%d:%02d".format(Locale.US, s / 60, s % 60), Modifier.padding(top = 12.dp)) }
-            store.question(id)?.let { key(id) { Star(store, it) } }
-            McqTextButton({ jump = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "${i + 1}/${exam.ids.size}", end = true) }
+    val q = store.question(id)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            BackButton("Pause and exit", onBack)
+            left?.let { s -> Text("%d:%02d".format(Locale.US, s / 60, s % 60), style = MaterialTheme.typography.titleLarge) }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            McqTextButton({ jump = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "${i + 1} of ${exam.ids.size}", end = true) }
+            q?.let { key(id) { Star(store, it) } }
+        }
+        SoftProgress((i + 1f) / exam.ids.size)
         key(id) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val q = store.question(id)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (q != null) {
-                    Rich(q.stem)
-                    Images(store, q.stemImages)
+                    val look = lookOf(q)
+                    QuestionCard(store, q, "Question ${i + 1}", look)
                     q.options.forEach { (k, text) ->
                         val chosen = exam.answers[id] == k
-                        Card(
-                            { change(exam.copy(answers = if (chosen) exam.answers - id else exam.answers + (id to k))) },
-                            Modifier.fillMaxWidth(),
-                            border = if (chosen) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
-                        ) { Rich("$k) $text", Modifier.padding(12.dp)) }
+                        OptionRow(
+                            k, text, look, if (chosen) OptionState.CHOSEN else OptionState.PLAIN,
+                            onClick = { change(exam.copy(answers = if (chosen) exam.answers - id else exam.answers + (id to k))) },
+                        )
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             McqTextButton({ change(exam.copy(index = i - 1)) }, enabled = i > 0) { Text("Previous") }
             McqTextButton({ change(exam.copy(flags = if (id in exam.flags) exam.flags - id else exam.flags + id)) }) {
                 IconLabel(if (id in exam.flags) R.drawable.ic_flag_fill else R.drawable.ic_flag, if (id in exam.flags) "Flagged" else "Flag")
             }
-            if (i < exam.ids.lastIndex) McqTextButton({ change(exam.copy(index = i + 1)) }) { Text("Next") }
+            if (i < exam.ids.lastIndex) McqButton({ change(exam.copy(index = i + 1)) }) { Text("Next") }
             else McqButton({ confirm = true }) { Text("Submit") }
         }
     }
-    if (jump) McqDialog(
-        onDismissRequest = { jump = false },
-        confirmButton = { McqTextButton({ jump = false; confirm = true }) { Text("Submit exam") } },
-        text = {
-            LazyColumn {
-                items(exam.ids.indices.toList()) { n ->
+    if (jump) QuestionGrid(exam, i, { jump = false }, { change(exam.copy(index = it)); jump = false }) { jump = false; confirm = true }
+    val blank = exam.ids.count { it !in exam.answers }
+    val flagged = exam.ids.count { it in exam.flags }
+    if (confirm) Confirm("Submit the exam?\n\nBlank: $blank\nFlagged: $flagged", { confirm = false }) { submit() }
+}
+
+/** All question numbers: filled = answered, outline = blank, flag = flagged, thick edge = current. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuestionGrid(exam: Exam, current: Int, onClose: () -> Unit, onPick: (Int) -> Unit, onSubmit: () -> Unit) {
+    val answered = exam.ids.count { it in exam.answers }
+    McqBottomSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Filled: answered ($answered) · Outline: blank (${exam.ids.size - answered})", style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                McqIcon(R.drawable.ic_flag_fill, null)
+                Text(" Flagged (${exam.ids.count { it in exam.flags }})", style = MaterialTheme.typography.bodyMedium)
+            }
+            LazyVerticalGrid(
+                GridCells.Adaptive(56.dp), Modifier.weight(1f, fill = false),
+                state = rememberLazyGridState(current),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(exam.ids.size) { n ->
                     val x = exam.ids[n]
-                    McqTextButton({ change(exam.copy(index = n)); jump = false }, Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            McqIcon(if (x in exam.answers) R.drawable.ic_circle_fill else R.drawable.ic_radio_button_unchecked, null)
-                            Text("  ${n + 1}  ${if (x in exam.answers) "answered" else "blank"}  ")
-                            if (x in exam.flags) McqIcon(R.drawable.ic_flag_fill, "Flagged")
+                    val done = x in exam.answers
+                    val flag = x in exam.flags
+                    Surface(
+                        onClick = { onPick(n) },
+                        modifier = Modifier.height(52.dp).semantics {
+                            contentDescription = "Question ${n + 1}, ${if (done) "answered" else "blank"}" + if (flag) ", flagged" else ""
+                        },
+                        shape = RoundedCornerShape(Dimens.cornerSm),
+                        color = if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        contentColor = if (done) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        border = if (n == current) BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
+                            else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text("${n + 1}", maxLines = 1)
+                            if (flag) McqIcon(R.drawable.ic_flag_fill, null, Modifier.size(14.dp))
                         }
                     }
                 }
             }
-        },
-    )
-    if (confirm) Confirm("Submit? ${exam.ids.size - exam.answers.size} questions are blank.", { confirm = false }) { submit() }
+            McqButton(onSubmit, Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Text("Submit exam") }
+        }
+    }
 }
 
 @Composable
@@ -344,13 +423,21 @@ private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (L
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             BackButton("Exams", onBack)
-            Text("%.1f%%".format(Locale.US, total.percent), style = MaterialTheme.typography.displaySmall)
-            Text("Correct ${total.correct} · Wrong ${total.wrong} · Blank ${total.blank}")
-            exam.ids.mapNotNull { store.question(it)?.subject }.distinct().forEach { s ->
-                val x = store.score(exam, s)
-                Text("$s: %.1f%% (${x.correct} / ${x.wrong} / ${x.blank})".format(Locale.US, x.percent))
+            Text("%.1f%%".format(Locale.US, total.percent), Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.displayLarge, textAlign = TextAlign.Center)
+            Text("Right ${total.correct} · Wrong ${total.wrong} · Blank ${total.blank}", Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        }
+        items(questions.map { it.subject }.distinct(), key = { "subject-$it" }) { s ->
+            val x = store.score(exam, s)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("$s: %.1f%%".format(Locale.US, x.percent), style = MaterialTheme.typography.titleMedium)
+                    Text("Right ${x.correct} · Wrong ${x.wrong} · Blank ${x.blank}")
+                }
             }
-            if (total.wrong > 0) McqButton({ store.retake(exam, true)?.let { onOpen(it.id) } }) { Text("Retake my wrong answers") }
+        }
+        item {
+            if (total.wrong > 0) McqButton({ store.retake(exam, true)?.let { onOpen(it.id) } }, Modifier.fillMaxWidth()) { Text("Retake my wrong answers") }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ResultFilter.entries.forEach { f ->
                     val count = questions.count { matches(f, exam.answers[it.id], it.correct) }
@@ -363,34 +450,110 @@ private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (L
 }
 
 @Composable
-private fun Review(store: ExamStore, q: Q, mine: Int?) = Card(Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${q.id} · ${q.subject}" + if (mine == null) " · blank" else "", Modifier.padding(top = 12.dp))
-            Star(store, q)
-        }
-        Rich(q.stem)
+private fun Review(store: ExamStore, q: Q, mine: Int?) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val look = lookOf(q)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("${q.id} · ${q.subject}" + if (mine == null) " · blank" else "", Modifier.weight(1f))
+        Star(store, q)
+    }
+    QuestionCard(store, q, "Question ${q.number}", look)
+    q.options.forEach { (k, text) ->
+        val state = when { k == q.correct -> OptionState.RIGHT; k == mine -> OptionState.WRONG; else -> OptionState.PLAIN }
+        OptionRow(k, text, look, state, note = if (k == mine) "Your answer" else null)
+    }
+    if (q.explanation.isNotBlank()) Rich(q.explanation, base = look.style)
+    Images(store, q.explanationImages)
+    HorizontalDivider()
+}
+
+/** Text size from Settings and one side for the whole question, as on the study screen. */
+private data class Look(val style: TextStyle, val rtl: Boolean)
+
+@Composable
+private fun lookOf(q: Q): Look {
+    val app = LocalContext.current.applicationContext as McqApp
+    val size by app.settings.questionTextSize.collectAsStateWithLifecycle()
+    val sp = size.questionSp()
+    val line = if (sp <= 16f) 28 else if (sp <= 19f) 34 else 40
+    val rtl = remember(q) { isRightToLeftQuestion(listOf(q.stem) + q.options.map { it.second }) }
+    return Look(MaterialTheme.typography.bodyLarge.copy(fontSize = sp.sp, lineHeight = line.sp), rtl)
+}
+
+@Composable
+private fun QuestionCard(store: ExamStore, q: Q, title: String, look: Look) = Surface(
+    modifier = Modifier.fillMaxWidth(),
+    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(Dimens.corner),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Rich(q.stem, base = look.style, side = look.rtl)
         Images(store, q.stemImages)
-        q.options.forEach { (k, text) ->
-            val mark = when { k == q.correct -> R.drawable.ic_check; k == mine -> R.drawable.ic_close; else -> null }
-            val tint = when { k == q.correct -> MaterialTheme.status.successContainer; k == mine -> MaterialTheme.status.dangerContainer; else -> Color.Transparent }
-            Row(Modifier.background(tint).padding(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (mark != null) McqIcon(mark, if (k == q.correct) "Correct answer" else "Wrong answer")
-                Rich("$k) $text", Modifier.weight(1f).padding(horizontal = 4.dp))
-                if (k == mine) McqIcon(R.drawable.ic_arrow_back, "Your answer")
-            }
-        }
-        HorizontalDivider()
-        Rich(q.explanation)
-        Images(store, q.explanationImages)
     }
 }
 
-/** Markdown-light text: tables, headings and bold, right-to-left when it contains Persian. */
+private enum class OptionState { PLAIN, CHOSEN, RIGHT, WRONG }
+
 @Composable
-private fun Rich(text: String, modifier: Modifier = Modifier) {
-    val rtl = containsPersianArabic(text)
-    val style = MaterialTheme.typography.bodyLarge.copy(textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr)
+private fun OptionRow(number: Int, text: String, look: Look, state: OptionState, note: String? = null, onClick: (() -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    val status = MaterialTheme.status
+    val background = when (state) {
+        OptionState.PLAIN -> colors.surface
+        OptionState.CHOSEN -> colors.secondaryContainer
+        OptionState.RIGHT -> status.successContainer
+        OptionState.WRONG -> colors.errorContainer
+    }
+    val foreground = when (state) {
+        OptionState.PLAIN -> colors.onSurface
+        OptionState.CHOSEN -> colors.onSecondaryContainer
+        OptionState.RIGHT -> status.onSuccessContainer
+        OptionState.WRONG -> colors.onErrorContainer
+    }
+    val edge = when (state) {
+        OptionState.PLAIN -> colors.outlineVariant
+        OptionState.CHOSEN -> colors.primary
+        OptionState.RIGHT -> status.success
+        OptionState.WRONG -> colors.error
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .semantics { if (state == OptionState.CHOSEN) contentDescription = "Chosen" },
+        color = background,
+        contentColor = foreground,
+        shape = RoundedCornerShape(Dimens.cornerSm),
+        border = BorderStroke(if (state == OptionState.CHOSEN) 2.dp else 1.dp, edge),
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides if (look.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("$number", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Rich(text, Modifier.weight(1f), base = look.style, side = look.rtl)
+                    val icon = when (state) {
+                        OptionState.PLAIN -> null
+                        OptionState.CHOSEN -> R.drawable.ic_circle_fill
+                        OptionState.RIGHT -> R.drawable.ic_check
+                        OptionState.WRONG -> R.drawable.ic_close
+                    }
+                    if (icon != null) McqIcon(icon, when (state) { OptionState.RIGHT -> "Right"; OptionState.WRONG -> "Wrong"; else -> null })
+                }
+                note?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+    }
+}
+
+/** Markdown-light text: tables, headings and bold. [side] sets right-to-left for a whole question. */
+@Composable
+private fun Rich(text: String, modifier: Modifier = Modifier, base: TextStyle = MaterialTheme.typography.bodyLarge, side: Boolean? = null) {
+    val rtl = side ?: containsPersianArabic(text)
+    // A line with no Persian inside a Persian question reads left to right but stays on the right.
+    fun styleOf(line: String) = base.copy(
+        textDirection = if (rtl && hasRightToLeftLetters(line)) TextDirection.Rtl else if (rtl) TextDirection.Ltr else TextDirection.Content,
+        textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
+    )
     fun bold(line: String) = buildAnnotatedString {
         line.split("**").forEachIndexed { n, part ->
             if (n % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part) } else append(part)
@@ -409,7 +572,7 @@ private fun Rich(text: String, modifier: Modifier = Modifier) {
                     val line = block.first()
                     val heading = line.startsWith("#")
                     Text(bold(line.trimStart('#', ' ')), Modifier.fillMaxWidth(),
-                        style = if (heading) style.copy(fontWeight = FontWeight.Bold) else style)
+                        style = if (heading) styleOf(line).copy(fontWeight = FontWeight.Bold) else styleOf(line))
                 } else {
                     val rows = block.map { row -> row.trim().removePrefix("|").removeSuffix("|").split("|").map { it.trim() } }
                         .filterNot { cells -> cells.all { it.matches(Regex(":?-+:?")) } }
@@ -421,7 +584,7 @@ private fun Rich(text: String, modifier: Modifier = Modifier) {
                                 repeat(columns) { c ->
                                     val size = if (wide) Modifier.width(140.dp) else Modifier.weight(1f)
                                     Text(bold(cells.getOrElse(c) { "" }),
-                                        size.fillMaxHeight().border(1.dp, MaterialTheme.colorScheme.outline).padding(6.dp), style = style)
+                                        size.fillMaxHeight().border(1.dp, MaterialTheme.colorScheme.outline).padding(6.dp), style = styleOf(cells.getOrElse(c) { "" }))
                                 }
                             }
                         }

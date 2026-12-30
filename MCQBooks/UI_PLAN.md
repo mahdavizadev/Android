@@ -10,11 +10,25 @@
 - [x] 7. Today screen (code done, 1.20.0: ring, one main button, continue studying, rows; Fewer / More / Skip book / Rebuild are in "Adjust today"; TodayViewModel. Green build run 382; 1.20.1 makes it compact after a phone screenshot; next: step 8)
 - [x] 8. Books and chapters (code done, 1.21.0: Books totals line, search, filter and sort row, book rows with a menu for Rename; list logic in ui/library/LibraryList.kt; chapter summary header and rows; study options have All / Starred / Not seen / order, the rest under More options, last choice remembered. Green build run 384. Not checked on a phone; next: step 9)
 - [x] 9. Question screen (code done, 1.22.0: header, one card, text direction, Show answer always in the bar, end summary with Practise wrong ones / Next chapter, "next after right answer" setting. Green build run 385. Not checked on a phone; next: step 10)
-- [ ] 10. Exams
+- [ ] 10. Exams (1.23.0 code pushed, waiting for the build)
 - [ ] 11. Tidy the Facts code
 - [ ] 12. Facts look
 - [ ] 13. Settings, plan and repair screens
 - [ ] 14. Final check and merge (then make the repo private again: public since 30 Dec 2026)
+
+## Phone test list (give this to me when all steps are done)
+Export progress and back up Facts and exams first. Add to this list after every step.
+- Step 2: Settings > Back up exams, then Restore exams; nothing newer is lost.
+- Steps 3-4: change font and each color theme, in light and dark.
+- Steps 6-7: all four tabs, Back button, Today ring, Adjust today.
+- Step 8: first books visible without scrolling; Rename in the book menu; study options.
+- Step 9: Persian and English option direction; end-of-chapter summary.
+- Step 10: start a timed exam, lock the phone for 2 minutes, unlock: the timer dropped by 2 minutes.
+  Pause and exit, wait, reopen: the timer did not move. The screen stays on.
+  Question number button: grid shows answered, blank, flagged; tap a number to jump.
+  Submit shows blank and flagged counts. Results: score, per subject, filters, star, zoom.
+  New exam screen: Quick exam, One subject, All subjects. Persian, English and table questions.
+  Change text size in Settings: exam text follows it.
 
 ## Nothing-removed list
 Check this after every step. A button may move; it must not disappear.
