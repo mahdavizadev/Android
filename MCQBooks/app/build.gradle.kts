@@ -24,8 +24,8 @@ android {
         applicationId = "com.mcqbooks.study"
         minSdk = 26
         targetSdk = 37
-        versionCode = 57
-        versionName = "1.23.0"
+        versionCode = 58
+        versionName = "1.24.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += "arm64-v8a"
