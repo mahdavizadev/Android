@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.mcqbooks.study.McqApp
 import com.mcqbooks.study.data.plan.PlanRepository
 import com.mcqbooks.study.data.plan.TodaySummary

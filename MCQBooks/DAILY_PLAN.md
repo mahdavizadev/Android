@@ -22,10 +22,10 @@ Never save any token in the repo, logs or remote URL.
 2. [done] data/plan/Planner.kt + PlannerTest.kt (13 tests). Step 3 must pass lastDay = studyDay(lastSeenAt) for seen questions without a stat.
 3. [done, check CI] plan_meta table, data/plan/{PlanRepository,DayList}.kt, plan mode in StudyViewModel/StudyScreen (bookId -1), temporary "Today" button in Library header. Old Facts workflow is skipped on this branch.
    Step 5: stats screen (forecast via forecastFinishDay, mistakes per book, leech list), "no mistake history before 1.12.0" note, gentle start for old data.
-4. [done, check CI] ui/plan/{TodayCard,PlanSettingsScreen}.kt, data/plan/SettingsCodec.kt, plan settings in the progress backup.
+4. [done; CI failed on a missing dp import in TodayCard.kt, fixed; check CI] ui/plan/{TodayCard,PlanSettingsScreen}.kt, data/plan/SettingsCodec.kt, plan settings in the progress backup.
 5. Stats, leeches, gentle start.
 6. Final checks, green build, install guide.
 
 Migration 12->13 is not released yet: later steps may add tables to it.
-No Android SDK in the chat workspace and no API access to Actions: ask the user whether the build is green.
+No Android SDK in the chat workspace: check the build in Actions (API needs the user's token), or ask the user.
 Pure Kotlin can be tested with the compiler jars in /opt/gradle/lib (K2JVMCompiler + JUnit).
