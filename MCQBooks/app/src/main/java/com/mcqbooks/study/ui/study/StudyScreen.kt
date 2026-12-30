@@ -127,6 +127,8 @@ fun StudyScreen(
     var pendingJump by remember { mutableStateOf<String?>(null) }
     val removedText = stringResource(R.string.study_removed)
     val undoText = stringResource(R.string.study_undo)
+    val unstarredText = stringResource(R.string.x_unstarred)
+    val starredText = stringResource(R.string.x_starred)
 
     // Lives here, not in the pager, so the Undo bar survives when the last question is removed.
 
@@ -137,7 +139,7 @@ fun StudyScreen(
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val result = snackbar.showSnackbar(
-                message = context.getString(if (wasStarred) R.string.x_unstarred else R.string.x_starred),
+                message = if (wasStarred) unstarredText else starredText,
                 actionLabel = undoText,
                 duration = SnackbarDuration.Short,
             )
