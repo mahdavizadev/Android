@@ -64,3 +64,9 @@
 ## 1.11.0: fast single-subject exams
 - Build screen: "All N as one exam" per subject (follows the topic filter) and "One exam for every subject". Unused questions only.
 - ⚡ Quick exam (Exams screen): proportional mix (20/50/100), single-subject in optional parts, and a review of last-attempt mistakes.
+
+## 1.13.0: exam groups and result filters (30 Dec 2026)
+- Branch `mcq-books/exam-groups-2026-12-30`, from the daily plan branch.
+- Exams: tabs جامع (ready-made or more than one subject) and Single subject; In progress / Not started / Done. Results: All / Wrong / Blank / Right. Exam data format unchanged.
+- Not tested on a phone.
+- Next: the user wants an exam planner. Wait for their description before designing it.

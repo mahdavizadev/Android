@@ -22,4 +22,13 @@ class ExamGroupsTest {
         assertEquals(ExamStatus.IN_PROGRESS, statusOf(exam.copy(answers = mapOf("a" to 1))))
         assertEquals(ExamStatus.DONE, statusOf(exam.copy(submittedAt = 5)))
     }
+
+    @Test
+    fun resultFilters() {
+        assertTrue(matches(ResultFilter.WRONG, 2, 1))
+        assertFalse(matches(ResultFilter.WRONG, null, 1))
+        assertTrue(matches(ResultFilter.BLANK, null, 1))
+        assertTrue(matches(ResultFilter.RIGHT, 1, 1))
+        assertFalse(matches(ResultFilter.RIGHT, null, null))
+    }
 }

@@ -40,6 +40,8 @@ import android.widget.Toast
 import com.mcqbooks.study.data.exam.Exam
 import com.mcqbooks.study.data.exam.ExamStore
 import com.mcqbooks.study.data.exam.Q
+import com.mcqbooks.study.data.exam.ResultFilter
+import com.mcqbooks.study.data.exam.matches
 import com.mcqbooks.study.ui.facts.containsPersianArabic
 import java.text.DateFormat
 import java.util.Date
@@ -311,6 +313,8 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
 @Composable
 private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val total = store.score(exam)
+    var filter by rememberSaveable { mutableStateOf(ResultFilter.ALL) }
+    val questions = exam.ids.mapNotNull { store.question(it) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             TextButton(onBack) { Text("← Exams") }
@@ -321,8 +325,14 @@ private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (L
                 Text("$s: %.1f%% (${x.correct} / ${x.wrong} / ${x.blank})".format(Locale.US, x.percent))
             }
             if (total.wrong > 0) Button({ store.retake(exam, true)?.let { onOpen(it.id) } }) { Text("Retake my wrong answers") }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ResultFilter.entries.forEach { f ->
+                    val count = questions.count { matches(f, exam.answers[it.id], it.correct) }
+                    FilterChip(filter == f, { filter = f }, { Text("${f.label} ($count)") })
+                }
+            }
         }
-        items(exam.ids.mapNotNull { store.question(it) }, key = { it.id }) { q -> Review(store, q, exam.answers[q.id]) }
+        items(questions.filter { matches(filter, exam.answers[it.id], it.correct) }, key = { it.id }) { q -> Review(store, q, exam.answers[q.id]) }
     }
 }
 
