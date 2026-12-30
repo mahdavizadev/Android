@@ -38,6 +38,8 @@ data class StudyState(
     val roundNumber: Int = 1,
     /** Null in manual study. */
     val plan: PlanView? = null,
+    /** The key of the manual session these questions belong to. */
+    val session: String = "",
 )
 
 /** What a daily plan session needs on top: several books, and why each question is there. */
@@ -59,6 +61,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     val keepScreenOn: StateFlow<Boolean> = app.settings.keepScreenOn
     val haptics: StateFlow<Boolean> = app.settings.haptics
     val questionTextSize = app.settings.questionTextSize
+    val autoNext: StateFlow<Boolean> = app.settings.autoNext
 
     private val mutableState = MutableStateFlow<StudyState?>(null)
     val state: StateFlow<StudyState?> = mutableState.asStateFlow()
@@ -115,6 +118,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     bookDir = bookDir,
                     items = items,
                     startIndex = if (first >= 0) first else maxOf(0, items.lastIndex),
+                    session = sessionKey,
                 )
             }
         }

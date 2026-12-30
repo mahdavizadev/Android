@@ -14,17 +14,14 @@ import com.mcqbooks.study.ui.common.BottomActionBar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,8 +29,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,18 +36,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -68,6 +59,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -111,6 +105,7 @@ fun StudyScreen(
     bookId: Long,
     sessionKey: String,
     onBack: () -> Unit,
+    onOpenSession: (String) -> Unit,
 ) {
     // A negative book id is the daily plan.
     val isPlan = bookId < 0
@@ -121,6 +116,10 @@ fun StudyScreen(
     val keepOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val hapticsOn by viewModel.haptics.collectAsStateWithLifecycle()
     val questionTextSize by viewModel.questionTextSize.collectAsStateWithLifecycle()
+    val autoNext by viewModel.autoNext.collectAsStateWithLifecycle()
+    // Question keys when practising the wrong ones again; null in a normal session.
+    var practiceKeys by rememberSaveable(bookId, sessionKey) { mutableStateOf<ArrayList<String>?>(null) }
+    var practiceRun by rememberSaveable(bookId, sessionKey) { mutableStateOf(0) }
     val thump = rememberThump(hapticsOn)
 
     val snackbar = remember { SnackbarHostState() }
@@ -176,27 +175,41 @@ fun StudyScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        val state = loaded
+        val state = loaded?.takeIf { isPlan || it.session == sessionKey }
         if (state != null) {
             if (keepOn) KeepScreenOn()
-            if (state.items.isEmpty()) {
+            val only = practiceKeys?.toHashSet()
+            val practised = only?.let { keys -> state.items.filter { planKey(it.bookId, it.questionId) in keys } }
+            val shown = if (practised.isNullOrEmpty()) state else state.copy(items = practised, startIndex = 0)
+            if (shown.items.isEmpty()) {
                 EmptySession(onBack, isPlan)
             } else {
-                StudyPager(
-                    viewModel = viewModel,
-                    bookViewModel = bookViewModel,
-                    bookId = bookId,
-                    chapters = bookChapters?.takeIf { isPlan || it.bookId == bookId }?.list.orEmpty(),
-                    chaptersBookId = bookChapters?.bookId,
-                    state = state,
-                    onBack = onBack,
-                    onRemove = onRemove,
-                    onStarToggle = onStarToggle,
-                    onMessage = onMessage,
-                    pendingJump = pendingJump,
-                    questionTextSize = questionTextSize,
-                    onJumpHandled = { pendingJump = null },
-                )
+                // A new pager for each session and each practice run.
+                key(sessionKey, practiceRun) {
+                    StudyPager(
+                        viewModel = viewModel,
+                        bookViewModel = bookViewModel,
+                        bookId = bookId,
+                        sessionKey = sessionKey,
+                        chapters = bookChapters?.takeIf { isPlan || it.bookId == bookId }?.list.orEmpty(),
+                        chaptersBookId = bookChapters?.bookId,
+                        state = shown,
+                        practice = practiceKeys != null,
+                        autoNext = autoNext,
+                        onPractise = {
+                            practiceKeys = ArrayList(it)
+                            practiceRun++
+                        },
+                        onOpenSession = onOpenSession,
+                        onBack = onBack,
+                        onRemove = onRemove,
+                        onStarToggle = onStarToggle,
+                        onMessage = onMessage,
+                        pendingJump = pendingJump,
+                        questionTextSize = questionTextSize,
+                        onJumpHandled = { pendingJump = null },
+                    )
+                }
             }
         }
         SnackbarHost(
@@ -245,9 +258,14 @@ private fun StudyPager(
     viewModel: StudyViewModel,
     bookViewModel: BookViewModel,
     bookId: Long,
+    sessionKey: String,
     chapters: List<com.mcqbooks.study.data.repo.ChapterSummary>,
     chaptersBookId: Long?,
     state: StudyState,
+    practice: Boolean,
+    autoNext: Boolean,
+    onPractise: (List<String>) -> Unit,
+    onOpenSession: (String) -> Unit,
     onBack: () -> Unit,
     onRemove: (QuestionEntity) -> Unit,
     onStarToggle: (QuestionEntity) -> Unit,
@@ -277,17 +295,30 @@ private fun StudyPager(
     var jumpOpen by remember { mutableStateOf(false) }
     var answerDialogOpen by rememberSaveable { mutableStateOf(false) }
     var integrityEditorQuestionId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Study controls are persistent: never auto-hide them after inactivity or a tap.
-    val showChrome = true
     val revealed = revealedId == keyOf(question)
     // Whether each composed question has options to tap; unknown while its text loads.
     val tappable = remember { mutableStateMapOf<String, Boolean>() }
     val today by viewModel.today.collectAsStateWithLifecycle()
     // "I guessed" tapped before answering.
     val guessed = remember { mutableStateMapOf<String, Boolean>() }
+    // Practice results stay here and never change the saved results.
+    val local = remember { mutableStateMapOf<String, AnswerResult>() }
+    // Answered during this visit, and answers opened with "Show answer" without choosing.
+    val answeredHere = remember { mutableStateMapOf<String, Boolean>() }
+    val peeked = remember { mutableStateMapOf<String, Boolean>() }
+    var summaryAt by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    fun resultOf(q: QuestionEntity) = if (practice) local[keyOf(q)] else today[keyOf(q)]
+    fun mark(q: QuestionEntity, result: AnswerResult, correction: Boolean) {
+        answeredHere[keyOf(q)] = true
+        if (practice) local[keyOf(q)] = result else viewModel.grade(q, result, correction)
+    }
+    // The plan and practice mix chapters, so they only end at the end of the list.
+    fun endsAt(index: Int) =
+        if (plan != null || practice) index >= items.lastIndex else chapterEndsAt(items.map { it.chapter }, index)
 
     LaunchedEffect(pagerState.settledPage) {
-        viewModel.onPage(pagerState.settledPage)
+        if (!practice) viewModel.onPage(pagerState.settledPage)
     }
     LaunchedEffect(question.questionId) {
         // Showing or swiping to a question never counts it; only answering does.
@@ -303,17 +334,162 @@ private fun StudyPager(
         }
     }
 
-    val progress by animateFloatAsState(
-        targetValue = (page + 1f) / items.size,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "progress",
-    )
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + if (plan != null) 92.dp else 68.dp
-    val bottomInset = 12.dp
+    val summaryIndex = summaryAt?.coerceIn(0, items.lastIndex)
+    if (summaryIndex != null) {
+        val atEnd = summaryIndex == items.lastIndex
+        val chapter = items[summaryIndex].chapter
+        val scoped = if (atEnd) items else items.filter { it.chapter == chapter }
+        val results = scoped.map { resultOf(it) }
+        val wrongKeys = scoped.filter { resultOf(it) == AnswerResult.WRONG }.map { keyOf(it) }
+        // After a one-chapter session, the next chapter of the book can be started.
+        val oneChapter = atEnd && plan == null && !practice && items.all { it.chapter == chapter }
+        var later by remember(summaryIndex) { mutableStateOf<Int?>(null) }
+        LaunchedEffect(summaryIndex) {
+            later = if (oneChapter) bookViewModel.nextChapterOf(bookId, sessionKey, chapter) else null
+        }
+        SessionSummary(
+            title = when {
+                practice -> "Practice finished"
+                plan != null -> "End of today's list"
+                atEnd && !oneChapter -> "End of session"
+                else -> "End of chapter $chapter"
+            },
+            right = results.count { it == AnswerResult.RIGHT },
+            wrong = wrongKeys.size,
+            guessed = results.count { it == AnswerResult.GUESSED },
+            notMarked = results.count { it == null },
+            onPractise = if (wrongKeys.isEmpty()) null else {
+                {
+                    // Forget these choices so the same questions can be answered again.
+                    summaryAt = null
+                    local.clear()
+                    onPractise(wrongKeys)
+                }
+            },
+            onNextChapter = when {
+                !atEnd -> {
+                    {
+                        summaryAt = null
+                        scope.launch { pagerState.scrollToPage(summaryIndex + 1) }
+                        Unit
+                    }
+                }
+                later != null -> {
+                    {
+                        val next = later
+                        if (next != null) scope.launch {
+                            val key = bookViewModel.startChapter(bookId, sessionKey, next)
+                            if (key != null) onOpenSession(key)
+                        }
+                        Unit
+                    }
+                }
+                else -> null
+            },
+            onDone = onBack,
+            onReturn = { summaryAt = null },
+        )
+        return
+    }
+
     val starLabel = stringResource(if (question.starred) R.string.unstar else R.string.star)
 
     Column(Modifier.fillMaxSize()) {
-    Box(Modifier.weight(1f).fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BackButton(onBack)
+            Text(
+                text = stringResource(R.string.position, page + 1, items.size),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_study_more),
+                        contentDescription = stringResource(R.string.study_more),
+                    )
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    val percent = (bookProgress.coerceIn(0f, 1f) * 100).toInt()
+                    DropdownMenuItem(
+                        text = { Text(if (plan != null) "Today: $percent% done" else "Book progress: $percent%") },
+                        enabled = false,
+                        onClick = {},
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.study_jump)) },
+                        onClick = {
+                            menuOpen = false
+                            jumpOpen = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Set / correct answer") },
+                        onClick = {
+                            menuOpen = false
+                            answerDialogOpen = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.study_copy_id)) },
+                        onClick = {
+                            menuOpen = false
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("question id", question.questionId))
+                            onMessage(copiedText)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.study_remove_question),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onRemove(question)
+                        },
+                    )
+                }
+            }
+        }
+        val starredLeft = items.count { it.starred }
+        Text(
+            text = when {
+                practice -> "Practising wrong ones · Ch ${question.chapter}"
+                plan != null -> "${plan.reasons[keyOf(question)].orEmpty()} · Ch ${question.chapter}"
+                else -> "Round ${state.roundNumber} · Chapter ${question.chapter} · $starredLeft starred"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.md),
+        )
+        plan?.bookNames?.get(question.bookId)?.let { name ->
+            val day = studyDay(System.currentTimeMillis())
+            val done = items.count { row -> row.lastSeenAt?.let { studyDay(it) } == day }
+            Text(
+                text = "$done done · ${items.size - done} left · $name",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.md),
+            )
+        }
+        LinearProgressIndicator(
+            progress = { (page + 1f) / items.size },
+            modifier = Modifier.fillMaxWidth().padding(top = Dimens.xs).height(3.dp),
+        )
+    }
+    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         HorizontalPager(
             state = pagerState,
             // Composes the neighbours too, which preloads the next question's image.
@@ -329,8 +505,8 @@ private fun StudyPager(
                 isCurrent = index == pagerState.currentPage,
                 revealed = revealedId == keyOf(item),
                 questionTextSize = questionTextSize,
-                topInset = topInset,
-                bottomInset = bottomInset,
+                topInset = Dimens.xs,
+                bottomInset = 12.dp,
                 onZoomed = { zoomed = it },
                 onTap = {},
                 onIntegrityFix = {
@@ -339,31 +515,28 @@ private fun StudyPager(
                 },
                 hasOptions = tappable[keyOf(item)],
                 onHasOptions = { tappable[keyOf(item)] = it },
-                onOptionSelected = { label, correct ->
+                onOptionSelected = { _, correct ->
                     viewModel.markAnswered(item)
+                    answeredHere[keyOf(item)] = true
                     // Without an answer key the user says Right or Wrong below.
                     if (!item.answerLabel.isNullOrBlank()) {
-                        viewModel.grade(
+                        mark(
                             item,
                             when {
                                 !correct -> AnswerResult.WRONG
                                 guessed[keyOf(item)] == true -> AnswerResult.GUESSED
                                 else -> AnswerResult.RIGHT
                             },
+                            correction = false,
                         )
                     }
                     revealedId = keyOf(item)
-                    if (correct) {
+                    if (correct && autoNext) {
                         scope.launch {
                             kotlinx.coroutines.delay(650)
                             if (pagerState.currentPage == index) {
-                                // The plan mixes books and chapters, so it only ends at the end of the list.
-                                val chapterFinished = index == items.lastIndex || (plan == null && items[index + 1].chapter != item.chapter)
-                                if (chapterFinished) {
-                                    onBack()
-                                } else {
-                                    pagerState.animateScrollToPage(index + 1)
-                                }
+                                if (endsAt(index)) summaryAt = index
+                                else pagerState.animateScrollToPage(index + 1)
                             }
                         }
                     }
@@ -383,136 +556,11 @@ private fun StudyPager(
                 )
             }
         }
-        // Top: thin progress line, quiet counter, and the buttons that fade with the chrome.
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimens.sm, vertical = Dimens.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(progress = { bookProgress.coerceIn(0f, 1f) }, modifier = Modifier.size(42.dp), strokeWidth = 2.dp, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-                    this@Row.AnimatedVisibility(visible = showChrome, enter = fadeIn(), exit = fadeOut()) { BackButton(onBack) }
-                }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = Dimens.md - 4.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AnimatedContent(
-                                targetState = page + 1,
-                                transitionSpec = { fadeIn(spring()) togetherWith fadeOut(spring()) },
-                                label = "counter",
-                            ) { number ->
-                                Text(
-                                    text = stringResource(R.string.position, number, items.size),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            AnimatedVisibility(visible = showChrome) {
-                                val starredLeft = items.count { it.starred }
-                                Text(
-                                    text = if (plan != null) "  ·  ${plan.reasons[keyOf(question)].orEmpty()}  ·  Ch ${question.chapter}"
-                                    else "  ·  R${state.roundNumber}  ·  Ch ${question.chapter}  ·  ★$starredLeft",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    this@Row.AnimatedVisibility(visible = showChrome || menuOpen, enter = fadeIn(), exit = fadeOut()) {
-                        ChromeCircle {
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_study_more),
-                                    contentDescription = stringResource(R.string.study_more),
-                                )
-                            }
-                        }
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.study_jump)) },
-                            onClick = {
-                                menuOpen = false
-                                jumpOpen = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Set / correct answer") },
-                            onClick = {
-                                menuOpen = false
-                                answerDialogOpen = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.study_copy_id)) },
-                            onClick = {
-                                menuOpen = false
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("question id", question.questionId))
-                                onMessage(copiedText)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.study_remove_question),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                onRemove(question)
-                            },
-                        )
-                    }
-                }
-            }
-            plan?.bookNames?.get(question.bookId)?.let { name ->
-                val day = studyDay(System.currentTimeMillis())
-                val done = items.count { row -> row.lastSeenAt?.let { studyDay(it) } == day }
-                Text(
-                    text = "$done done · ${items.size - done} left  ·  $name",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.md),
-                )
-            }
-        }
-
     }
 
-    val selfGraded = tappable[keyOf(question)] == false || question.answerLabel.isNullOrBlank()
-    val result = today[keyOf(question)]
+    val keyed = tappable[keyOf(question)] == true && !question.answerLabel.isNullOrBlank()
+    val selfGraded = tappable[keyOf(question)] == false || question.answerLabel.isNullOrBlank() || peeked[keyOf(question)] == true
+    val result = resultOf(question)
     if (selfGraded && revealed) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.sm, vertical = Dimens.xs),
@@ -520,21 +568,30 @@ private fun StudyPager(
         ) {
             GradeButton("Wrong", result == AnswerResult.WRONG, Modifier.weight(1f), icon = R.drawable.ic_close) {
                 tick()
-                viewModel.grade(question, AnswerResult.WRONG, correction = true)
+                mark(question, AnswerResult.WRONG, correction = true)
             }
             GradeButton("I guessed", result == AnswerResult.GUESSED, Modifier.weight(1f)) {
                 tick()
-                viewModel.grade(question, AnswerResult.GUESSED, correction = true)
+                mark(question, AnswerResult.GUESSED, correction = true)
             }
             GradeButton("Right", result == AnswerResult.RIGHT, Modifier.weight(1f), icon = R.drawable.ic_check) {
                 tick()
-                viewModel.grade(question, AnswerResult.RIGHT, correction = true)
+                mark(question, AnswerResult.RIGHT, correction = true)
+            }
+        }
+    } else if (keyed) {
+        val marked = result == AnswerResult.GUESSED || (result == null && guessed[keyOf(question)] == true)
+        Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.sm, vertical = Dimens.xs), horizontalArrangement = Arrangement.Center) {
+            GradeButton("I guessed", marked, Modifier.fillMaxWidth(0.5f), enabled = result != AnswerResult.WRONG) {
+                tick()
+                val on = !marked
+                guessed[keyOf(question)] = on
+                if (result != null) mark(question, if (on) AnswerResult.GUESSED else AnswerResult.RIGHT, correction = true)
             }
         }
     }
 
-    // One thumb: previous, star, show answer (only when there is nothing to tap) and next.
-    // The slots keep their places, so buttons never move under the thumb.
+    // One thumb: previous, star, show answer and next. The slots keep their places.
     BottomActionBar {
         BarAction(
             label = stringResource(R.string.previous),
@@ -553,35 +610,27 @@ private fun StudyPager(
             onClick = { onStarToggle(question) },
             modifier = Modifier.weight(1f),
         )
-        Box(Modifier.weight(1.6f), contentAlignment = Alignment.Center) {
-            if (tappable[keyOf(question)] == false && !revealed) {
-                McqButton(
-                    onClick = {
-                        viewModel.markAnswered(question)
-                        revealedId = keyOf(question)
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) { Text("Show answer", maxLines = 1) }
-            } else if (!selfGraded && tappable[keyOf(question)] == true) {
-                val marked = result == AnswerResult.GUESSED || (result == null && guessed[keyOf(question)] == true)
-                GradeButton("I guessed", marked, Modifier.fillMaxWidth(), enabled = result != AnswerResult.WRONG) {
-                    tick()
-                    val on = !marked
-                    guessed[keyOf(question)] = on
-                    if (result != null) {
-                        viewModel.grade(question, if (on) AnswerResult.GUESSED else AnswerResult.RIGHT, correction = true)
-                    }
-                }
-            }
-        }
-        BarAction(
-            label = stringResource(R.string.next),
-            icon = R.drawable.ic_study_next,
-            enabled = page < items.lastIndex,
+        McqButton(
             onClick = {
                 tick()
-                scope.launch { pagerState.animateScrollToPage(page + 1) }
+                if (keyed) peeked[keyOf(question)] = true
+                viewModel.markAnswered(question)
+                answeredHere[keyOf(question)] = true
+                revealedId = keyOf(question)
+            },
+            enabled = !revealed,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.weight(1.6f),
+        ) { Text("Show answer", maxLines = 1) }
+        BarAction(
+            label = if (page == items.lastIndex) "Finish" else stringResource(R.string.next),
+            icon = R.drawable.ic_study_next,
+            onClick = {
+                tick()
+                // At the end of a chapter, show the summary if something was answered in it.
+                val answered = items.any { it.chapter == question.chapter && answeredHere[keyOf(it)] == true }
+                if (page == items.lastIndex || (endsAt(page) && answered)) summaryAt = page
+                else scope.launch { pagerState.animateScrollToPage(page + 1) }
             },
             modifier = Modifier.weight(1f),
         )
@@ -642,16 +691,6 @@ private fun GradeButton(label: String, selected: Boolean, modifier: Modifier, en
             if (icon != null) IconLabel(icon, label) else Text(label, maxLines = 1)
         }
     }
-}
-
-/** A round tonal backing so a button stays readable over a white page image. */
-@Composable
-private fun ChromeCircle(content: @Composable () -> Unit) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-        content = content,
-    )
 }
 
 @Composable

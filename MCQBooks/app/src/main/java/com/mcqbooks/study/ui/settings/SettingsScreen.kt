@@ -71,6 +71,7 @@ import java.time.LocalDate
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val keepOn by viewModel.keepScreenOn.collectAsStateWithLifecycle()
     val haptics by viewModel.haptics.collectAsStateWithLifecycle()
+    val autoNext by viewModel.autoNext.collectAsStateWithLifecycle()
     val theme by viewModel.themeMode.collectAsStateWithLifecycle()
     val palette by viewModel.themePalette.collectAsStateWithLifecycle()
     val amoled by viewModel.amoled.collectAsStateWithLifecycle()
@@ -255,6 +256,15 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             }
 
             SettingsCard(stringResource(R.string.study_section_study)) {
+                ToggleRow(
+                    title = stringResource(R.string.study_auto_next),
+                    note = stringResource(R.string.study_auto_next_note),
+                    checked = autoNext,
+                    onChange = {
+                        tick()
+                        viewModel.setAutoNext(it)
+                    },
+                )
                 ToggleRow(
                     title = stringResource(R.string.study_keep_on),
                     note = stringResource(R.string.study_keep_on_note),

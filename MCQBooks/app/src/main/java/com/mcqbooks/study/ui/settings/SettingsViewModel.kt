@@ -27,6 +27,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     val keepScreenOn: StateFlow<Boolean> = settings.keepScreenOn
     val haptics: StateFlow<Boolean> = settings.haptics
+    val autoNext: StateFlow<Boolean> = settings.autoNext
     val themeMode: StateFlow<ThemeMode> = settings.themeMode
     val themePalette: StateFlow<ThemePalette> = settings.themePalette
     val amoled: StateFlow<Boolean> = settings.amoled
@@ -45,6 +46,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setKeepScreenOn(value: Boolean) = settings.setKeepScreenOn(value)
     fun setHaptics(value: Boolean) = settings.setHaptics(value)
+    fun setAutoNext(value: Boolean) = settings.setAutoNext(value)
     fun setThemeMode(value: ThemeMode) = settings.setThemeMode(value)
     fun setThemePalette(value: ThemePalette) = settings.setThemePalette(value)
     fun setAmoled(value: Boolean) = settings.setAmoled(value)

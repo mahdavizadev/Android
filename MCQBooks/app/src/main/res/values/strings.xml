@@ -52,7 +52,9 @@
     <string name="start_over">Start from beginning</string>
     <string name="resume_at">Resume (%1$d / %2$d)</string>
     <string name="question_label">Ch %1$d · Q %2$d</string>
-    <string name="position">%1$d / %2$d</string>
+    <string name="position">%1$d of %2$d</string>
+    <string name="study_auto_next">Go to next question after a right answer</string>
+    <string name="study_auto_next_note">When off, use Next yourself.</string>
     <string name="show_answer">Show answer</string>
     <string name="previous">Previous</string>
     <string name="next">Next</string>

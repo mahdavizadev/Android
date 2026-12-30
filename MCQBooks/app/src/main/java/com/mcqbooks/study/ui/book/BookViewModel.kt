@@ -555,6 +555,32 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The first later chapter that the same study choice has questions for, or null. */
+    suspend fun nextChapterOf(bookId: Long, sessionKey: String, after: Int): Int? {
+        val options = SessionOptions.fromKey(sessionKey)
+        val questions = activeQuestions(bookId)
+        val rounds = database.studyRoundDao()
+        val done = rounds.visitedIds(bookId, options.roundNumber.coerceAtLeast(1)).toSet()
+        val events = rounds.allStarEvents(bookId)
+        return questions.map { it.chapter }
+            .filter { it > after && it != com.mcqbooks.study.data.exam.EXAM_CHAPTER }
+            .distinct()
+            .sorted()
+            .firstOrNull { sessionIds(questions, events, done, options.copy(chapters = setOf(it)), seed = 0L).isNotEmpty() }
+    }
+
+    /** Saves a new session of [chapter] with the same choices and returns its key. */
+    suspend fun startChapter(bookId: Long, sessionKey: String, chapter: Int): String? {
+        val options = SessionOptions.fromKey(sessionKey).copy(chapters = setOf(chapter))
+        val rounds = database.studyRoundDao()
+        val done = rounds.visitedIds(bookId, options.roundNumber.coerceAtLeast(1)).toSet()
+        val seed = System.nanoTime()
+        val ids = sessionIds(activeQuestions(bookId), rounds.allStarEvents(bookId), done, options, seed)
+        if (ids.isEmpty()) return null
+        saveSession(bookId, options, seed, ids, index = 0)
+        return options.key()
+    }
+
     /**
      * Used by the browse grid: a plain in-order session over one chapter that opens at
      * [questionId]. It replaces the saved "all questions, in order" session of that chapter.

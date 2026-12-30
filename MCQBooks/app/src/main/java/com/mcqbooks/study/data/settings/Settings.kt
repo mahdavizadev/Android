@@ -45,6 +45,15 @@ class Settings(context: Context) {
         keepOn.value = value
     }
 
+    private val next = MutableStateFlow(preferences.getBoolean("auto_next", true))
+    /** Go to the next question after a right answer. */
+    val autoNext: StateFlow<Boolean> = next.asStateFlow()
+
+    fun setAutoNext(value: Boolean) {
+        preferences.edit().putBoolean("auto_next", value).apply()
+        next.value = value
+    }
+
     fun setHaptics(value: Boolean) {
         preferences.edit().putBoolean(HAPTICS, value).apply()
         haptic.value = value

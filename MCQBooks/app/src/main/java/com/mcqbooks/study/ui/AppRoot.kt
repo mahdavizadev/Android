@@ -130,11 +130,14 @@ fun AppRoot(
                             Tab.FACTS -> FactsReaderScreen(onBack = { tab = Tab.TODAY }, onRoot = { factsAtRoot = it })
                         }
                         Screen.Settings -> SettingsScreen(settingsViewModel, onBack = ::back)
-                        Screen.Plan -> StudyScreen(studyViewModel, bookViewModel, bookId = -1L, sessionKey = "plan", onBack = ::back)
+                        Screen.Plan -> StudyScreen(studyViewModel, bookViewModel, bookId = -1L, sessionKey = "plan", onBack = ::back, onOpenSession = {})
                         Screen.PlanSettings -> PlanSettingsScreen(onBack = ::back)
                         Screen.PlanStats -> PlanStatsScreen(onBack = ::back)
                         Screen.Calendar -> ExamCalendarScreen(onBack = ::back)
-                        is Screen.Study -> StudyScreen(studyViewModel, bookViewModel, bookId = top.book, sessionKey = top.session, onBack = ::back)
+                        is Screen.Study -> StudyScreen(studyViewModel, bookViewModel, bookId = top.book, sessionKey = top.session, onBack = ::back, onOpenSession = {
+                            stateHolder.removeState(top.toString())
+                            stack[stack.lastIndex] = Screen.Study(top.book, it)
+                        })
                         is Screen.Viewer -> PageViewerScreen(bookId = top.book, startPage = top.page, onBack = ::back)
                         is Screen.Manage -> ChapterManagerScreen(
                             bookId = top.book,
