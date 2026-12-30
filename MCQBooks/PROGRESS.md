@@ -89,3 +89,6 @@
 
 ## 1.16.0: fonts (30 Dec 2026)
 - Vazirmatn (default), Estedad, Phone default (Settings > Font). One type scale in ui/theme. PDF fonts not changed (step 12). Not tested on a phone.
+
+## 1.17.0: colors (30 Dec 2026)
+- ui/theme/Palette.kt sets all color roles. New dark accents; Amber light is #9A5800. Wallpaper colors are off unless the user turned them on. ContrastTest checks 4.5:1. Not tested on a phone.

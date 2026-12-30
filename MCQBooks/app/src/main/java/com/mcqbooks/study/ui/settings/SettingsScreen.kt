@@ -181,7 +181,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             ThemePalette.MINT -> "Mint"
                             ThemePalette.MIDNIGHT -> "Midnight"
                         }
-                        FilterChip(selected = palette == preset, onClick = { tick(); viewModel.setThemePalette(preset) }, label = { Text(label) })
+                        FilterChip(enabled = !(dynamic && android.os.Build.VERSION.SDK_INT >= 31), selected = palette == preset, onClick = { tick(); viewModel.setThemePalette(preset) }, label = { Text(label) })
                     }
                 }
                 ToggleRow(
@@ -232,6 +232,14 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             tick()
                             viewModel.setDynamicColor(it)
                         },
+                    )
+                }
+                if (dynamic && android.os.Build.VERSION.SDK_INT >= 31) {
+                    Text(
+                        text = stringResource(R.string.theme_wallpaper_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = Dimens.sm),
                     )
                 }
                 Text(

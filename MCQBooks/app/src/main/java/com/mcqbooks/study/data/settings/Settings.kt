@@ -23,7 +23,7 @@ class Settings(context: Context) {
     )
     private val palette = MutableStateFlow(ThemePalette.entries.firstOrNull { it.name == preferences.getString(PALETTE, null) } ?: ThemePalette.ROSE)
     private val amoledBlack = MutableStateFlow(preferences.getBoolean(AMOLED, false))
-    private val dynamic = MutableStateFlow(preferences.getBoolean(DYNAMIC_COLOR, true))
+    private val dynamic = MutableStateFlow(preferences.getBoolean(DYNAMIC_COLOR, false))
 
     val keepScreenOn: StateFlow<Boolean> = keepOn.asStateFlow()
     val haptics: StateFlow<Boolean> = haptic.asStateFlow()

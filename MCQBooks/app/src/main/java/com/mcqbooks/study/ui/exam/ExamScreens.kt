@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.exam
 
+import com.mcqbooks.study.ui.theme.status
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -356,7 +357,7 @@ private fun Review(store: ExamStore, q: Q, mine: Int?) = Card(Modifier.fillMaxWi
         Images(store, q.stemImages)
         q.options.forEach { (k, text) ->
             val mark = when { k == q.correct -> "✓ "; k == mine -> "✗ "; else -> "" }
-            val tint = when { k == q.correct -> Color(0x3300AA00); k == mine -> Color(0x33DD0000); else -> Color.Transparent }
+            val tint = when { k == q.correct -> MaterialTheme.status.successContainer; k == mine -> MaterialTheme.status.dangerContainer; else -> Color.Transparent }
             Rich("$mark$k) $text" + if (k == mine) "  ◄" else "", Modifier.background(tint).padding(4.dp))
         }
         HorizontalDivider()

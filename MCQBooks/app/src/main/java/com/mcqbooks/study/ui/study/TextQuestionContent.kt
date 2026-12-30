@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.study
 
+import com.mcqbooks.study.ui.theme.status
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -144,19 +145,20 @@ internal fun TextQuestionContent(
         }
         value.options.forEach { option ->
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                val status = MaterialTheme.status
                 val isCorrect = correctAnswerLabel.matchesOption(option.label)
                 val isSelected = selectedOptionLabel == option.label
                 val showCorrect = (answerRevealed || selectedOptionLabel != null) && isCorrect
                 val optionBackground = when {
                     isSelected && !hasKey -> colors.secondaryContainer
                     isSelected && !isCorrect -> colors.errorContainer
-                    showCorrect -> androidx.compose.ui.graphics.Color(0xFFDDF3E5)
+                    showCorrect -> status.successContainer
                     else -> colors.surface
                 }
                 val optionForeground = when {
                     isSelected && !hasKey -> colors.onSecondaryContainer
                     isSelected && !isCorrect -> colors.onErrorContainer
-                    showCorrect -> androidx.compose.ui.graphics.Color(0xFF145C32)
+                    showCorrect -> status.onSuccessContainer
                     else -> colors.onSurface
                 }
                 Surface(
@@ -196,8 +198,8 @@ internal fun TextQuestionContent(
                         )
                         if (showCorrect || (isSelected && !isCorrect && hasKey)) {
                             Surface(
-                                color = if (showCorrect) androidx.compose.ui.graphics.Color(0xFFC7EBD4) else colors.error,
-                                contentColor = if (showCorrect) androidx.compose.ui.graphics.Color(0xFF145C32) else colors.onError,
+                                color = if (showCorrect) status.success else colors.error,
+                                contentColor = if (showCorrect) status.onSuccess else colors.onError,
                                 shape = RoundedCornerShape(50),
                             ) {
                                 Text(
