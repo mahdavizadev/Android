@@ -12,7 +12,7 @@
 - [x] 9. Question screen (code done, 1.22.0: header, one card, text direction, Show answer always in the bar, end summary with Practise wrong ones / Next chapter, "next after right answer" setting. Green build run 385. Not checked on a phone; next: step 10)
 - [x] 10. Exams (1.23.0: clock-based timer, Pause and exit, screen stays on, number grid, study-style question design, grouped build screen, one main button. Green build run 387. Not checked on a phone. If Android kills the app during a timed exam, time after that is not counted; next: step 11)
 - [x] 11. Tidy the Facts code (1.24.0: reader split into ViewModel, UI state, frame/actions and view files; no test changed; green build run 388, run 387 was the before run. Old FactsScreen.kt kept: owner has not agreed to delete it. Only it has: Today page-range review, By drug, Easy to forget, Pathology, Forgot marks, table-name search, type and Mine search filters, topic-done review, type/stars/drugs when editing. Next: step 12)
-- [ ] 12. Facts look
+- [x] 12. Facts look (1.25.0, green build run 390 on 74bb726, incl. unit and emulator tests. Not checked on a phone. Same PDF sample: phone font 13 pages (lines 11, tables 2); Vazirmatn or Estedad 17 pages (lines 15, tables 2). Owner to decide if the PDF should be tighter; next: step 13)
 - [ ] 13. Settings, plan and repair screens
 - [ ] 14. Final check and merge (then make the repo private again: public since 30 Dec 2026)
 
@@ -31,6 +31,9 @@ Export progress and back up Facts and exams first. Add to this list after every 
   Change text size in Settings: exam text follows it.
 - Step 11: Facts must look and act as before. Books, chapters, Done and Undo, Continue, search and jump back,
   tables, Focus, Hide, Menu actions, import, backup, restore, PDF page count and save.
+
+- Step 12: bottom bar (Search, Tables, 70, Focus, Menu), Round chip at top, menu groups, studied mark / star / 70 / Hard,
+  table headers and shading, save a PDF and compare its page count with an old one.
 
 ## Nothing-removed list
 Check this after every step. A button may move; it must not disappear.
