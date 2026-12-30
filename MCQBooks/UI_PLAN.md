@@ -1,0 +1,114 @@
+# MCQ Books: design upgrade (branch mcq-books/design-2027)
+
+## Status
+- [ ] 1. Setup and feature list (in progress: waiting for green build)
+- [ ] 2. Back up exam data
+- [ ] 3. Fonts
+- [ ] 4. Colors
+- [ ] 5. Icons and shared parts
+- [ ] 6. Bottom tabs: Today, Books, Exams, Facts
+- [ ] 7. Today screen
+- [ ] 8. Books and chapters
+- [ ] 9. Question screen
+- [ ] 10. Exams
+- [ ] 11. Tidy the Facts code
+- [ ] 12. Facts look
+- [ ] 13. Settings, plan and repair screens
+- [ ] 14. Final check and merge
+
+## Nothing-removed list
+Check this after every step. A button may move; it must not disappear.
+Written from the code (version 1.14.0), not checked on a phone.
+
+### Library
+- [ ] Exams, Facts, Search questions, Settings
+- [ ] Add book: PDF; folder of page pictures; folder made on a PC; Markdown / extractor output (.md, ZIP, questions_answers.json, Anki TXT)
+- [ ] Today card: done and left; New, Mistakes, Review counts; Start / Continue / Done for today; Fewer; More; Skip book (menu per book); Rebuild; next exam / calendar row; Plan settings; Stats
+- [ ] Continue studying card
+- [ ] Totals: books, never seen, percent, starred
+- [ ] Search books, clear search; sort: name A-Z, Z-A, most questions, most progress, least progress
+- [ ] Filters: All, In progress, Completed, Starred
+- [ ] Book card: open; rename; chapters, percent, never seen, starred
+- [ ] Empty library text; interrupted import: Resume, Dismiss; import progress and result
+
+### Adding a book
+- [ ] Expected chapter counts: chapters, questions per chapter, Continue, Skip
+- [ ] Chapter map: copy AI prompt, paste JSON, preview, edit name / start page / end page / expected count, back to JSON, skip map, confirm and extract, cancel
+- [ ] Cutting card: Cancel; done: Open book, copy fix prompt, Dismiss; failed: show / hide details, Dismiss
+- [ ] Notification: progress, Cancel, tap to open
+
+### Question search
+- [ ] Search box and result count; result: Open book, Recover from source; Close
+
+### Chapter list
+- [ ] Back; study whole book; start next round (with confirm)
+- [ ] Long-press to select chapters; Study selected; Cancel selection
+- [ ] Book menu: edit questions (text books); add PDF pages; cut pages again; clear all stars; verify extracted questions; delete book
+- [ ] Chapter: tap to study options; menu: Study, Browse, Fix this chapter or Expected count, Clear stars
+- [ ] Chapters below expected count list; expected count dialog: Save, clear, Cancel
+- [ ] Round, never seen, starred done, verified, to check, without answer labels
+
+### Study options sheet
+- [ ] Starred, Not seen, Random 1:N (choose N); in order / shuffled
+- [ ] More filters: leave out done this round; fixed groups and which group (odd, even, n/N); starred only; not seen only
+- [ ] Star history: All, Current, Ever, Never, Removed, Repeated, In round, Up to round only; round chips; sort: book order, fewest stars, most stars
+- [ ] Show chapters (done per chapter); Start new; Resume
+
+### Question screen (also used by the daily plan)
+- [ ] Back; progress ring; position; round or plan reason, chapter, stars left
+- [ ] Menu: jump to number; set / correct answer; copy question id; remove "not a question" (with Undo)
+- [ ] Previous, Star / Unstar, Show answer, Next; swipe between questions
+- [ ] Wrong, I guessed, Right; tap an option to answer
+- [ ] Image questions: pinch and double-tap zoom; missing image text; check crop, missing answer, check options warnings
+- [ ] Keep screen on; vibration; empty session message
+
+### Browse chapter
+- [ ] Question grid: tap to study, star on each, seen mark
+- [ ] Long-press to select; clear selection; remove selected
+
+### Question editor and book verification
+- [ ] Chapters, then questions: Edit, Delete (renumber option), insert before / after
+- [ ] New question; import AI JSON; copy AI question prompt; correct answer menu
+- [ ] Verification: select all, accept, reject, edit a question
+
+### Fix chapter and page viewer
+- [ ] Set total and "verified"; open pages; filters All / Flagged / No answer
+- [ ] Question: show on page, remove, swipe to remove, Undo, zoom, choose / change / clear answer
+- [ ] Removed section: Restore, Delete for good
+- [ ] Pages: previous, next, go to page, legend, zoom
+- [ ] Add question: mark question, mark answer or choose letter, check, Redo, Back, Skip, Save
+- [ ] Book without pages: Add the PDF, Dismiss error
+
+### Exams
+- [ ] Back to Library; import question banks; import ready-made exams
+- [ ] Quick exam: mixed by size; review mistakes; one subject in parts; one for every subject
+- [ ] Build: name, timer, topic filter, count per subject, all N as one exam, one exam for every subject, reset used, Create
+- [ ] Clear question banks; list of questions without answer
+- [ ] Tabs: comprehensive, single subject; groups In progress / Not started / Done; unused per subject
+- [ ] Exam row: open, Delete, Retake
+- [ ] Taking: Exit, timer, question list (answered, blank, flagged), choose answer, Flag, Previous, Next, Submit, star in a book, zoom picture
+- [ ] Results: score, per subject, retake wrong, filters All / Wrong / Blank / Right, star, zoom
+
+### Today plan screens
+- [ ] Calendar: Back, Add, edit, delete, mark exam done, rounds with last day
+- [ ] Settings: Cancel, Save; per day or finish date; review percent; Mistakes / Starred / Old weights; All / Odd / Even; starred only; finish the chapter; books at once; order; rest days; light days; exam date; books Up / Down / Top, chapters, share
+- [ ] Stats: finish estimate, old starred waiting, mistakes per book, leech list
+
+### Settings
+- [ ] Theme: System, Light, Dark; 9 color themes; AMOLED black; question text size; dynamic color
+- [ ] Keep screen on; haptics
+- [ ] Export progress and corrections; Import progress
+- [ ] Copy photo-transcription prompt; add a recovered question (book, chapter, after number, AI JSON)
+- [ ] About and version
+
+### Facts
+- [ ] Back; round chips and next round; Continue
+- [ ] Book list; chapter list; long-press chapter: mark all studied / unread
+- [ ] Review tables: one book or all books
+- [ ] Bar: Hide / Show, Search, Tables, 70 (book sizes), Focus, Menu
+- [ ] Chapter: Previous, Done / undo (snackbar Undo), Next; hidden items per topic
+- [ ] Line or cell: studied mark, 70, stars, long-press menu (Mark / Clear Hard, Mark studied, Studied up to here, Unmark from here, add / remove 70, Edit, Delete)
+- [ ] Table: add all to 70; picture zoom
+- [ ] Search: text, book, In 70 / Not in 70 / Hard / Hard not in 70, stars, No # / #1 / #2+, open result; remove shown from 70 (include table rows)
+- [ ] Menu: round; text size A- / A+; import (with conflict list: keep mine / use file); backup all; restore; export Final 70; book sizes (PAGES.txt); print / save PDF; add fact; add table row; deleted list with Restore; copy crash report
+- [ ] Print: PDF text size, join books, Final 70 / Tables / both, page counts, Save PDF
