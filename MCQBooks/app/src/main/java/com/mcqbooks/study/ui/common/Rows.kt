@@ -47,7 +47,7 @@ fun SectionHeader(title: String) {
 
 /** A title, an optional quiet note and a switch; the whole row is the touch target. */
 @Composable
-fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, note: String? = null) {
+fun ToggleRow(title: String, checked: Boolean, note: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
