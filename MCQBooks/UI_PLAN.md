@@ -1,7 +1,7 @@
 # MCQ Books: design upgrade (branch mcq-books/design-2027)
 
 ## Status
-- [ ] 1. Setup and feature list (in progress: waiting for green build)
+- [ ] 1. Setup and feature list (in progress: emulator tests failed on the first build; running again. Old Facts patch build turned off for this branch)
 - [ ] 2. Back up exam data
 - [ ] 3. Fonts
 - [ ] 4. Colors

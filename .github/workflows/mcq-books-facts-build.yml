@@ -19,6 +19,8 @@ on:
       - mcq-books/facts-chapter-crash-fix-2026-12-24
       - mcq-books/facts-regex-rtl-2026-12-24
       - mcq-books/facts-reader-layout-bidi-2026-12-24
+      # old patch build; does not apply to the design branch
+      - '!mcq-books/design-2027'
     paths:
       - "MCQBooks/**"
       - ".github/workflows/mcq-books-facts-build.yml"
