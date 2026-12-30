@@ -316,7 +316,7 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
     KeepScreenOn()
     LaunchedEffect(Unit) {
         if (base == null) return@LaunchedEffect
-        var saved = base
+        var saved: Int = base
         while (true) {
             val now = timeNow()!!
             left = now
