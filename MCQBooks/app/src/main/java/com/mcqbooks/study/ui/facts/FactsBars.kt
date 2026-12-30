@@ -81,9 +81,14 @@ import kotlinx.coroutines.flow.collect
 internal fun FactsBottomBar(frame: FactsFrame) = with(frame) {
     with(ui) {
         val name = book
+        // In a chapter the tools hide while you scroll down, like the top bar.
+        val showTools = chapter < 0 || showToolbar || search || deletedView || tablesView
+        Column {
         if (!search && !deletedView && !tablesView && chapter >= 0 && name != null) {
             val index = chapters.indexOfFirst { it.number == chapter }
-            BottomActionBar {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Row((if (showTools) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BarAction(label = "Previous", icon = R.drawable.ic_study_prev, enabled = index > 0,
                     onClick = { if (index > 0) openChapter(name, chapters[index - 1].number) }, modifier = Modifier.weight(1f))
                 McqButton(onClick = {
@@ -119,6 +124,23 @@ internal fun FactsBottomBar(frame: FactsFrame) = with(frame) {
                 BarAction(label = "Next", icon = R.drawable.ic_study_next, enabled = index < chapters.lastIndex,
                     onClick = { if (index < chapters.lastIndex) openChapter(name, chapters[index + 1].number) }, modifier = Modifier.weight(1f))
             }
+            }
+        }
+        if (showTools) BottomActionBar {
+            BarAction(label = "Search", icon = R.drawable.ic_facts_search, selected = search, modifier = Modifier.weight(1f),
+                onClick = { deletedView = false; search = true })
+            BarAction(label = "Tables", icon = R.drawable.ic_facts_tables, selected = tablesView || chapter == -2, modifier = Modifier.weight(1f), onClick = {
+                val from = book
+                search = false; deletedView = false; returnToSearch = false
+                chapter = -1; selectedTableName = null
+                tablesBookChoice = from; tablesView = true
+            })
+            BarAction(label = "≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70", glyph = "70", description = "Book sizes",
+                modifier = Modifier.weight(1f), onClick = { showSizes = true })
+            BarAction(label = "Focus", icon = R.drawable.ic_facts_focus, selected = focusChoice, enabled = chapter >= 0, modifier = Modifier.weight(1f),
+                onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() })
+            BarAction(label = "Menu", icon = R.drawable.ic_study_more, modifier = Modifier.weight(1f), onClick = { menu = true })
+        }
         }
     }
 }
@@ -148,12 +170,12 @@ internal fun FactsTopBar(frame: FactsFrame, onBack: () -> Unit) = with(frame) {
                     fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
-                val count = if (chapter >= 0 && book != null) {
-                    val bookFacts = byBook[book].orEmpty().filterNot { it.id in hidden }
-                    " · ${bookFacts.count { it.id in studiedIds }}/${bookFacts.size}"
-                } else ""
-                Text("R$round$count", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
+            val count = if (chapter >= 0 && book != null) {
+                val bookFacts = byBook[book].orEmpty().filterNot { it.id in hidden }
+                " · ${bookFacts.count { it.id in studiedIds }}/${bookFacts.size}"
+            } else ""
+            AssistChip(onClick = { menu = true }, label = { Text("R$round$count", maxLines = 1) })
             if (atRoot) com.mcqbooks.study.ui.common.SettingsGear()
             if (chapter != -1 && !search) BarAction(
                 label = if (hide) "Show" else "Hide",
@@ -161,17 +183,6 @@ internal fun FactsTopBar(frame: FactsFrame, onBack: () -> Unit) = with(frame) {
                 selected = hide,
                 onClick = { hide = !hide; repo.setHideMode(hide) },
             )
-            if (!search) BarAction(label = "Search", icon = R.drawable.ic_facts_search, onClick = { deletedView = false; search = true })
-            if (chapter == -1 && !tablesView && !search) BarAction(label = "Tables", icon = R.drawable.ic_facts_tables, onClick = { tablesBookChoice = book; tablesView = true })
-            if (chapter >= 0) BarAction(
-                label = "≈${kotlin.math.ceil(pagesUsed.values.sum()).toInt()}/70", glyph = "70",
-                description = "Book sizes", onClick = { showSizes = true },
-            )
-            if (chapter >= 0) BarAction(
-                label = "Focus", icon = R.drawable.ic_facts_focus, selected = focusChoice,
-                onClick = { focusChoice = !focusChoice; prefs.edit().putBoolean("focus_r$round", focusChoice).apply() },
-            )
-            BarAction(label = "Menu", icon = R.drawable.ic_study_more, onClick = { menu = true })
         }
     }
 }

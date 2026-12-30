@@ -143,7 +143,7 @@ internal fun ColumnScope.FactsSearchView(frame: FactsFrame) = with(frame) {
                             rtl = entry.cells.any { containsPersianArabic(it.rowName + it.colName + it.displayText()) },
                             onCellTap = { open() },
                         )
-                    } else ReaderFactLine(f, (index + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = open, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) })
+                    } else ReaderFactLine(f, (index + 1).toString(), hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = open, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) }, onStudiedClick = { tapStudied(f) })
                 }
             }
         }

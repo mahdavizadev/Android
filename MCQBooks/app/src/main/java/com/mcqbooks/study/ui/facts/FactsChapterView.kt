@@ -91,11 +91,14 @@ internal fun ColumnScope.FactsChapterView(frame: FactsFrame) = with(frame) {
                 if (line.topic != lastTopic) {
                     item("topic-${line.key}") {
                         val headingRtl = containsPersianArabic(line.topic)
-                        Text("${readerBidiText(line.topic, headingRtl)}   ${isolateLtr("p.${line.page}")}",
-                            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp),
-                            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
-                            textAlign = if (headingRtl) TextAlign.Right else TextAlign.Left,
-                            style = LocalTextStyle.current.copy(textDirection = if (headingRtl) TextDirection.Rtl else TextDirection.Ltr))
+                        Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp)) {
+                            Text("${readerBidiText(line.topic, headingRtl)}   ${isolateLtr("p.${line.page}")}",
+                                Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+                                textAlign = if (headingRtl) TextAlign.Right else TextAlign.Left,
+                                style = MaterialTheme.typography.titleMedium.copy(textDirection = if (headingRtl) TextDirection.Rtl else TextDirection.Ltr))
+                            HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                        }
                     }
                     val hiddenHere = if (focusOn) lines.count { it.topic == line.topic && it.tableTitle == null && it.key !in keptKeys } else 0
                     if (hiddenHere > 0) item("hidden-${line.key}") {
@@ -108,11 +111,11 @@ internal fun ColumnScope.FactsChapterView(frame: FactsFrame) = with(frame) {
                 if (visible) when {
                     line.fact != null -> item(line.key) {
                         val f = line.fact
-                        ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { tapStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) })
+                        ReaderFactLine(f, factNumbers[f.id]?.toString() ?: "•", hide, textSize, f.id in currentHard, f.id in wasHard, allMarked[f.id].orEmpty(), image = readerImages[f.id], onImageClick = { zoomedImage = it }, onTap = { tapStudied(f) }, on70 = { yes -> scope.launch { repo.setFinal70(f.id, yes) } }, onEdit = { editing = f }, onDelete = { deleting = f }, studied = isFactSequentiallyRead(f), canMarkStudied = canMarkFactStudied(f), onMarkStudied = { markStudied(f) }, onUnmarkStudied = { askUnmark(f) }, onToggleHard = { scope.launch { repo.toggleHard(f.id, round); refreshMarks() } }, onStudiedUpTo = { studiedUpTo(f) }, onStudiedClick = { tapStudied(f) })
                     }
                     line.tableTitle != null -> item(line.key) {
                         val rtl = tableRtl[line.tableKey] == true
-                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 val titleRtl = containsPersianArabic(line.tableTitle)
                                 Text(readerBidiText(line.tableTitle, titleRtl), Modifier.weight(1f),

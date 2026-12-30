@@ -137,6 +137,8 @@ internal class FactsUiState(private val vm: FactsReaderViewModel, initialHide: B
     var noReaderImage by mutableStateOf<Set<String>>(emptySet())
     var zoomedImage by mutableStateOf<String?>(null)
     var lastView by mutableStateOf("")
+    /** Set from Settings; only read when a PDF is made. */
+    var pdfFace: android.graphics.Typeface? = null
 }
 
 /** Keeps the same values across a screen rebuild as before. */

@@ -32,6 +32,7 @@ internal class FactsPrintPdfRenderer(
     private val selection: FactsPrintSelection = FactsPrintSelection.FINAL_70,
     private val imageLoader: (String) -> String? = { null },
     private val joinBooks: Boolean = false,
+    private val face: Typeface? = null,
 ) {
     init { require(textSizePt in 9..11) }
 
@@ -49,7 +50,7 @@ internal class FactsPrintPdfRenderer(
 
     private fun build(facts: List<FactEntity>, hardIds: Set<String>): Pair<PdfDocument, FactsFinal70PdfSummary> {
         val doc = PdfDocument()
-        val cursor = Cursor(doc, textSizePt)
+        val cursor = Cursor(doc, textSizePt, face)
         val lines = final70PdfFacts(facts)
         val cells = final70PdfTableCells(facts)
 
@@ -121,7 +122,7 @@ internal class FactsPrintPdfRenderer(
         cursor.image(bitmap, book, table)
     }
 
-    private class Cursor(private val doc: PdfDocument, private val bodySize: Int) {
+    private class Cursor(private val doc: PdfDocument, private val bodySize: Int, private val face: Typeface?) {
         companion object {
             const val W = 595
             const val H = 842
@@ -142,7 +143,7 @@ internal class FactsPrintPdfRenderer(
         private val chapters = linkedMapOf<String, MutableSet<Int>>()
         private var activeChapter: String? = null
         private val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.LTGRAY; strokeWidth = .55f }
-        private val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 9f; textAlign = Paint.Align.CENTER }
+        private val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 9f; textAlign = Paint.Align.CENTER; useFace(face, false) }
 
         private fun start() {
             pageCount++
@@ -203,7 +204,7 @@ internal class FactsPrintPdfRenderer(
             bold: Boolean,
             rtl: Boolean,
             alignRight: Boolean = false,
-        ): StaticLayout = buildPdfParagraphLayout(value, width, size, bold, rtl, alignRight)
+        ): StaticLayout = buildPdfParagraphLayout(value, width, size, bold, rtl, alignRight, face)
 
         private fun draw(
             value: CharSequence,
@@ -241,7 +242,7 @@ internal class FactsPrintPdfRenderer(
             val pagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 textSize = size
-                typeface = Typeface.DEFAULT_BOLD
+                useFace(face, true)
             }
             val pageWidth = pagePaint.measureText(pageLabel) + 8f
             val titleWidth = COL - 22f - pageWidth
@@ -274,7 +275,7 @@ internal class FactsPrintPdfRenderer(
             val colX = x()
             draw(content, colX, y, textWidth, bodySize.toFloat())
             val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.DKGRAY; textSize = 8.5f; textAlign = Paint.Align.RIGHT
+                color = Color.DKGRAY; textSize = 8.5f; textAlign = Paint.Align.RIGHT; useFace(face, false)
             }
             canvas!!.drawText(number.toString(), colX + COL - 2f, y + 9f, numberPaint)
             y += l.height + 5f
@@ -377,11 +378,12 @@ internal fun buildPdfParagraphLayout(
     bold: Boolean,
     rtl: Boolean,
     alignRight: Boolean = false,
+    face: Typeface? = null,
 ): StaticLayout {
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
         textSize = size
-        typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        useFace(face, bold)
     }
     return StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt().coerceAtLeast(30))
         .setAlignment(if (alignRight && !rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
@@ -393,3 +395,18 @@ internal fun buildPdfParagraphLayout(
 /** Display-only arrow direction correction for Persian RTL print paragraphs. */
 internal fun pdfDisplayText(value: String): String =
     if (containsPersianArabic(value)) value.replace("→", "←").replace("⇒", "⇐") else value
+
+/** The chosen app font in the PDF; null keeps the phone's font. The app fonts are variable fonts. */
+internal fun Paint.useFace(face: Typeface?, bold: Boolean) {
+    if (face == null) typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    else {
+        typeface = face
+        fontVariationSettings = if (bold) "'wght' 700" else "'wght' 400"
+    }
+}
+
+internal fun factsPdfTypeface(context: android.content.Context, font: com.mcqbooks.study.data.settings.AppFont): Typeface? = when (font) {
+    com.mcqbooks.study.data.settings.AppFont.VAZIRMATN -> context.resources.getFont(com.mcqbooks.study.R.font.vazirmatn)
+    com.mcqbooks.study.data.settings.AppFont.ESTEDAD -> context.resources.getFont(com.mcqbooks.study.R.font.estedad)
+    com.mcqbooks.study.data.settings.AppFont.PHONE -> null
+}

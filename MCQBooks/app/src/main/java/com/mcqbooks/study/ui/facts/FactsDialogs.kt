@@ -5,6 +5,7 @@ import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
 import com.mcqbooks.study.ui.common.McqTextButton
 import com.mcqbooks.study.ui.common.McqDialog
+import com.mcqbooks.study.ui.common.McqBottomSheet
 import com.mcqbooks.study.ui.common.SoftProgress
 import com.mcqbooks.study.ui.common.McqIcon
 import com.mcqbooks.study.ui.common.IconLabel
@@ -107,7 +108,7 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
                             }
                             pdfFacts = fullFacts
                             withContext(Dispatchers.IO) {
-                                FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(fullFacts, currentHard)
+                                FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(fullFacts, currentHard)
                             }
                         }
                         result.onSuccess { printSummary = it; printCounted = true }
@@ -122,21 +123,22 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
                 "Export Final 70 (JSON)" -> exportPicker.launch("MCQ-Books-Final-70.json")
                 "Book sizes (PAGES.txt)" -> pagesPicker.launch(arrayOf("text/*"))
                 "Add fact" -> adding = true
+                "Show book sizes" -> showSizes = true
                 "Add table row" -> addingTableRow = true
             }
         }
 
-        if (menu) McqDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+        if (menu) McqBottomSheet(onDismissRequest = { menu = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 listOf(
-                    "Study" to listOf("Round"),
-                    "Files" to listOf("Import", "Backup all", "Restore", "Export Final 70 (JSON)", "Book sizes (PAGES.txt)", "Copy report"),
-                    "Print" to listOf("Print / Save PDF"),
-                    "Edit" to listOf("Add fact", "Add table row", "Deleted"),
+                    "Reading" to listOf("Round", "Add fact", "Add table row", "Deleted"),
+                    "Print and export" to listOf("Print / Save PDF", "Export Final 70 (JSON)"),
+                    "Backup" to listOf("Import", "Backup all", "Restore", "Copy report"),
+                    "Book sizes" to listOf("Show book sizes", "Book sizes (PAGES.txt)"),
                 ).forEach { (group, actions) ->
                     Text(group, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                     actions.forEach { action -> McqTextButton(onClick = { menuAction(action) }) { Text(action) } }
-                    if (group == "Study") Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (group == "Reading") Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Text size $textSize", Modifier.padding(start = 12.dp))
                         fun resize(by: Int) { textSize = (textSize + by).coerceIn(14, 24); prefs.edit().putInt("text_size", textSize).apply() }
                         McqOutlinedButton(onClick = { resize(-2) }, enabled = textSize > 14) { Text("A−") }
@@ -145,7 +147,7 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
                     HorizontalDivider()
                 }
             }
-        }, confirmButton = { McqTextButton(onClick = { menu = false }) { Text("Close") } })
+        }
 
         if (showSizes) McqDialog(
             onDismissRequest = { showSizes = false },

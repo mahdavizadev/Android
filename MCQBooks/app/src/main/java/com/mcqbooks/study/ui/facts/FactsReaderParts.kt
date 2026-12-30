@@ -178,6 +178,7 @@ internal fun ReaderFactLine(
     studied: Boolean = false, canMarkStudied: Boolean = false, onMarkStudied: () -> Unit = {}, onUnmarkStudied: () -> Unit = {},
     onToggleHard: () -> Unit = {},
     onStudiedUpTo: () -> Unit = {},
+    onStudiedClick: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var revealed by remember(fact.id) { mutableStateOf(false) }
@@ -188,19 +189,18 @@ internal fun ReaderFactLine(
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (hide && !revealed) revealed = true else onTap() }, onLongClick = { menu = true }).padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
             SeventyButton(
-                if (studied) "✓$marker" else marker, selected = fact.displayFinal70(), partial = false,
+                marker, selected = fact.displayFinal70(), partial = false,
                 onClick = { on70(!fact.displayFinal70()) },
                 numberColor = if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(5.dp))
-            if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
-            Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = com.mcqbooks.study.ui.theme.McqType.mark, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
             Column(Modifier.weight(1f)) {
-                Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
+                Text(shown, fontSize = textSize.sp, lineHeight = (textSize * 1.75f).sp,
                     style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
                 image?.let { ReaderFactImage(it, null) { onImageClick(it) } }
-                if (rounds.isNotEmpty()) Text(rounds.joinToString(","), style = com.mcqbooks.study.ui.theme.McqType.mark, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FactMarks(fact.displayStars().coerceIn(1, 3), hard, wasHard, rounds)
             }
+            StudiedButton(studied, enabled = studied || canMarkStudied, onClick = onStudiedClick)
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -242,12 +242,11 @@ internal fun ReaderTableCell(
                 .padding(horizontal = 6.dp, vertical = if (label == null) 6.dp else 3.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(shown, modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 1).sp,
+            Text(shown, modifier = Modifier.fillMaxWidth(), fontSize = (textSize - 1).sp, lineHeight = ((textSize - 1) * 1.75f).sp,
                 style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                     textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
             image?.let { ReaderFactImage(it, 96.dp) { onImageClick(it) } }
-            if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, style = com.mcqbooks.study.ui.theme.McqType.mark)
-            if (rounds.isNotEmpty()) Text(rounds.joinToString(","), style = com.mcqbooks.study.ui.theme.McqType.mark, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FactMarks(0, hard, wasHard, rounds)
         }
     }
     DropdownMenu(menu, { menu = false }) {
@@ -296,5 +295,19 @@ internal fun ReaderField(
             label = label?.let { { Text(it) } },
             textStyle = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr),
         )
+    }
+}
+
+/** Stars, Hard and the Hard rounds: the same words and place under every fact, row and cell. */
+@Composable
+internal fun FactMarks(stars: Int, hard: Boolean, wasHard: Boolean, rounds: List<Int>) {
+    if (stars == 0 && !hard && !wasHard && rounds.isEmpty()) return
+    val style = com.mcqbooks.study.ui.theme.McqType.small
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (stars > 0) Text("★".repeat(stars), style = style, color = grey)
+        if (hard) Text("Hard", style = style, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+        else if (wasHard) Text("Was hard", style = style, color = grey)
+        if (rounds.isNotEmpty()) Text("#" + rounds.joinToString(","), style = style, color = grey)
     }
 }

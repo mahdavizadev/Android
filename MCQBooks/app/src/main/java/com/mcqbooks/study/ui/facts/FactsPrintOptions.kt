@@ -95,7 +95,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                                 scope.launch {
                                     val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
                                     pdfFacts = source
-                                    val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(size, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
+                                    val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(size, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
                                     result.onSuccess { printSummary = it; printCounted = true }
                                         .onFailure { message = it.message ?: "Could not count pages." }
                                 }
@@ -109,7 +109,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                             scope.launch {
                                 val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
                                 pdfFacts = source
-                                val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
+                                val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
                                 result.onSuccess { printSummary = it; printCounted = true }
                                     .onFailure { message = it.message ?: "Could not count pages." }
                             }
@@ -124,7 +124,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                                 scope.launch {
                                     val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
                                     pdfFacts = source
-                                    val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).measure(source, currentHard) } }
+                                    val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
                                     result.onSuccess { printSummary = it; printCounted = true }
                                         .onFailure { message = it.message ?: "Could not count pages." }
                                 }

@@ -135,6 +135,9 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
     val snackbar = remember { SnackbarHostState() }
     val studiedIds: Set<String> = remember(studiedMarks, round) { studiedMarks.filter { it.roundNumber == round }.mapTo(HashSet()) { it.factId } }
     val earlierIds: Set<String> = remember(studiedMarks, round) { studiedMarks.filter { it.roundNumber < round }.mapTo(HashSet()) { it.factId } }
+    val appFont by (context.applicationContext as McqApp).settings.appFont.collectAsStateWithLifecycle()
+    val face = remember(appFont) { factsPdfTypeface(context, appFont) }
+    SideEffect { ui.pdfFace = face }
     val readerState = rememberLazyListState()
     val searchState = rememberLazyListState()
 
@@ -381,7 +384,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
             scope.launch(Dispatchers.IO) {
                 val result = runCatching {
                     val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
-                    output.use { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks).write(sourceFacts, currentHard, it) }
+                    output.use { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = ui.pdfFace).write(sourceFacts, currentHard, it) }
                 }
                 withContext(Dispatchers.Main) {
                     pdfFacts = null
@@ -520,7 +523,8 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
             FactsBottomBar(frame)
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             FactsTopBar(frame, onBack)
             when {
                 deletedView -> FactsDeletedView(frame)
@@ -530,6 +534,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                 chapter == -1 && book != null -> FactsChapterList(frame)
                 else -> FactsChapterView(frame)
             }
+        }
         }
     }
 

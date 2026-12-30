@@ -11,7 +11,10 @@ fi
 
 adb install -r "$APK"
 adb shell pm path com.mcqbooks.study | grep -q '^package:'
+adb logcat -G 16M || true
 gradle -p MCQBooks :app:connectedDebugAndroidTest :facts-regex-test:connectedDebugAndroidTest --stacktrace
+# Page counts of the same sample with each PDF font, shown on the build page.
+adb logcat -d -s FACTS_PAGES:I | grep "lines=" | sed "s/.*FACTS_PAGES: */::notice::PDF pages /" || true
 
 # targetContext writes to the main app package, not the .test package.
 # PNG collection is optional: instrumentation assertions already validated the PDF.

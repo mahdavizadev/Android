@@ -101,14 +101,18 @@ internal fun FactsFrame.TableRow(number: String, name: String, columns: List<Str
         )
     }
     val rowName: @Composable (Modifier) -> Unit = { modifier ->
+      Column(modifier) {
         val nameRtl = containsPersianArabic(name)
-        Text(readerBidiText(name, nameRtl), modifier.padding(horizontal = 6.dp, vertical = 6.dp), fontSize = (textSize - 1).sp,
+        Text(readerBidiText(name, nameRtl), Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), fontSize = (textSize - 1).sp,
             fontWeight = FontWeight.SemiBold,
             style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (nameRtl) TextDirection.Rtl else TextDirection.Ltr),
             color = if (rowStudied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        Box(Modifier.padding(horizontal = 6.dp)) { FactMarks(cells.maxOf { it.displayStars() }.coerceIn(1, 3), false, false, emptyList()) }
+      }
     }
     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        val shaded = (number.toIntOrNull() ?: 1) % 2 == 0
+        Column(Modifier.fillMaxWidth().background(if (shaded) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.background).padding(vertical = 2.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 SeventyButton(number, selected = all70, partial = cells.any { it.displayFinal70() },
                     onClick = { scope.launch { repo.setFinal70(cells.map { it.id }, !all70) } })

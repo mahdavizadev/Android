@@ -111,4 +111,21 @@ class FactsPrintPdfRendererInstrumentedTest {
         assertTrue(summary.tablePages >= 1)
         assertEquals("Before the answer after", stripHiddenFactMarkup("Before {{the answer}} after"))
     }
+
+    @Test
+    fun pageCountsWithTheChosenFont() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val long = "در بیمار مبتلا به hypoxemia، مقدار PaCO2 و A-a gradient باید بررسی شود. "
+        val sample = (1..400).map { fact("l$it", long.repeat(1 + it % 3), it.toLong(), page = 1 + it / 20) } +
+            (1..120).map { fact("c$it", "Low PaCO2 و درمان", 1000L + it, "Table ${it / 30}", "Row ${(it - 1) / 3}", "Col ${it % 3}") }
+        fun count(font: com.mcqbooks.study.data.settings.AppFont) = FactsPrintPdfRenderer(
+            10, FactsPrintSelection.BOTH, face = factsPdfTypeface(context, font),
+        ).measure(sample, emptySet())
+        val line = com.mcqbooks.study.data.settings.AppFont.entries.joinToString("; ") {
+            val c = count(it)
+            assertTrue(c.totalPages > 0)
+            "$it lines=${c.final70Pages} tables=${c.tablePages} total=${c.totalPages}"
+        }
+        android.util.Log.i("FACTS_PAGES", line)
+    }
 }
