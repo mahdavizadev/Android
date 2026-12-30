@@ -76,6 +76,17 @@ data class SessionOptions(
     }
 }
 
+/** The "All" choice: every question of the selection, also those done this round. */
+fun SessionOptions.allQuestions(): SessionOptions = SessionOptions(
+    chapters = chapters,
+    shuffled = shuffled,
+    roundNumber = roundNumber,
+    divisor = divisor,
+    skipDone = false,
+)
+
+val SessionOptions.isAll: Boolean get() = this == allQuestions()
+
 fun chaptersToText(chapters: Set<Int>): String = chapters.sorted().joinToString(",")
 
 fun chaptersFromText(text: String): Set<Int> =

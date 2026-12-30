@@ -76,6 +76,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as McqApp
     private val database = app.database
     private val bookId = MutableStateFlow<Long?>(null)
+    private val choicePrefs = application.getSharedPreferences("session_choice", android.content.Context.MODE_PRIVATE)
 
     val haptics: StateFlow<Boolean> = app.settings.haptics
     suspend fun starEvents(bookId: Long): List<StarEventEntity> = database.studyRoundDao().allStarEvents(bookId)
@@ -505,12 +506,16 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         bookId.value = id
     }
 
-    /** The filters used last for this chapter selection, so resuming is one tap. */
-    suspend fun lastOptions(bookId: Long, chapters: Set<Int>): SessionOptions {
-        val latest = database.sessionStateDao().latest(bookId, chaptersToText(chapters))
+    /**
+     * What was started last anywhere in the app, else (first time) for this chapter selection.
+     * Null when nothing was started yet.
+     */
+    suspend fun lastOptions(bookId: Long, chapters: Set<Int>): SessionOptions? {
+        val key = choicePrefs.getString("last_choice", null)
+            ?: database.sessionStateDao().latest(bookId, chaptersToText(chapters))?.mode
+            ?: return null
         val roundNumber = database.studyRoundDao().latest(bookId)?.roundNumber ?: 1
-        return (latest?.let { SessionOptions.fromKey(it.mode) } ?: SessionOptions(chapters = chapters))
-            .copy(roundNumber = roundNumber)
+        return SessionOptions.fromKey(key).copy(chapters = chapters, roundNumber = roundNumber)
     }
 
     /** The saved session for exactly these options, else the last one used for this chapter selection. */
@@ -545,6 +550,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             val ids = sessionIds(questions, roundDao.allStarEvents(bookId), done, options, seed)
             if (ids.isEmpty()) return@launch
             saveSession(bookId, options, seed, ids, index = 0)
+            choicePrefs.edit().putString("last_choice", options.key()).apply()
             onReady(options.key())
         }
     }

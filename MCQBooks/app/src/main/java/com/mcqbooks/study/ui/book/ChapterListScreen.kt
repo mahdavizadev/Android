@@ -1,7 +1,6 @@
 package com.mcqbooks.study.ui.book
 
 import com.mcqbooks.study.ui.common.McqButton
-import com.mcqbooks.study.ui.common.McqOutlinedButton
 import com.mcqbooks.study.ui.common.McqTextButton
 import com.mcqbooks.study.ui.common.McqDialog
 import com.mcqbooks.study.ui.common.McqTopBar
@@ -16,6 +15,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,8 +34,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -249,7 +252,7 @@ fun ChapterListScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(Dimens.md),
-            verticalArrangement = Arrangement.spacedBy(Dimens.md),
+            verticalArrangement = Arrangement.spacedBy(Dimens.xs),
         ) {
             if (engineState !is EngineState.Idle) {
                 item(key = "engine-status") {
@@ -273,7 +276,7 @@ fun ChapterListScreen(
                 return@LazyColumn
             }
             item(key = "whole") {
-                HeroCard(
+                BookSummaryHeader(
                     found = totalFound,
                     seen = totalSeen,
                     starred = totalStarred,
@@ -310,7 +313,7 @@ fun ChapterListScreen(
                 }
             }
             items(chapterList, key = { it.chapter }) { summary ->
-                ChapterCard(
+                ChapterRow(
                     summary = summary,
                     checked = if (selecting) summary.chapter in selected else null,
                     onClick = {
@@ -486,9 +489,9 @@ fun ChapterListScreen(
 private fun chapterTitle(chapter: Int): String =
     if (chapter == com.mcqbooks.study.data.exam.EXAM_CHAPTER) "From exams" else if (chapter == 0) stringResource(R.string.ui_chapter_zero) else stringResource(R.string.chapter, chapter)
 
-/** The hero of the screen: the whole book at a glance and the one primary action. */
+/** The whole book at a glance, with the one main action. */
 @Composable
-private fun HeroCard(
+private fun BookSummaryHeader(
     found: Int,
     seen: Int,
     starred: Int,
@@ -499,75 +502,50 @@ private fun HeroCard(
     onStudy: () -> Unit,
     onStartRound: () -> Unit,
 ) {
-    val shownFound = rememberAnimatedInt(found)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.sm),
+        verticalArrangement = Arrangement.spacedBy(Dimens.xs),
     ) {
-        Column(
-            modifier = Modifier.padding(Dimens.lg),
-            verticalArrangement = Arrangement.spacedBy(Dimens.sm),
-        ) {
-            Text(
-                text = shownFound.toString(),
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.ui_questions_word),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SoftProgress(if (found == 0) 0f else seen.toFloat() / found)
-            Text(
-                text = "Never seen: ${coverage.neverSeen} of ${coverage.total}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "Round $roundNumber · starred done ${coverage.starredDone}/${coverage.starred}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            StatusPill(
-                text = stringResource(R.string.ui_starred_count, starred),
-                icon = R.drawable.ic_ui_star,
-                tone = PillTone.Neutral,
-            )
-            if (chapterCount > 0) {
-                if (verified >= chapterCount) {
-                    StatusPill(
-                        text = stringResource(R.string.ui_all_verified),
-                        icon = R.drawable.ic_ui_check,
-                        tone = PillTone.Success,
-                    )
-                } else {
-                    StatusPill(
-                        text = stringResource(R.string.ui_chapters_verified, verified, chapterCount),
-                        icon = R.drawable.ic_ui_info,
-                        tone = PillTone.Neutral,
-                    )
-                }
+        Text(
+            text = "$found ${stringResource(R.string.ui_questions_word)} · ${stringResource(R.string.ui_starred_count, starred)}",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        SoftProgress(if (found == 0) 0f else seen.toFloat() / found, Modifier.height(4.dp))
+        Text(
+            text = "Never seen: ${coverage.neverSeen} of ${coverage.total}\nRound $roundNumber · starred done ${coverage.starredDone}/${coverage.starred}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (chapterCount > 0) {
+            if (verified >= chapterCount) {
+                StatusPill(
+                    text = stringResource(R.string.ui_all_verified),
+                    icon = R.drawable.ic_ui_check,
+                    tone = PillTone.Success,
+                )
+            } else {
+                StatusPill(
+                    text = stringResource(R.string.ui_chapters_verified, verified, chapterCount),
+                    icon = R.drawable.ic_ui_info,
+                    tone = PillTone.Neutral,
+                )
             }
-            McqButton(
-                onClick = onStudy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Dimens.sm)
-                    .heightIn(min = 56.dp),
-            ) { Text(stringResource(R.string.ui_study_whole), style = MaterialTheme.typography.titleMedium) }
-            McqOutlinedButton(
-                onClick = onStartRound,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text("Start round ${roundNumber + 1}") }
         }
+        McqButton(
+            onClick = onStudy,
+            modifier = Modifier.fillMaxWidth().padding(top = Dimens.xs),
+        ) { Text(stringResource(R.string.ui_study_whole), style = MaterialTheme.typography.titleMedium) }
+        McqTextButton(
+            onClick = onStartRound,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) { Text("Start round ${roundNumber + 1}") }
     }
 }
 
 /** One chapter. [checked] is null outside selection mode. */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ChapterCard(
+private fun ChapterRow(
     summary: ChapterSummary,
     checked: Boolean?,
     onClick: () -> Unit,
@@ -581,54 +559,61 @@ private fun ChapterCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     val found = rememberAnimatedInt(summary.detected)
-    val shape = RoundedCornerShape(Dimens.corner)
-    val container = if (checked == true) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
-    Card(
+    val selectedColor = if (checked == true) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        colors = CardDefaults.cardColors(containerColor = container),
+            .clip(RoundedCornerShape(Dimens.cornerSm))
+            .background(selectedColor)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(start = Dimens.sm, top = Dimens.xs),
     ) {
-        Column(
-            modifier = Modifier.padding(Dimens.md),
-            verticalArrangement = Arrangement.spacedBy(Dimens.sm),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.md),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(Dimens.cornerSm))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
+            Text(
+                text = summary.chapter.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.widthIn(min = 32.dp).padding(top = Dimens.xs),
+            )
+            Column(Modifier.weight(1f).padding(top = Dimens.xs), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+                Text(chapterTitle(summary.chapter), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = if (summary.actual != null) {
+                        stringResource(R.string.ui_counter_of, found, summary.actual)
+                    } else {
+                        stringResource(R.string.book_questions, found)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SoftProgress(
+                    if (summary.detected == 0) 0f else summary.seen.toFloat() / summary.detected,
+                    Modifier.height(4.dp),
+                )
+                if (coverage != null) {
                     Text(
-                        text = summary.chapter.toString(),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(chapterTitle(summary.chapter), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = if (summary.actual != null) {
-                            stringResource(R.string.ui_counter_of, found, summary.actual)
-                        } else {
-                            stringResource(R.string.book_questions, found)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "${coverage.neverSeen} never seen · starred done ${coverage.starredDone}/${coverage.starred}",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.xs),
+                ) {
+                    ChapterStatusPill(summary, textOnly)
+                    if (summary.flagged > 0) {
+                        StatusPill(stringResource(R.string.ui_flagged, summary.flagged), R.drawable.ic_ui_warning, PillTone.Warning)
+                    }
+                    if (!textOnly && summary.noAnswer > 0) {
+                        StatusPill(stringResource(R.string.ui_no_answer_count, summary.noAnswer), R.drawable.ic_ui_info, PillTone.Neutral)
+                    }
+                }
+            }
                 if (checked != null) {
                     Checkbox(checked = checked, onCheckedChange = { onClick() })
                 } else {
@@ -673,36 +658,7 @@ private fun ChapterCard(
                     }
                 }
             }
-            ChapterStatusPill(summary, textOnly)
-            SoftProgress(if (summary.detected == 0) 0f else summary.seen.toFloat() / summary.detected)
-            if (coverage != null) {
-                Text(
-                    text = "${coverage.neverSeen} never seen · starred done ${coverage.starredDone}/${coverage.starred}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val flaggedText = if (summary.flagged > 0) {
-                stringResource(R.string.ui_flagged, summary.flagged)
-            } else {
-                null
-            }
-            val noAnswerText = if (!textOnly && summary.noAnswer > 0) {
-                stringResource(R.string.ui_no_answer_count, summary.noAnswer)
-            } else {
-                null
-            }
-            if (flaggedText != null || noAnswerText != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                    if (flaggedText != null) {
-                        StatusPill(flaggedText, R.drawable.ic_ui_warning, PillTone.Warning)
-                    }
-                    if (noAnswerText != null) {
-                        StatusPill(noAnswerText, R.drawable.ic_ui_info, PillTone.Neutral)
-                    }
-                }
-            }
-        }
+        HorizontalDivider(Modifier.padding(top = Dimens.sm), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

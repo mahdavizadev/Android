@@ -47,6 +47,8 @@ import com.mcqbooks.study.data.session.SessionOptions
 import com.mcqbooks.study.data.session.StarHistoryFilter
 import com.mcqbooks.study.data.session.StarHistorySort
 import com.mcqbooks.study.data.session.StudyPick
+import com.mcqbooks.study.data.session.allQuestions
+import com.mcqbooks.study.data.session.isAll
 import com.mcqbooks.study.data.session.chaptersToText
 import com.mcqbooks.study.data.session.coverageOf
 import com.mcqbooks.study.data.session.sessionIds
@@ -69,22 +71,27 @@ fun SessionSheet(
     val doneIds = current?.doneIds.orEmpty()
 
     var optionsKey by rememberSaveable(chaptersToText(chapters)) { mutableStateOf<String?>(null) }
+    var showMore by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(chapters) {
         if (optionsKey != null) return@LaunchedEffect
-        val last = viewModel.lastOptions(bookId, chapters)
-        val pick = when {
-            last.pick != StudyPick.FILTERS -> last.pick
-            questions.any { (chapters.isEmpty() || it.chapter in chapters) && it.starred } -> StudyPick.STARRED
-            else -> StudyPick.NOT_SEEN
-        }
-        optionsKey = last.copy(pick = pick).key()
+        val events = viewModel.starEvents(bookId)
+        fun usable(choice: SessionOptions) =
+            sessionIds(questions, events, doneIds, choice.copy(roundNumber = roundNumber), seed = 0L).isNotEmpty()
+
+        val base = SessionOptions(chapters = chapters, roundNumber = roundNumber)
+        // The last choice, unless it has nothing to show here.
+        val chosen = viewModel.lastOptions(bookId, chapters)?.takeIf(::usable)
+            ?: listOf(base.copy(pick = StudyPick.STARRED), base.copy(pick = StudyPick.NOT_SEEN))
+                .firstOrNull(::usable)
+            ?: base.allQuestions()
+        showMore = chosen.pick == StudyPick.RANDOM || (chosen.pick == StudyPick.FILTERS && !chosen.isAll)
+        optionsKey = chosen.key()
     }
     val key = optionsKey ?: return
     val options = SessionOptions.fromKey(key).copy(roundNumber = roundNumber)
 
     var resume by remember { mutableStateOf<ResumableSession?>(null) }
     var starEvents by remember { mutableStateOf(emptyList<StarEventEntity>()) }
-    var showMore by rememberSaveable { mutableStateOf(false) }
     var showChapters by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(options.key(), doneIds) {
         starEvents = viewModel.starEvents(bookId)
@@ -96,12 +103,15 @@ fun SessionSheet(
     val starredCount = remember(questions, doneIds, key) { countOf(options.copy(pick = StudyPick.STARRED)) }
     val notSeenCount = remember(questions, doneIds, key) { countOf(options.copy(pick = StudyPick.NOT_SEEN)) }
     val randomCount = remember(questions, doneIds, key) { countOf(options.copy(pick = StudyPick.RANDOM)) }
-    val filterCount = remember(questions, doneIds, key, starEvents) { countOf(options.copy(pick = StudyPick.FILTERS)) }
+    // What "Use these filters" would start. Never the same thing as "All".
+    val filtersChoice = options.copy(pick = StudyPick.FILTERS).let { if (it.isAll) it.copy(skipDone = true) else it }
+    val filterCount = remember(questions, doneIds, key, starEvents) { countOf(filtersChoice) }
+    val allCount = remember(questions, doneIds, key, starEvents) { countOf(options.allQuestions()) }
     val count = when (options.pick) {
         StudyPick.STARRED -> starredCount
         StudyPick.NOT_SEEN -> notSeenCount
         StudyPick.RANDOM -> randomCount
-        StudyPick.FILTERS -> filterCount
+        StudyPick.FILTERS -> if (options.isAll) allCount else filterCount
     }
     val coverage = remember(questions, doneIds) { coverageOf(questions, chapters, doneIds) }
 
@@ -138,6 +148,21 @@ fun SessionSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
+                resume?.let { saved ->
+                    // Resuming keeps the saved list and order, even if the choices now match differently.
+                    McqOutlinedButton(
+                        onClick = { onStudy(saved.key) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Resume ${pickName(saved.options)} (${saved.position} / ${saved.size})") }
+                }
+
+                Text("Show first", style = MaterialTheme.typography.titleSmall)
+                ChoiceRow(
+                    title = "All",
+                    note = "Every question here",
+                    count = allCount,
+                    selected = options.isAll,
+                ) { change(options.allQuestions()) }
                 ChoiceRow(
                     title = "Starred",
                     note = when {
@@ -154,28 +179,6 @@ fun SessionSheet(
                     count = notSeenCount,
                     selected = options.pick == StudyPick.NOT_SEEN,
                 ) { change(options.copy(pick = StudyPick.NOT_SEEN)) }
-                ChoiceRow(
-                    title = "Random 1:${options.divisor}",
-                    note = "Non-starred, least answered first, per chapter",
-                    count = randomCount,
-                    selected = options.pick == StudyPick.RANDOM,
-                ) { change(options.copy(pick = StudyPick.RANDOM)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                    (2..4).forEach { n ->
-                        FilterChip(
-                            selected = options.pick == StudyPick.RANDOM && options.divisor == n,
-                            onClick = { change(options.copy(pick = StudyPick.RANDOM, divisor = n)) },
-                            label = { Text("1:$n") },
-                        )
-                    }
-                }
-                val byCount = coverage.nonStarredByCount
-                Text(
-                    "Non-starred answered:  0× ${byCount[0]}  ·  1× ${byCount[1]}  ·  2× ${byCount[2]}  ·  3+× ${byCount[3]}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                     FilterChip(
                         selected = !options.shuffled,
@@ -188,31 +191,39 @@ fun SessionSheet(
                         label = { Text(stringResource(R.string.shuffled)) },
                     )
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                    McqTextButton(onClick = { showMore = !showMore }) { Text(if (showMore) "Hide filters" else "More filters") }
-                    McqTextButton(onClick = { showChapters = !showChapters }) { Text(if (showChapters) "Hide chapters" else "By chapter") }
-                }
-
-                if (showChapters) {
-                    questions.filter { chapters.isEmpty() || it.chapter in chapters }.groupBy { it.chapter }.toSortedMap()
-                        .forEach { (chapter, rows) ->
-                            val done = rows.count { it.questionId in doneIds }
-                            Text(
-                                "Chapter $chapter: $done/${rows.size} done this round",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                McqTextButton(onClick = { showMore = !showMore }) {
+                    Text(if (showMore) "Hide options" else "More options")
                 }
 
                 if (showMore) {
                     ChoiceRow(
+                        title = "Random 1:${options.divisor}",
+                        note = "Non-starred, least answered first, per chapter",
+                        count = randomCount,
+                        selected = options.pick == StudyPick.RANDOM,
+                    ) { change(options.copy(pick = StudyPick.RANDOM)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
+                        (2..4).forEach { n ->
+                            FilterChip(
+                                selected = options.pick == StudyPick.RANDOM && options.divisor == n,
+                                onClick = { change(options.copy(pick = StudyPick.RANDOM, divisor = n)) },
+                                label = { Text("1:$n") },
+                            )
+                        }
+                    }
+                    val byCount = coverage.nonStarredByCount
+                    Text(
+                        "Non-starred answered:  0× ${byCount[0]}  ·  1× ${byCount[1]}  ·  2× ${byCount[2]}  ·  3+× ${byCount[3]}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    ChoiceRow(
                         title = "Use these filters",
                         note = if (options.skipDone) "Leaves out what is done this round" else "Includes what is done this round",
                         count = filterCount,
-                        selected = options.pick == StudyPick.FILTERS,
-                    ) { change(options.copy(pick = StudyPick.FILTERS)) }
+                        selected = options.pick == StudyPick.FILTERS && !options.isAll,
+                    ) { change(filtersChoice) }
                     SwitchRow("Leave out done this round", options.skipDone) { filter(options.copy(skipDone = it)) }
 
                     Text("Fixed groups", style = MaterialTheme.typography.titleSmall)
@@ -308,6 +319,20 @@ fun SessionSheet(
                             )
                         }
                     }
+                    McqTextButton(onClick = { showChapters = !showChapters }) {
+                        Text(if (showChapters) "Hide chapters" else "By chapter")
+                    }
+                    if (showChapters) {
+                        questions.filter { chapters.isEmpty() || it.chapter in chapters }.groupBy { it.chapter }.toSortedMap()
+                            .forEach { (chapter, rows) ->
+                                val done = rows.count { it.questionId in doneIds }
+                                Text(
+                                    "Chapter $chapter: $done/${rows.size} done this round",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                    }
                 }
             }
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
@@ -318,19 +343,11 @@ fun SessionSheet(
                     verticalArrangement = Arrangement.spacedBy(Dimens.xs),
                 ) {
                     val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    val buttonShape = RoundedCornerShape(Dimens.cornerSm)
                     McqButton(
                         onClick = { viewModel.start(bookId, options, onStudy) },
                         enabled = count > 0,
                         modifier = buttonModifier,
-                    ) { Text("Start new · $count", style = MaterialTheme.typography.titleMedium) }
-                    resume?.let { saved ->
-                        // Resuming keeps the saved list and order, even if the choices now match differently.
-                        McqOutlinedButton(
-                            onClick = { onStudy(saved.key) },
-                            modifier = buttonModifier,
-                        ) { Text("Resume ${pickName(saved.options)} (${saved.position} / ${saved.size})") }
-                    }
+                    ) { Text("Start ($count)", style = MaterialTheme.typography.titleMedium) }
                 }
             }
         }
@@ -341,7 +358,7 @@ private fun pickName(options: SessionOptions): String = when (options.pick) {
     StudyPick.STARRED -> "Starred"
     StudyPick.NOT_SEEN -> "Not seen"
     StudyPick.RANDOM -> "Random 1:${options.divisor}"
-    StudyPick.FILTERS -> "last session"
+    StudyPick.FILTERS -> if (options.isAll) "All" else "last session"
 }
 
 @Composable
