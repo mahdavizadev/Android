@@ -51,7 +51,7 @@ fun TodayCard(
     LaunchedEffect(bookCount) { model.refresh() }
     val today = summary ?: return
 
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Dimens.md), Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Dimens.sm), Alignment.CenterHorizontally) {
         Ring(today)
         if (today.total == 0) {
             Text("Nothing planned today. Open Adjust today and tap More.")
@@ -102,9 +102,9 @@ private fun Ring(today: TodaySummary) {
     )
     val empty = MaterialTheme.colorScheme.surfaceContainerHighest
     val left = today.total - today.done
-    Box(Modifier.size(220.dp), Alignment.Center) {
+    Box(Modifier.size(180.dp), Alignment.Center) {
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "${today.done} done, $left left" }) {
-            val width = 16.dp.toPx()
+            val width = 14.dp.toPx()
             val box = Size(size.width - width, size.height - width)
             val corner = Offset(width / 2, width / 2)
             val stroke = Stroke(width)
@@ -144,7 +144,7 @@ private fun Ring(today: TodaySummary) {
 @Composable
 private fun PlanRow(title: String, note: String?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = Dimens.sm),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = Dimens.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

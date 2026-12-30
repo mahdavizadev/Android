@@ -180,8 +180,8 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = Dimens.md, end = Dimens.md, top = Dimens.sm, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(Dimens.md),
+            contentPadding = PaddingValues(start = Dimens.md, end = Dimens.md, top = Dimens.sm, bottom = if (todayTab) Dimens.sm else 112.dp),
+            verticalArrangement = Arrangement.spacedBy(if (todayTab) Dimens.sm else Dimens.md),
         ) {
             item(key = "header") {
                 TabHeader(if (todayTab) "Today" else "Books") {
@@ -641,13 +641,13 @@ private fun ContinueStudyingCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 Text(
                     text = "Continue studying",
