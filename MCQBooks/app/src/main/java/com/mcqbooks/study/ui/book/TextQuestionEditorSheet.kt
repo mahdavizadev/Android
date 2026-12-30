@@ -1,5 +1,10 @@
 package com.mcqbooks.study.ui.book
 
+import androidx.compose.ui.res.stringResource
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.StepTitle
+import com.mcqbooks.study.ui.common.FullScreenForm
+import androidx.compose.ui.platform.LocalContext
 import com.mcqbooks.study.ui.common.McqOutlinedButton
 import com.mcqbooks.study.ui.common.McqTextButton
 import com.mcqbooks.study.ui.common.McqDialog
@@ -79,6 +84,7 @@ fun TextQuestionEditorSheet(
     var aiImportOpen by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     suspend fun reload() { rows = viewModel.allTextQuestions(bookId) }
     LaunchedEffect(bookId, initialQuestionId) {
@@ -164,31 +170,12 @@ fun TextQuestionEditorSheet(
     }
 
     if (editing != null || adding) {
-        McqDialog(
-            onDismissRequest = { editing = null; adding = false },
-            title = { Text(if (adding) "Add question" else "Edit question ${editing?.number}") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                    if (adding) OutlinedTextField(value = numberText, onValueChange = { numberText = it.filter(Char::isDigit).take(5) }, label = { Text("Question number") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = stem, onValueChange = { stem = it }, label = { Text("Question") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-                    OutlinedTextField(value = optionA, onValueChange = { optionA = it }, label = { Text("الف") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = optionB, onValueChange = { optionB = it }, label = { Text("ب") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = optionC, onValueChange = { optionC = it }, label = { Text("ج") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = optionD, onValueChange = { optionD = it }, label = { Text("د") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text("Source") }, modifier = Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        McqTextButton(onClick = { answerMenu = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "Correct answer: ${answer ?: "None"}", end = true) }
-                        DropdownMenu(expanded = answerMenu, onDismissRequest = { answerMenu = false }) {
-                            DropdownMenuItem(text = { Text("None") }, onClick = { answer = null; answerMenu = false })
-                            answerChoices.forEach { letter -> DropdownMenuItem(text = { Text(letter) }, onClick = { answer = letter; answerMenu = false }) }
-                        }
-                    }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
-            },
-            confirmButton = {
-                McqTextButton(onClick = {
-                    val chapter = selectedChapter ?: return@McqTextButton
+        FullScreenForm(
+            title = if (adding) stringResource(R.string.settings_add_question_title) else stringResource(R.string.editor_edit_title, editing?.number ?: 0),
+            onClose = { editing = null; adding = false },
+            bottom = {
+                McqButton(modifier = Modifier.fillMaxWidth(), enabled = stem.isNotBlank(), onClick = {
+                    val chapter = selectedChapter ?: return@McqButton
                     scope.launch {
                         runCatching {
                             if (adding) viewModel.addTextQuestion(
@@ -199,28 +186,36 @@ fun TextQuestionEditorSheet(
                                 listOf("الف" to optionA, "ب" to optionB, "ج" to optionC, "د" to optionD), source, answer,
                             )
                         }.onSuccess { editing = null; adding = false; error = null; reload() }
-                            .onFailure { error = it.message ?: "Could not save question" }
+                            .onFailure { error = it.message ?: context.getString(R.string.editor_save_error) }
                     }
-                }, enabled = stem.isNotBlank()) { Text("Save") }
+                }) { Text(stringResource(R.string.common_save)) }
             },
-            dismissButton = { McqTextButton(onClick = { editing = null; adding = false }) { Text("Cancel") } },
-        )
+        ) {
+            if (adding) OutlinedTextField(value = numberText, onValueChange = { numberText = it.filter(Char::isDigit).take(5) }, label = { Text("Question number") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = stem, onValueChange = { stem = it }, label = { Text("Question") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            OutlinedTextField(value = optionA, onValueChange = { optionA = it }, label = { Text("الف") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = optionB, onValueChange = { optionB = it }, label = { Text("ب") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = optionC, onValueChange = { optionC = it }, label = { Text("ج") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = optionD, onValueChange = { optionD = it }, label = { Text("د") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text("Source") }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                McqTextButton(onClick = { answerMenu = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "Correct answer: ${answer ?: "None"}", end = true) }
+                DropdownMenu(expanded = answerMenu, onDismissRequest = { answerMenu = false }) {
+                    DropdownMenuItem(text = { Text("None") }, onClick = { answer = null; answerMenu = false })
+                    answerChoices.forEach { letter -> DropdownMenuItem(text = { Text(letter) }, onClick = { answer = letter; answerMenu = false }) }
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
     }
 
     if (aiImportOpen) {
-        McqDialog(
-            onDismissRequest = { aiImportOpen = false },
-            title = { Text("Import AI-generated questions") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                    Text("Paste the JSON returned by your AI. Questions are inserted starting at the next available number.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(value = aiJson, onValueChange = { aiJson = it }, label = { Text("AI JSON response") }, modifier = Modifier.fillMaxWidth(), minLines = 8)
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
-            },
-            confirmButton = {
-                McqTextButton(onClick = {
-                    val chapter = selectedChapter ?: return@McqTextButton
+        FullScreenForm(
+            title = stringResource(R.string.ai_title),
+            onClose = { aiImportOpen = false; error = null },
+            bottom = {
+                McqButton(modifier = Modifier.fillMaxWidth(), enabled = aiJson.isNotBlank(), onClick = {
+                    val chapter = selectedChapter ?: return@McqButton
                     scope.launch {
                         runCatching {
                             val root = JSONObject(aiJson.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
@@ -253,12 +248,16 @@ fun TextQuestionEditorSheet(
                                 nextNumber++
                             }
                         }.onSuccess { aiJson = ""; aiImportOpen = false; error = null; reload() }
-                            .onFailure { error = it.message ?: "Could not import AI questions" }
+                            .onFailure { error = it.message ?: context.getString(R.string.editor_import_error) }
                     }
-                }, enabled = aiJson.isNotBlank()) { Text("Import questions") }
+                }) { Text(stringResource(R.string.ai_import)) }
             },
-            dismissButton = { McqTextButton(onClick = { aiImportOpen = false; error = null }) { Text("Cancel") } },
-        )
+        ) {
+            StepTitle(1, stringResource(R.string.ai_step1))
+            StepTitle(2, stringResource(R.string.ai_step2))
+            OutlinedTextField(value = aiJson, onValueChange = { aiJson = it }, label = { Text("AI JSON response") }, modifier = Modifier.fillMaxWidth(), minLines = 8)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
     }
 
     deleting?.let { question ->

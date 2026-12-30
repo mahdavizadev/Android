@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="md_title">Expected chapter counts</string>
+    <string name="md_choose">Choose the file</string>
+    <string name="md_skip">Skip counts and choose the file</string>
+    <string name="md_intro">The import is checked against these numbers. Skip if you do not know them.</string>
+    <string name="md_step1">How many chapters?</string>
+    <string name="md_chapters">Chapters</string>
+    <string name="md_step2">How many questions in each chapter?</string>
+    <string name="md_per_chapter">Questions per chapter, with commas: 20,25,18</string>
+    <string name="md_error">The numbers do not match. Enter one question count for each chapter, with commas between them.</string>
+    <string name="md_step3">Choose the file with the button below.</string>
+    <string name="map_read_error">The chapter list could not be read. Ask the AI for the complete JSON again and paste all of it.</string>
+    <string name="map_review_title">Review chapter boundaries</string>
+    <string name="map_title">Map the chapters</string>
+    <string name="map_confirm">Confirm and extract</string>
+    <string name="map_back">Back to JSON</string>
+    <string name="map_preview">Preview chapters</string>
+    <string name="map_skip">Skip the map and detect automatically</string>
+    <string name="map_step1">Copy the AI prompt</string>
+    <string name="map_copy">Copy prompt</string>
+    <string name="map_step2">Give your AI the prompt and the whole PDF</string>
+    <string name="map_step2_note">It finds chapter names, PDF page ranges and question counts. You check them before extraction.</string>
+    <string name="map_step3">Paste the answer</string>
+    <string name="map_paste">Paste AI JSON response</string>
+    <string name="map_display_error">The chapter map could not be shown. Go back and paste the complete JSON again.</string>
+    <string name="recover_step1">Choose the book</string>
+    <string name="recover_step2">Say where it goes</string>
+    <string name="recover_step3">Paste the AI answer</string>
+    <string name="settings_add_question_title">Add question</string>
+    <string name="editor_edit_title">Edit question %1$d</string>
+    <string name="ai_title">Import AI questions</string>
+    <string name="ai_step1">Ask your AI for questions with the MCQ Books prompt</string>
+    <string name="ai_step2">Paste its answer. Questions get the next free numbers.</string>
+    <string name="ai_import">Import questions</string>
+    <string name="editor_save_error">The question was not saved. Check the fields and tap Save again.</string>
+    <string name="editor_import_error">Nothing more was imported. Ask the AI for valid JSON and paste all of it.</string>
+</resources>

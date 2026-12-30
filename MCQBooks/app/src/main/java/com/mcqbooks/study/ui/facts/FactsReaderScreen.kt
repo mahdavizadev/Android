@@ -189,14 +189,14 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                 if (it.conflicts.isEmpty()) message = "Imported: ${it.new} new, ${it.updated} updated; your choices were preserved."
                 else { keptImportIds = emptySet(); resolvedImportIds = emptySet(); importSummary = it }
             }
-                .onFailure { message = it.message ?: "Import failed." }
+                .onFailure { message = it.message ?: "Nothing was imported. Check the file and try Import again." }
         }
     }
     val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             runCatching {
                 context.contentResolver.openOutputStream(uri, "wt")?.use { repo.backupTo(it) } ?: error("Could not save backup.")
-            }.onSuccess { message = "Backup saved." }.onFailure { message = it.message ?: "Backup failed." }
+            }.onSuccess { message = "Backup saved." }.onFailure { message = it.message ?: "The backup was not saved. Try again and choose another folder." }
         }
     }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoreUri = it }
@@ -207,7 +207,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(json) } ?: error("Could not write the export.")
                 }
-            }.onSuccess { message = "Final 70 JSON exported." }.onFailure { message = it.message ?: "Export failed." }
+            }.onSuccess { message = "Final 70 JSON exported." }.onFailure { message = it.message ?: "The export was not saved. Try again and choose another folder." }
         }
     }
     val pagesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -389,7 +389,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                 withContext(Dispatchers.Main) {
                     pdfFacts = null
                     result.onSuccess { saved -> message = "PDF saved. Final 70: ${saved.final70Pages} pages; tables: ${saved.tablePages} pages." }
-                    result.onFailure { error -> message = error.message ?: "PDF creation failed." }
+                    result.onFailure { error -> message = error.message ?: "The PDF was not saved. Free some space and try again." }
                 }
             }
         } else {

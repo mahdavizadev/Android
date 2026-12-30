@@ -1,5 +1,8 @@
 package com.mcqbooks.study.ui.settings
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.StepTitle
+import com.mcqbooks.study.ui.common.FullScreenForm
 import com.mcqbooks.study.ui.common.McqFilledTonalButton
 import com.mcqbooks.study.ui.common.McqTextButton
 import com.mcqbooks.study.ui.common.McqDialog
@@ -377,49 +380,46 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     }
 
     if (showRecoveryDialog) {
-        McqDialog(
-            onDismissRequest = { showRecoveryDialog = false },
-            title = { Text(stringResource(R.string.settings_recover_title)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.sm),
-                ) {
-                    Text(stringResource(R.string.settings_recover_help), style = MaterialTheme.typography.bodySmall)
-                    Box {
-                        McqTextButton(onClick = { bookMenu = true }) { Text(selectedBook?.name ?: stringResource(R.string.settings_choose_book)) }
-                        DropdownMenu(expanded = bookMenu, onDismissRequest = { bookMenu = false }) {
-                            libraryBooks.forEach { book ->
-                                DropdownMenuItem(
-                                    text = { Text(book.name) },
-                                    onClick = { selectedBookId = book.id; bookMenu = false },
-                                )
-                            }
-                        }
-                    }
-                    OutlinedTextField(value = chapterText, onValueChange = { chapterText = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.settings_chapter_number)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = afterText, onValueChange = { afterText = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.settings_insert_after)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        value = aiJson, onValueChange = { aiJson = it },
-                        label = { Text(stringResource(R.string.settings_paste_json)) },
-                        placeholder = { Text("{ \"question\": \"...\", \"options\": {...} }") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), minLines = 6,
-                    )
-                }
-            },
-            confirmButton = {
-                McqTextButton(
+        FullScreenForm(
+            title = stringResource(R.string.settings_recover_title),
+            onClose = { showRecoveryDialog = false },
+            bottom = {
+                McqButton(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = selectedBook != null && chapterText.toIntOrNull()?.let { it > 0 } == true && afterText.toIntOrNull() != null && aiJson.isNotBlank(),
                     onClick = {
-                        val book = selectedBook ?: return@McqTextButton
+                        val book = selectedBook ?: return@McqButton
                         viewModel.addAiQuestion(book.id, chapterText.toInt(), afterText.toInt(), aiJson)
                         showRecoveryDialog = false
                         aiJson = ""
                     },
                 ) { Text(stringResource(R.string.settings_add_question)) }
             },
-            dismissButton = { McqTextButton(onClick = { showRecoveryDialog = false }) { Text(stringResource(R.string.common_cancel)) } },
-        )
+        ) {
+            StepTitle(1, stringResource(R.string.recover_step1))
+            Box {
+                McqTextButton(onClick = { bookMenu = true }) { Text(selectedBook?.name ?: stringResource(R.string.settings_choose_book)) }
+                DropdownMenu(expanded = bookMenu, onDismissRequest = { bookMenu = false }) {
+                    libraryBooks.forEach { book ->
+                        DropdownMenuItem(
+                            text = { Text(book.name) },
+                            onClick = { selectedBookId = book.id; bookMenu = false },
+                        )
+                    }
+                }
+            }
+            StepTitle(2, stringResource(R.string.recover_step2))
+            Text(stringResource(R.string.settings_recover_help), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(value = chapterText, onValueChange = { chapterText = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.settings_chapter_number)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = afterText, onValueChange = { afterText = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.settings_insert_after)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            StepTitle(3, stringResource(R.string.recover_step3))
+            OutlinedTextField(
+                value = aiJson, onValueChange = { aiJson = it },
+                label = { Text(stringResource(R.string.settings_paste_json)) },
+                placeholder = { Text("{ \"question\": \"...\", \"options\": {...} }") },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), minLines = 6,
+            )
+        }
     }
 }
 

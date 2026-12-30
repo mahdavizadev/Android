@@ -1,5 +1,9 @@
 package com.mcqbooks.study.ui.library
 
+import com.mcqbooks.study.ui.common.McqOutlinedButton
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.StepTitle
+import com.mcqbooks.study.ui.common.FullScreenForm
 import com.mcqbooks.study.ui.common.TabHeader
 import com.mcqbooks.study.ui.common.McqTextButton
 import com.mcqbooks.study.ui.common.McqDialog
@@ -246,7 +250,7 @@ fun LibraryScreen(
             confirmButton={McqTextButton(enabled=renameText.isNotBlank()&&!renameSaving,onClick={
                 renameSaving=true
                 scope.launch { val result=viewModel.renameBook(selected.id,renameText);renameSaving=false
-                    result.fold({renameBook=null},{renameError=it.message?:"Could not rename this book."})
+                    result.fold({renameBook=null},{renameError=it.message?:"The book was not renamed. Try a different name."})
                 }
             }){Text("Save")}},
             dismissButton={McqTextButton(enabled=!renameSaving,onClick={renameBook=null}){Text("Cancel")}})
@@ -311,34 +315,36 @@ fun LibraryScreen(
     }
 
     if (showMdExpectedDialog) {
-        McqDialog(
-            onDismissRequest = { showMdExpectedDialog = false },
-            title = { Text("Expected chapter counts") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                    Text("Source of truth for this import. Skip if unknown.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = mdChapterCountText, onValueChange = { mdChapterCountText = it.filter { c -> c.isDigit() } }, label = { Text("Chapters") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = mdQuestionsPerChapterText, onValueChange = { mdQuestionsPerChapterText = it }, label = { Text("Questions per chapter (comma-separated)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                McqTextButton(onClick = {
+        var countsError by remember { mutableStateOf(false) }
+        fun pickFile() {
+            showMdExpectedDialog = false
+            textPackagePicker.launch(arrayOf("application/zip", "application/json", "text/plain", "text/markdown", "application/octet-stream"))
+        }
+        FullScreenForm(
+            title = stringResource(R.string.md_title),
+            onClose = { showMdExpectedDialog = false },
+            bottom = {
+                McqButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     val chapters = mdChapterCountText.toIntOrNull() ?: 0
                     val counts = mdQuestionsPerChapterText.split(",").mapNotNull { it.trim().toIntOrNull() }
                     if (chapters > 0 && counts.size == chapters) {
                         viewModel.saveMdExpectedCounts(chapters, counts)
-                        showMdExpectedDialog = false
-                        textPackagePicker.launch(arrayOf("application/zip", "application/json", "text/plain", "text/markdown", "application/octet-stream"))
+                        pickFile()
+                    } else {
+                        countsError = true
                     }
-                }) { Text("Continue") }
+                }) { Text(stringResource(R.string.md_choose)) }
+                McqTextButton(onClick = { pickFile() }) { Text(stringResource(R.string.md_skip)) }
             },
-            dismissButton = {
-                McqTextButton(onClick = {
-                    showMdExpectedDialog = false
-                    textPackagePicker.launch(arrayOf("application/zip", "application/json", "text/plain", "text/markdown", "application/octet-stream"))
-                }) { Text("Skip") }
-            },
-        )
+        ) {
+            Text(stringResource(R.string.md_intro), style = MaterialTheme.typography.bodySmall)
+            StepTitle(1, stringResource(R.string.md_step1))
+            OutlinedTextField(value = mdChapterCountText, onValueChange = { mdChapterCountText = it.filter { c -> c.isDigit() }; countsError = false }, label = { Text(stringResource(R.string.md_chapters)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            StepTitle(2, stringResource(R.string.md_step2))
+            OutlinedTextField(value = mdQuestionsPerChapterText, onValueChange = { mdQuestionsPerChapterText = it; countsError = false }, label = { Text(stringResource(R.string.md_per_chapter)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (countsError) Text(stringResource(R.string.md_error), color = MaterialTheme.colorScheme.error)
+            StepTitle(3, stringResource(R.string.md_step3))
+        }
     }
 
     if (showQuestionSearch) {
@@ -359,77 +365,13 @@ fun LibraryScreen(
     }
 
     pendingPdf?.let { uri ->
-        McqDialog(
-            onDismissRequest = { pendingPdf = null },
-            title = { Text(if (chapterReview) "Review chapter boundaries" else "Map this book's chapters") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                    if (!chapterReview) {
-                        Text("Copy the prompt, give it and the complete PDF to your AI, then paste its JSON response below.")
-                        McqTextButton(onClick = {
-                            clipboard.setText(AnnotatedString(CHAPTER_MAP_AI_PROMPT.trim()))
-                        }) {
-                            Text("Copy ready-made AI prompt")
-                        }
-                        Text(
-                            "The AI identifies chapter names, inclusive PDF page ranges and expected question counts. You will review and correct every boundary before extraction.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedTextField(
-                            value = chapterMapText,
-                            onValueChange = {
-                                chapterMapText = it
-                                chapterMapError = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            minLines = 5,
-                            maxLines = 10,
-                            label = { Text("Paste AI JSON response") },
-                            isError = chapterMapError != null,
-                        )
-                        McqTextButton(
-                            enabled = chapterMapText.isNotBlank(),
-                            onClick = {
-                                if (ChapterMapValidator.preview(chapterMapText) == null) {
-                                    chapterMapError = "I couldn't read the chapter list. Check that the AI returned the complete JSON object."
-                                } else {
-                                    chapterMapError = null
-                                    chapterReview = true
-                                }
-                            },
-                        ) { Text("Preview detected chapters") }
-                    } else {
-                        ChapterMapPreviewEditor(
-                            raw = chapterMapText,
-                            onRawChange = {
-                                chapterMapText = it
-                                chapterMapError = null
-                            },
-                        )
-                        McqTextButton(onClick = { chapterReview = false; chapterMapError = null }) {
-                            Text("Back to JSON")
-                        }
-                    }
-                    if (chapterMapError != null) {
-                        Text(
-                            chapterMapError.orEmpty(),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    McqTextButton(onClick = {
-                        pendingPdf = null
-                        viewModel.addPdf(uri, null)
-                    }) {
-                        Text("Skip map — use automatic detection")
-                    }
-                }
-            },
-            confirmButton = {
-                McqTextButton(
-                    enabled = chapterReview && chapterMapText.isNotBlank(),
-                    onClick = {
+        val mapReadError = stringResource(R.string.map_read_error)
+        FullScreenForm(
+            title = if (chapterReview) stringResource(R.string.map_review_title) else stringResource(R.string.map_title),
+            onClose = { pendingPdf = null },
+            bottom = {
+                if (chapterReview) {
+                    McqButton(modifier = Modifier.fillMaxWidth(), enabled = chapterMapText.isNotBlank(), onClick = {
                         val error = ChapterMapValidator.validate(chapterMapText)
                         if (error == null) {
                             pendingPdf = null
@@ -437,13 +379,53 @@ fun LibraryScreen(
                         } else {
                             chapterMapError = error
                         }
+                    }) { Text(stringResource(R.string.map_confirm)) }
+                    McqTextButton(onClick = { chapterReview = false; chapterMapError = null }) { Text(stringResource(R.string.map_back)) }
+                } else {
+                    McqButton(modifier = Modifier.fillMaxWidth(), enabled = chapterMapText.isNotBlank(), onClick = {
+                        if (ChapterMapValidator.preview(chapterMapText) == null) {
+                            chapterMapError = mapReadError
+                        } else {
+                            chapterMapError = null
+                            chapterReview = true
+                        }
+                    }) { Text(stringResource(R.string.map_preview)) }
+                }
+                McqTextButton(onClick = {
+                    pendingPdf = null
+                    viewModel.addPdf(uri, null)
+                }) { Text(stringResource(R.string.map_skip)) }
+            },
+        ) {
+            chapterMapError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (!chapterReview) {
+                StepTitle(1, stringResource(R.string.map_step1))
+                McqOutlinedButton(onClick = { clipboard.setText(AnnotatedString(CHAPTER_MAP_AI_PROMPT.trim())) }) { Text(stringResource(R.string.map_copy)) }
+                StepTitle(2, stringResource(R.string.map_step2))
+                Text(stringResource(R.string.map_step2_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                StepTitle(3, stringResource(R.string.map_step3))
+                OutlinedTextField(
+                    value = chapterMapText,
+                    onValueChange = {
+                        chapterMapText = it
+                        chapterMapError = null
                     },
-                ) { Text("Confirm boundaries and extract") }
-            },
-            dismissButton = {
-                McqTextButton(onClick = { pendingPdf = null }) { Text("Cancel") }
-            },
-        )
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 5,
+                    maxLines = 10,
+                    label = { Text(stringResource(R.string.map_paste)) },
+                    isError = chapterMapError != null,
+                )
+            } else {
+                ChapterMapPreviewEditor(
+                    raw = chapterMapText,
+                    onRawChange = {
+                        chapterMapText = it
+                        chapterMapError = null
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -455,14 +437,11 @@ private fun ChapterMapPreviewEditor(
 ) {
     val preview = remember(raw) { ChapterMapValidator.preview(raw) }
     if (preview == null) {
-        Text("The chapter map could not be displayed. Go back and check the JSON.", color = MaterialTheme.colorScheme.error)
+        Text(stringResource(R.string.map_display_error), color = MaterialTheme.colorScheme.error)
         return
     }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 520.dp)
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Dimens.sm),
     ) {
         Text(preview.bookTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

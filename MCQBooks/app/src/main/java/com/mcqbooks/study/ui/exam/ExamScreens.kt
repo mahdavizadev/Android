@@ -641,7 +641,7 @@ private fun Star(store: ExamStore, q: Q) {
                         open = false
                         scope.launch {
                             runCatching { stars.set(id, q, id !in starred); starred = stars.starredIn(q) }
-                                .onFailure { Toast.makeText(context, it.message ?: "Could not star", Toast.LENGTH_LONG).show() }
+                                .onFailure { Toast.makeText(context, it.message ?: "The question was not starred. Try again.", Toast.LENGTH_LONG).show() }
                         }
                     }, Modifier.fillMaxWidth()) { if (id in starred) IconLabel(R.drawable.ic_star_fill, "$name (tap to remove)") else Text(name) }
                 }

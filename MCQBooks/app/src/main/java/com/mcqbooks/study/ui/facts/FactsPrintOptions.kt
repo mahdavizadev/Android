@@ -97,7 +97,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                                     pdfFacts = source
                                     val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(size, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
                                     result.onSuccess { printSummary = it; printCounted = true }
-                                        .onFailure { message = it.message ?: "Could not count pages." }
+                                        .onFailure { message = it.message ?: "Pages could not be counted. Close this window and open Print again." }
                                 }
                             }, label = { Text("$size pt") })
                         }
@@ -111,7 +111,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                                 pdfFacts = source
                                 val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
                                 result.onSuccess { printSummary = it; printCounted = true }
-                                    .onFailure { message = it.message ?: "Could not count pages." }
+                                    .onFailure { message = it.message ?: "Pages could not be counted. Close this window and open Print again." }
                             }
                         })
                         Text("Join books (Tables)")
@@ -126,7 +126,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                                     pdfFacts = source
                                     val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
                                     result.onSuccess { printSummary = it; printCounted = true }
-                                        .onFailure { message = it.message ?: "Could not count pages." }
+                                        .onFailure { message = it.message ?: "Pages could not be counted. Close this window and open Print again." }
                                 }
                             }, label = { Text(label) })
                         }
