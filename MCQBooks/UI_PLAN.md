@@ -3,7 +3,7 @@
 ## Status
 - [x] 1. Setup and feature list (green build at 9e2feb1; next: step 2)
 - [x] 2. Back up exam data (1.15.0, green build 9b6cf65; next: step 3)
-- [ ] 3. Fonts (code done, 1.16.0; waiting for green build; next: step 4)
+- [x] 3. Fonts (1.16.0, green build d4ea357; next: step 4)
 - [ ] 4. Colors
 - [ ] 5. Icons and shared parts
 - [ ] 6. Bottom tabs: Today, Books, Exams, Facts
