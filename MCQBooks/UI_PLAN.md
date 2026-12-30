@@ -5,7 +5,7 @@
 - [x] 2. Back up exam data (1.15.0, green build 9b6cf65; next: step 3)
 - [x] 3. Fonts (1.16.0, green build d4ea357; next: step 4)
 - [x] 4. Colors (1.17.0, green build e3c64ac; next: step 5)
-- [ ] 5. Icons and shared parts (code done, 1.18.0: one icon set, shared buttons, dialog, sheet, top bar, progress; waiting for green build. Empty states and one main button per screen come with the redesigns in steps 7-10; next: step 6)
+- [x] 5. Icons and shared parts (1.18.0, green build run 379. Empty states and one main button per screen come with steps 7-10. Spoken descriptions and 48dp of old controls not fully checked: check in step 14; next: step 6)
 - [ ] 6. Bottom tabs: Today, Books, Exams, Facts
 - [ ] 7. Today screen
 - [ ] 8. Books and chapters
