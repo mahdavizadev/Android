@@ -18,12 +18,13 @@ Never save any token in the repo, logs or remote URL.
 - No early APK.
 
 ## Steps
-1. [done, check CI] question_stats table (DB 13), right/wrong/guessed in study screen, backup, version 42, CI.
-2. Planning logic in plain Kotlin (data/plan) + unit tests.
+1. [done, green] question_stats table (DB 13), right/wrong/guessed in study screen, backup, version 42, CI.
+2. [done] data/plan/Planner.kt + PlannerTest.kt (13 tests). Step 3 must pass lastDay = studyDay(lastSeenAt) for seen questions without a stat.
 3. Saved today list + plan study screen.
 4. Today card + settings.
 5. Stats, leeches, gentle start.
 6. Final checks, green build, install guide.
 
 Migration 12->13 is not released yet: later steps may add tables to it.
-No Android SDK in the chat workspace: GitHub Actions is the only build check.
+No Android SDK in the chat workspace and no API access to Actions: ask the user whether the build is green.
+Pure Kotlin can be tested with the compiler jars in /opt/gradle/lib (K2JVMCompiler + JUnit).
