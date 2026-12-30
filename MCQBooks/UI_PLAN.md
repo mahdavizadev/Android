@@ -13,16 +13,16 @@
 - [x] 10. Exams (1.23.0: clock-based timer, Pause and exit, screen stays on, number grid, study-style question design, grouped build screen, one main button. Green build run 387. Not checked on a phone. If Android kills the app during a timed exam, time after that is not counted; next: step 11)
 - [x] 11. Tidy the Facts code (1.24.0: reader split into ViewModel, UI state, frame/actions and view files; no test changed; green build run 388, run 387 was the before run. Old FactsScreen.kt kept: owner has not agreed to delete it. Only it has: Today page-range review, By drug, Easy to forget, Pathology, Forgot marks, table-name search, type and Mine search filters, topic-done review, type/stars/drugs when editing. Next: step 12)
 - [x] 12. Facts look (1.25.0, green build run 390 on 74bb726, incl. unit and emulator tests. Not checked on a phone. Same PDF sample: phone font 13 pages (lines 11, tables 2); Vazirmatn or Estedad 17 pages (lines 15, tables 2). Owner to decide if the PDF should be tighter; next: step 13)
-- [ ] 13. Settings, plan and repair screens
+- [x] 13. Settings, plan and repair screens (1.26.0, green build run 397. Not checked on a phone; next: step 14)
   - Part 1 done (green build run 392, still 1.25.0): Settings groups (Appearance with color circles, Studying, Backup, Tools, About);
     Plan settings, calendar and stats use the same top bar, cards and switch rows; arrow icons for Up / Down / Top; their text is in
     res/values/strings_settings.xml (weekday names are still in code).
   - Part 2 (green build 393): chapter map, Markdown counts, add question (Settings), editor add / edit and AI import are full
     screens with numbered steps; clearer messages for import, backup, export, PDF, rename, star and editor save.
   - Part 3 (green build 394): plain Text("...") moved to res/values/strings_text.xml, wording unchanged.
-  - Left: text built with values (counts, names), bar and field labels passed as parameters, messages set in view models,
-    data and importer code; check chapter manager, page viewer, browse grid and editor for parts that still differ;
-    then raise the version to 1.26.0.
+  - Part 4: screen text with numbers or names, labels and Facts messages moved to strings_values*.xml.
+  - Still in code (English): messages made in view models, data and importer code, AI prompts, theme and weekday names,
+    a few short built-up labels. Editor screens already use the shared parts.
 - [ ] 14. Final check and merge (then make the repo private again: public since 30 Dec 2026)
 
 ## Phone test list (give this to me when all steps are done)
