@@ -22,9 +22,9 @@ Never save any token in the repo, logs or remote URL.
 2. [done] data/plan/Planner.kt + PlannerTest.kt (13 tests). Step 3 must pass lastDay = studyDay(lastSeenAt) for seen questions without a stat.
 3. [done, check CI] plan_meta table, data/plan/{PlanRepository,DayList}.kt, plan mode in StudyViewModel/StudyScreen (bookId -1), temporary "Today" button in Library header. Old Facts workflow is skipped on this branch.
    Step 5: stats screen (forecast via forecastFinishDay, mistakes per book, leech list), "no mistake history before 1.12.0" note, gentle start for old data.
-4. [done; CI failed on a missing dp import in TodayCard.kt, fixed; check CI] ui/plan/{TodayCard,PlanSettingsScreen}.kt, data/plan/SettingsCodec.kt, plan settings in the progress backup.
-5. [done, check CI] PlanStats.kt, ui/plan/PlanStatsScreen.kt, old-data note, gentle start (oldData gets ~1/3 of starred places).
-6. Final checks, green build, install guide.
+4. [done, green] ui/plan/{TodayCard,PlanSettingsScreen}.kt, data/plan/SettingsCodec.kt, plan settings in the progress backup.
+5. [done, green] PlanStats.kt, ui/plan/PlanStatsScreen.kt, old-data note, gentle start (oldData gets ~1/3 of starred places).
+6. [done] Final checks; build of step 5 code green (67d6072, including the upgrade test from DB 10). Install guide given in chat. Nothing tested on a phone yet: fix what the user reports.
 
 Migration 12->13 is not released yet: later steps may add tables to it.
 No Android SDK in the chat workspace: check the build in Actions (API needs the user's token), or ask the user.
