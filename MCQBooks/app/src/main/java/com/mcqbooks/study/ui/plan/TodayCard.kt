@@ -27,7 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
 import com.mcqbooks.study.McqApp
+import com.mcqbooks.study.data.plan.decodeCalendar
+import com.mcqbooks.study.data.plan.nextExam
+import com.mcqbooks.study.data.plan.studyDay
 import com.mcqbooks.study.data.plan.PlanRepository
 import com.mcqbooks.study.data.plan.TodaySummary
 import com.mcqbooks.study.ui.theme.Dimens
@@ -37,11 +41,19 @@ private const val STEP = 10
 
 /** Today's progress at the top of the Library. It is read again each time the Library is shown. */
 @Composable
-fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, onStats: () -> Unit) {
+fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, onStats: () -> Unit, onCalendar: () -> Unit) {
     val app = LocalContext.current.applicationContext as McqApp
     val repository = remember { PlanRepository(app.database) }
     val scope = rememberCoroutineScope()
     var summary by remember { mutableStateOf<TodaySummary?>(null) }
+    var nextText by remember { mutableStateOf("Exam calendar") }
+    LaunchedEffect(Unit) {
+        val day = studyDay(System.currentTimeMillis())
+        nextExam(decodeCalendar(app.database.planDao().get(CALENDAR_KEY)), day)?.let {
+            val left = it.start - day
+            nextText = "Next exam ${if (left == 0L) "today" else "in $left days"}: ${it.name}"
+        }
+    }
     var skipMenu by remember { mutableStateOf(false) }
     LaunchedEffect(bookCount) { summary = repository.summary() }
     fun act(block: suspend () -> Unit) {
@@ -100,6 +112,11 @@ fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, on
                 }
                 TextButton(onClick = { act { repository.rebuild() } }) { Text("Rebuild") }
             }
+            Text(
+                nextText,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onCalendar).padding(vertical = Dimens.sm),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onSettings) { Text("Plan settings") }
                 TextButton(onClick = onStats) { Text("Stats") }

@@ -77,3 +77,7 @@
 ## 1.13.2: clear question banks (30 Dec 2026)
 - Exams > "Clear question banks". Keeps started, finished and ready-made exams with their questions.
 - Planner: the user will send the dates; wait for them.
+
+## 1.14.0: exam calendar (30 Dec 2026)
+- data/plan/ExamCalendar.kt, ui/plan/ExamCalendarScreen.kt; stored in plan_meta "calendar", included in progress backup. Next exam is one line on the Today card.
+- Not tested on a phone.

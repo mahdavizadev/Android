@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.mcqbooks.study.data.db.AppDatabase
+import com.mcqbooks.study.data.db.PlanMetaEntity
 import com.mcqbooks.study.data.db.QuestionEntity
 import com.mcqbooks.study.data.importer.TextPackageImageRenderer
 import com.mcqbooks.study.data.importer.TextPackageParser
@@ -67,7 +68,8 @@ class ProgressStore(private val context: Context, private val database: AppDatab
             database.studyRoundDao().allStarEvents(), textBooks, manualCounts,
             database.questionStatDao().all(),
         )
-        val text = progressToJson(books, System.currentTimeMillis(), PlanRepository(database).settingsForBackup())
+        val text = progressToJson(books, System.currentTimeMillis(), PlanRepository(database).settingsForBackup(),
+            database.planDao().get("calendar"))
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("cannot write the file")
         output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
         ExportResult(books.size, books.sumOf { it.entries.size })
@@ -176,6 +178,7 @@ class ProgressStore(private val context: Context, private val database: AppDatab
             }
         }
         parsed.plan?.let { PlanRepository(database).restoreSettings(it) }
+        parsed.calendar?.let { database.planDao().put(PlanMetaEntity("calendar", it)) }
         ProgressImportResult(null, matched, missing, updated)
     }
     private suspend fun restoreTextBook(

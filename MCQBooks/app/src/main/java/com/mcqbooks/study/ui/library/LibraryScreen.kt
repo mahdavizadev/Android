@@ -93,6 +93,7 @@ fun LibraryScreen(
     onOpenPlan: () -> Unit,
     onOpenPlanSettings: () -> Unit,
     onOpenPlanStats: () -> Unit,
+    onOpenCalendar: () -> Unit,
 ) {
     val books by viewModel.libraryBooks.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
@@ -231,7 +232,7 @@ fun LibraryScreen(
             val list = books
             if (!list.isNullOrEmpty()) {
                 item(key = "today_plan") {
-                    TodayCard(bookCount = list.size, onContinue = onOpenPlan, onSettings = onOpenPlanSettings, onStats = onOpenPlanStats)
+                    TodayCard(bookCount = list.size, onContinue = onOpenPlan, onSettings = onOpenPlanSettings, onStats = onOpenPlanStats, onCalendar = onOpenCalendar)
                 }
             }
                                     // Continue studying: last opened in-progress, else most progressed incomplete
