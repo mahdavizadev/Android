@@ -102,6 +102,7 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
                 }
                 "Print / Save PDF" -> {
                     printOptions = true
+                    printCounted = false
                     scope.launch {
                         val result = runCatching {
                             val fullFacts = withContext(Dispatchers.IO) {

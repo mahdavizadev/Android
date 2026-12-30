@@ -128,4 +128,40 @@ class FactsPrintPdfRendererInstrumentedTest {
         }
         android.util.Log.i("FACTS_PAGES", line)
     }
+
+    @Test
+    fun linesMarkedInTheAppAreVisibleInThePdfWithEveryFont() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // Marked with the 70 button: the import said no, the saved change says yes.
+        val sample = (1..12).map {
+            fact("m$it", "تشخیص DVT (deep vein thrombosis) است؛ پاسخ {{آمبولی ریه}}", it.toLong())
+                .copy(final70 = false, overridesJson = """{"final70":true}""")
+        }
+        val results = com.mcqbooks.study.data.settings.AppFont.entries.map { font ->
+            val file = File(context.cacheDir, "ink-$font.pdf")
+            file.outputStream().use {
+                FactsPrintPdfRenderer(10, FactsPrintSelection.FINAL_70, face = factsPdfTypeface(context, font))
+                    .write(sample, emptySet(), it)
+            }
+            var ink = 0
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    renderer.openPage(0).use { page ->
+                        val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                        bitmap.eraseColor(android.graphics.Color.WHITE)
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        // Right column, above the footer.
+                        for (x in page.width / 2 until page.width - 50) for (y in 30 until 500) {
+                            if (android.graphics.Color.red(bitmap.getPixel(x, y)) < 128) ink++
+                        }
+                        bitmap.recycle()
+                    }
+                }
+            }
+            "$font ink=$ink bytes=${file.length()}" to ink
+        }
+        val report = results.joinToString("; ") { it.first }
+        android.util.Log.i("FACTS_INK", report)
+        assertTrue(report, results.all { it.second > 1500 })
+    }
 }

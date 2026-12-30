@@ -132,16 +132,23 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                             }, label = { Text(label) })
                         }
                     }
+                    if (!printCounted) Text(stringResource(R.string.print_counting))
+                    else {
+                        if (printSummary.final70Pages == 0 && printSelection != FactsPrintSelection.TABLES &&
+                            pdfFacts?.let { final70PdfTableCells(it).isNotEmpty() } == true
+                        ) Text(stringResource(R.string.print_only_cells), color = MaterialTheme.colorScheme.error)
                     Text(stringResource(R.string.v_final_70_pages, (printSummary.final70Pages).toString()))
                     Text(stringResource(R.string.v_tables_pages, (printSummary.tablePages).toString()))
                     Text(stringResource(R.string.v_total_pdf_pages_suggested_about, (printSummary.totalPages).toString()))
                     printSummary.pagesByBook.toSortedMap().forEach { (name, pages) ->
                         Text(stringResource(R.string.v_pages, (name).toString(), (pages).toString()), style = MaterialTheme.typography.bodySmall)
                     }
+                    }
                 }
             },
             confirmButton = {
-                McqTextButton(onClick = {
+                // Saving before the count is ready would report "nothing selected".
+                McqTextButton(enabled = printCounted, onClick = {
                     printOptions = false
                     if (printSummary.totalPages == 0) {
                         pdfFacts = null
