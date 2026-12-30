@@ -34,6 +34,7 @@ import com.mcqbooks.study.ui.theme.status
 private const val STEP = 10
 
 /** The Today tab: ring, main button, [middle] (continue studying), then the rows. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TodayCard(
     bookCount: Int,
