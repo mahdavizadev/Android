@@ -214,7 +214,7 @@ internal class FactsFrame(
     }
     fun continueAt(fact: FactEntity) {
         openChapter(fact.book, fact.chapter)
-        jumpToFactId = fact.id
+        ui.jumpToFactId = fact.id
     }
     fun markChapterStudied(ch: ReaderChapter) {
         val name = ch.facts.firstOrNull()?.book ?: return
