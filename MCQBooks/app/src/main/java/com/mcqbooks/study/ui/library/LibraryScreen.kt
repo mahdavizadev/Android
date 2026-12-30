@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.library
 
+import com.mcqbooks.study.ui.common.TabHeader
 import com.mcqbooks.study.ui.common.McqTextButton
 import com.mcqbooks.study.ui.common.McqDialog
 import com.mcqbooks.study.ui.common.McqBottomSheet
@@ -91,10 +92,8 @@ import androidx.compose.foundation.shape.CircleShape
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
+    todayTab: Boolean,
     onOpenBook: (Long) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenFacts: () -> Unit,
-    onOpenExams: () -> Unit,
     onOpenPlan: () -> Unit,
     onOpenPlanSettings: () -> Unit,
     onOpenPlanStats: () -> Unit,
@@ -162,7 +161,7 @@ fun LibraryScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (!todayTab) ExtendedFloatingActionButton(
                 onClick = {
                     tick()
                     addSheet = true
@@ -185,37 +184,11 @@ fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(Dimens.md),
         ) {
             item(key = "header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = Dimens.sm),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.library_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs), verticalAlignment = Alignment.CenterVertically) {
-                        McqTextButton(onClick = onOpenExams) { Text("Exams") }
-                        McqTextButton(onClick = onOpenFacts) { Text("Facts") }
-                        IconButton(onClick = { showQuestionSearch = true }) {
-                            Icon(
-                                painterResource(R.drawable.ic_ui_search),
-                                contentDescription = "Search questions",
-                            )
-                        }
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(
-                                painterResource(R.drawable.ic_ui_tune),
-                                contentDescription = stringResource(R.string.settings),
-                            )
-                        }
-                    }
+                TabHeader(if (todayTab) "Today" else "Books") {
+                    McqIconButton(R.drawable.ic_ui_search, "Search questions") { showQuestionSearch = true }
                 }
             }
-            if (engineState !is EngineState.Idle) {
+            if (!todayTab && engineState !is EngineState.Idle) {
                 item(key = "engine-status") {
                     EngineCard(
                         state = engineState,
@@ -225,7 +198,7 @@ fun LibraryScreen(
                     )
                 }
             }
-            if (importState != ImportState.Idle) {
+            if (!todayTab && importState != ImportState.Idle) {
                 item(key = "import-status") {
                     ImportCard(
                         state = importState,
@@ -235,7 +208,7 @@ fun LibraryScreen(
                 }
             }
             val list = books
-            if (!list.isNullOrEmpty()) {
+            if (todayTab && !list.isNullOrEmpty()) {
                 item(key = "today_plan") {
                     TodayCard(bookCount = list.size, onContinue = onOpenPlan, onSettings = onOpenPlanSettings, onStats = onOpenPlanStats, onCalendar = onOpenCalendar)
                 }
@@ -250,7 +223,7 @@ fun LibraryScreen(
                     .filter { it.total > 0 && it.seen > 0 && it.seen < it.total }
                     .maxByOrNull { it.seen }
             }
-            if (continueBook != null) {
+            if (todayTab && continueBook != null) {
                 item(key = "continue_studying") {
                     ContinueStudyingCard(
                         book = continueBook,
@@ -264,7 +237,7 @@ fun LibraryScreen(
                     )
                 }
             }
-            item(key = "search_sort") {
+            if (!todayTab) item(key = "search_sort") {
                 SearchAndSortBar(
                     searchQuery = searchQuery,
                     onSearchChange = { searchQuery = it },
@@ -275,7 +248,7 @@ fun LibraryScreen(
                 )
             }
             if (list != null && list.isEmpty()) item(key = "empty") { EmptyLibrary() }
-            if (!list.isNullOrEmpty()) {
+            if (!todayTab && !list.isNullOrEmpty()) {
                             item(key = "filter_chips") {
                 FilterChipsBar(
                     filterMode = filterMode,
@@ -303,7 +276,7 @@ fun LibraryScreen(
                     else -> filtered.sortedBy { it.name.lowercase() }
                 }
             }
-            items(sortedBooks,key={it.id}) { book ->
+            items(if (todayTab) emptyList() else sortedBooks,key={it.id}) { book ->
                 BookCard(book,onClick={context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE).edit().putLong("last_book_id", book.id).apply(); onOpenBook(book.id)},onRename={renameBook=book;renameText=book.name;renameError=null})
             }
         }

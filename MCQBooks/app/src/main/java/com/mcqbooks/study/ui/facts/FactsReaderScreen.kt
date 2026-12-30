@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
 import com.mcqbooks.study.ui.common.McqTextButton
@@ -127,7 +128,7 @@ private fun readerAnnotatedFactText(raw: String, hide: Boolean): AnnotatedString
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun FactsReaderScreen(onBack: () -> Unit) {
+fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val view = LocalView.current
     val activity = context as? Activity
@@ -433,6 +434,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
+    val atRoot = !search && !deletedView && chapter == -1 && !tablesView
+    LaunchedEffect(atRoot) { onRoot(atRoot) }
     BackHandler(enabled = search || deletedView || chapter != -1 || book != null || tablesView) {
         when {
             deletedView -> deletedView = false
@@ -779,6 +782,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     } else ""
                     Text("R$round$count", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 }
+                if (atRoot) com.mcqbooks.study.ui.common.SettingsGear()
                 if (chapter != -1 && !search) BarAction(
                     label = if (hide) "Show" else "Hide",
                     icon = if (hide) R.drawable.ic_facts_show else R.drawable.ic_facts_hide,

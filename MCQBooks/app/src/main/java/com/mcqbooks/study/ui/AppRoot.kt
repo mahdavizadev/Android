@@ -1,5 +1,28 @@
 package com.mcqbooks.study.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import com.mcqbooks.study.R
+import com.mcqbooks.study.ui.common.LocalOpenSettings
+import com.mcqbooks.study.ui.common.McqIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,10 +47,33 @@ import com.mcqbooks.study.ui.settings.SettingsViewModel
 import com.mcqbooks.study.ui.study.StudyScreen
 import com.mcqbooks.study.ui.study.StudyViewModel
 
-/**
- * Screens: library, settings, chapter list of a book, browse grid of a chapter, chapter manager
- * (fixing extraction), page viewer, study session. Leaving a screen returns to where it was opened from.
- */
+private enum class Tab(val label: String, val icon: Int) {
+    TODAY("Today", R.drawable.ic_today),
+    BOOKS("Books", R.drawable.ic_menu_book),
+    EXAMS("Exams", R.drawable.ic_quiz),
+    FACTS("Facts", R.drawable.ic_lightbulb),
+}
+
+/** A screen opened above a tab. */
+private sealed class Screen : java.io.Serializable {
+    data object Settings : Screen()
+    data object Plan : Screen()
+    data object PlanSettings : Screen()
+    data object PlanStats : Screen()
+    data object Calendar : Screen()
+    data class Chapters(val book: Long) : Screen()
+    data class Browse(val book: Long, val chapter: Int) : Screen()
+    data class Manage(val book: Long, val chapter: Int) : Screen()
+    data class Viewer(val book: Long, val page: Int) : Screen()
+    data class Study(val book: Long, val session: String) : Screen()
+}
+
+private val StackSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<Screen>, Screen>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() },
+)
+
+/** Four tabs with one back stack above them. Back returns to where a screen was opened from. */
 @Composable
 fun AppRoot(
     libraryViewModel: LibraryViewModel,
@@ -35,149 +81,94 @@ fun AppRoot(
     studyViewModel: StudyViewModel,
     settingsViewModel: SettingsViewModel,
 ) {
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-    var showExams by rememberSaveable { mutableStateOf(false) }
-    var showFacts by rememberSaveable { mutableStateOf(false) }
-    var showPlan by rememberSaveable { mutableStateOf(false) }
-    var showPlanSettings by rememberSaveable { mutableStateOf(false) }
-    var showPlanStats by rememberSaveable { mutableStateOf(false) }
-    var showCalendar by rememberSaveable { mutableStateOf(false) }
-    var bookId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var browseChapter by rememberSaveable { mutableStateOf<Int?>(null) }
-    var manageChapter by rememberSaveable { mutableStateOf<Int?>(null) }
-    var viewerPage by rememberSaveable { mutableStateOf<Int?>(null) }
-    var sessionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+    val stack = rememberSaveable(saver = StackSaver) { emptyList<Screen>().toMutableStateList() }
     // Keeps scroll positions while another screen is shown.
     val stateHolder = rememberSaveableStateHolder()
+    // Exams and Facts have inner pages of their own, where the tabs are hidden.
+    var examsAtRoot by remember { mutableStateOf(true) }
+    var factsAtRoot by remember { mutableStateOf(true) }
 
-    val book = bookId
-    val session = sessionKey
-    val browse = browseChapter
-    val manage = manageChapter
-    val viewer = viewerPage
-    when {
-        showExams -> {
-            BackHandler { showExams = false }
-            stateHolder.SaveableStateProvider("exams") { ExamsScreen(onBack = { showExams = false }) }
+    val top = stack.lastOrNull()
+    val key = top?.toString() ?: "tab-${tab.name}"
+    val showTabs = top == null && (tab != Tab.EXAMS || examsAtRoot) && (tab != Tab.FACTS || factsAtRoot)
+
+    fun open(screen: Screen) { stack.add(screen) }
+    fun back() {
+        val closing = stack.removeLastOrNull() ?: return
+        if (closing is Screen.Plan || closing is Screen.Study) {
+            studyViewModel.close()
+            stateHolder.removeState(closing.toString())
         }
+    }
 
-        showFacts -> {
-            BackHandler { showFacts = false }
-            stateHolder.SaveableStateProvider("facts") { FactsReaderScreen(onBack = { showFacts = false }) }
-        }
+    // A short fade in; Compose skips it when animations are removed in Android.
+    val alpha = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) { alpha.animateTo(1f, tween(150)) }
 
-        showSettings -> {
-            BackHandler { showSettings = false }
-            stateHolder.SaveableStateProvider("settings") {
-                SettingsScreen(settingsViewModel, onBack = { showSettings = false })
+    // Declared first, so a screen's own back handling wins.
+    BackHandler(enabled = top == null && tab != Tab.TODAY) { tab = Tab.TODAY }
+    BackHandler(enabled = top != null) { back() }
+
+    CompositionLocalProvider(LocalOpenSettings provides { open(Screen.Settings) }) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            val inner = if (showTabs) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
+            Box(Modifier.weight(1f).then(inner).graphicsLayer { this.alpha = alpha.value }) {
+                stateHolder.SaveableStateProvider(key) {
+                    when (top) {
+                        null -> when (tab) {
+                            Tab.TODAY, Tab.BOOKS -> LibraryScreen(
+                                viewModel = libraryViewModel,
+                                todayTab = tab == Tab.TODAY,
+                                onOpenBook = { open(Screen.Chapters(it)) },
+                                onOpenPlan = { open(Screen.Plan) },
+                                onOpenPlanSettings = { open(Screen.PlanSettings) },
+                                onOpenPlanStats = { open(Screen.PlanStats) },
+                                onOpenCalendar = { open(Screen.Calendar) },
+                            )
+                            Tab.EXAMS -> ExamsScreen(onBack = { tab = Tab.TODAY }, onRoot = { examsAtRoot = it })
+                            Tab.FACTS -> FactsReaderScreen(onBack = { tab = Tab.TODAY }, onRoot = { factsAtRoot = it })
+                        }
+                        Screen.Settings -> SettingsScreen(settingsViewModel, onBack = ::back)
+                        Screen.Plan -> StudyScreen(studyViewModel, bookViewModel, bookId = -1L, sessionKey = "plan", onBack = ::back)
+                        Screen.PlanSettings -> PlanSettingsScreen(onBack = ::back)
+                        Screen.PlanStats -> PlanStatsScreen(onBack = ::back)
+                        Screen.Calendar -> ExamCalendarScreen(onBack = ::back)
+                        is Screen.Study -> StudyScreen(studyViewModel, bookViewModel, bookId = top.book, sessionKey = top.session, onBack = ::back)
+                        is Screen.Viewer -> PageViewerScreen(bookId = top.book, startPage = top.page, onBack = ::back)
+                        is Screen.Manage -> ChapterManagerScreen(
+                            bookId = top.book,
+                            chapter = top.chapter,
+                            onBack = ::back,
+                            onOpenPage = { open(Screen.Viewer(top.book, it)) },
+                        )
+                        is Screen.Browse -> BrowseScreen(
+                            viewModel = bookViewModel,
+                            bookId = top.book,
+                            chapter = top.chapter,
+                            onStudy = { open(Screen.Study(top.book, it)) },
+                            onBack = ::back,
+                        )
+                        is Screen.Chapters -> ChapterListScreen(
+                            viewModel = bookViewModel,
+                            bookId = top.book,
+                            onStudy = { open(Screen.Study(top.book, it)) },
+                            onBrowse = { open(Screen.Browse(top.book, it)) },
+                            onBack = ::back,
+                            onManage = { open(Screen.Manage(top.book, it)) },
+                        )
+                    }
+                }
             }
-        }
-
-        showPlan -> {
-            val leave = {
-                studyViewModel.close()
-                stateHolder.removeState("plan")
-                showPlan = false
-            }
-            BackHandler(onBack = leave)
-            stateHolder.SaveableStateProvider("plan") {
-                StudyScreen(studyViewModel, bookViewModel, bookId = -1L, sessionKey = "plan", onBack = leave)
-            }
-        }
-
-        showPlanSettings -> {
-            BackHandler { showPlanSettings = false }
-            stateHolder.SaveableStateProvider("plan-settings") {
-                PlanSettingsScreen(onBack = { showPlanSettings = false })
-            }
-        }
-
-        showPlanStats -> {
-            BackHandler { showPlanStats = false }
-            stateHolder.SaveableStateProvider("plan-stats") {
-                PlanStatsScreen(onBack = { showPlanStats = false })
-            }
-        }
-
-        showCalendar -> {
-            BackHandler { showCalendar = false }
-            stateHolder.SaveableStateProvider("calendar") { ExamCalendarScreen(onBack = { showCalendar = false }) }
-        }
-
-        book == null -> stateHolder.SaveableStateProvider("library") {
-            LibraryScreen(
-                viewModel = libraryViewModel,
-                onOpenBook = { bookId = it },
-                onOpenSettings = { showSettings = true },
-                onOpenFacts = { showFacts = true },
-                onOpenExams = { showExams = true },
-                onOpenPlan = { showPlan = true },
-                onOpenPlanSettings = { showPlanSettings = true },
-                onOpenPlanStats = { showPlanStats = true },
-                onOpenCalendar = { showCalendar = true },
-            )
-        }
-
-        session != null -> {
-            val stateKey = "study-$book-$session"
-            val leave = {
-                studyViewModel.close()
-                stateHolder.removeState(stateKey)
-                sessionKey = null
-            }
-            BackHandler(onBack = leave)
-            stateHolder.SaveableStateProvider(stateKey) {
-                StudyScreen(studyViewModel, bookViewModel, bookId = book, sessionKey = session, onBack = leave)
-            }
-        }
-
-        viewer != null -> {
-            BackHandler { viewerPage = null }
-            stateHolder.SaveableStateProvider("viewer-$book") {
-                PageViewerScreen(
-                    bookId = book,
-                    startPage = viewer,
-                    onBack = { viewerPage = null },
-                )
-            }
-        }
-
-        manage != null -> {
-            BackHandler { manageChapter = null }
-            stateHolder.SaveableStateProvider("manage-$book-$manage") {
-                ChapterManagerScreen(
-                    bookId = book,
-                    chapter = manage,
-                    onBack = { manageChapter = null },
-                    onOpenPage = { viewerPage = it },
-                )
-            }
-        }
-
-        browse != null -> {
-            BackHandler { browseChapter = null }
-            stateHolder.SaveableStateProvider("browse-$book-$browse") {
-                BrowseScreen(
-                    viewModel = bookViewModel,
-                    bookId = book,
-                    chapter = browse,
-                    onStudy = { sessionKey = it },
-                    onBack = { browseChapter = null },
-                )
-            }
-        }
-
-        else -> {
-            BackHandler { bookId = null }
-            stateHolder.SaveableStateProvider("book-$book") {
-                ChapterListScreen(
-                    viewModel = bookViewModel,
-                    bookId = book,
-                    onStudy = { sessionKey = it },
-                    onBrowse = { browseChapter = it },
-                    onBack = { bookId = null },
-                    onManage = { manageChapter = it },
-                )
+            if (showTabs) NavigationBar {
+                Tab.entries.forEach {
+                    NavigationBarItem(
+                        selected = tab == it,
+                        onClick = { tab = it },
+                        icon = { McqIcon(it.icon, null) },
+                        label = { Text(it.label) },
+                    )
+                }
             }
         }
     }

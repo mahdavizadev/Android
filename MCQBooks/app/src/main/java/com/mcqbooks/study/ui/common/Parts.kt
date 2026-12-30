@@ -2,6 +2,9 @@ package com.mcqbooks.study.ui.common
 
 // Icons: Material Symbols Rounded (Google, Apache License 2.0).
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -143,4 +146,22 @@ fun McqTopBar(
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
 ) {
     TopAppBar(title = title, modifier = modifier, navigationIcon = navigationIcon, actions = actions, colors = colors)
+}
+
+/** Opens Settings from any tab. */
+val LocalOpenSettings = staticCompositionLocalOf<() -> Unit> { {} }
+
+@Composable
+fun SettingsGear() {
+    McqIconButton(R.drawable.ic_settings, "Settings", LocalOpenSettings.current)
+}
+
+/** The title row of a tab, with the gear at the end. */
+@Composable
+fun TabHeader(title: String, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.headlineMedium)
+        actions()
+        SettingsGear()
+    }
 }

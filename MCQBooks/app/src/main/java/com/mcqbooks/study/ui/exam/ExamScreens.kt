@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.exam
 
+import com.mcqbooks.study.ui.common.TabHeader
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
 import com.mcqbooks.study.ui.common.McqTextButton
@@ -62,11 +63,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun ExamsScreen(onBack: () -> Unit) {
+fun ExamsScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
     val app = LocalContext.current.applicationContext as McqApp
     val loaded by produceState<Result<ExamStore>?>(null) { value = withContext(Dispatchers.IO) { runCatching { app.exams } } }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var building by rememberSaveable { mutableStateOf(false) }
+    val atRoot = openId == null && !building
+    androidx.compose.runtime.LaunchedEffect(atRoot) { onRoot(atRoot) }
     // Kept here so the tab is still selected after opening an exam and coming back.
     var comprehensive by rememberSaveable { mutableStateOf(true) }
     var version by remember { mutableIntStateOf(0) }
@@ -127,7 +130,7 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
     fun pick(exam: Boolean) { asExam = exam; picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            BackButton("Library", onBack)
+            TabHeader("Exams")
             McqButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import question banks (ZIP)") }
             McqOutlinedButton({ pick(true) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import ready-made exams (ZIP)") }
             McqButton({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
