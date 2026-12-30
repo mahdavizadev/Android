@@ -1,5 +1,10 @@
 package com.mcqbooks.study.ui.book
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqOutlinedButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
+import com.mcqbooks.study.ui.common.McqTopBar
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -145,7 +150,7 @@ fun ChapterListScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            McqTopBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 navigationIcon = { BackButton(onBack) },
                 title = {
@@ -162,7 +167,7 @@ fun ChapterListScreen(
                 },
                 actions = {
                     if (selecting) {
-                        TextButton(onClick = { selectedText = "" }) { Text(stringResource(R.string.cancel)) }
+                        McqTextButton(onClick = { selectedText = "" }) { Text(stringResource(R.string.cancel)) }
                     } else if (data != null) {
                         CircularProgressIndicator(progress = { bookProgress.coerceIn(0f, 1f) }, modifier = Modifier.padding(end = 8.dp).size(28.dp), strokeWidth = 2.dp, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
                         Box {
@@ -227,9 +232,8 @@ fun ChapterListScreen(
         },
         bottomBar = {
             if (selecting) {
-                Button(
+                McqButton(
                     onClick = { sheetText = selectedText },
-                    shape = RoundedCornerShape(Dimens.cornerSm),
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
@@ -330,7 +334,7 @@ fun ChapterListScreen(
     }
 
     newRoundAsk?.let { next ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { newRoundAsk = null },
             title = { Text("Start round $next?") },
             text = {
@@ -345,9 +349,9 @@ fun ChapterListScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.startNextRound(bookId, next); newRoundAsk = null }) { Text("Start round $next") }
+                McqTextButton(onClick = { viewModel.startNextRound(bookId, next); newRoundAsk = null }) { Text("Start round $next") }
             },
-            dismissButton = { TextButton(onClick = { newRoundAsk = null }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { McqTextButton(onClick = { newRoundAsk = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
@@ -359,17 +363,17 @@ fun ChapterListScreen(
     }
     if (belowExpectedOpen) {
         val below = chapterList.filter { it.actual != null && it.detected < it.actual }
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { belowExpectedOpen = false },
             title = { Text("Chapters below the expected count") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                 below.forEach { chapter -> Text("Chapter ${chapter.chapter}: ${chapter.detected} / ${chapter.actual}") }
             } },
-            confirmButton = { TextButton(onClick = { belowExpectedOpen = false }) { Text("Close") } },
+            confirmButton = { McqTextButton(onClick = { belowExpectedOpen = false }) { Text("Close") } },
         )
     }
     expectedEditChapter?.let { chapter ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { expectedEditChapter = null },
             title = { Text("Expected count · Chapter $chapter") },
             text = {
@@ -381,7 +385,7 @@ fun ChapterListScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     val count = expectedEditText.toIntOrNull()
                     if (count != null) viewModel.setExpectedCount(bookId, chapter, count)
                     expectedEditChapter = null
@@ -389,8 +393,8 @@ fun ChapterListScreen(
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { viewModel.setExpectedCount(bookId, chapter, null); expectedEditChapter = null }) { Text("Clear") }
-                    TextButton(onClick = { expectedEditChapter = null }) { Text("Cancel") }
+                    McqTextButton(onClick = { viewModel.setExpectedCount(bookId, chapter, null); expectedEditChapter = null }) { Text("Clear") }
+                    McqTextButton(onClick = { expectedEditChapter = null }) { Text("Cancel") }
                 }
             },
         )
@@ -418,12 +422,12 @@ fun ChapterListScreen(
         } else {
             chapterTitle(target.first())
         }
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { clearText = null },
             title = { Text(stringResource(R.string.clear_stars_title)) },
             text = { Text(stringResource(R.string.clear_stars_message, name)) },
             confirmButton = {
-                TextButton(
+                McqTextButton(
                     onClick = {
                         viewModel.clearStars(bookId, target)
                         clearText = null
@@ -431,18 +435,18 @@ fun ChapterListScreen(
                 ) { Text(stringResource(R.string.clear_stars)) }
             },
             dismissButton = {
-                TextButton(onClick = { clearText = null }) { Text(stringResource(R.string.cancel)) }
+                McqTextButton(onClick = { clearText = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
 
     if (recutAsk) {
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { recutAsk = false },
             title = { Text(stringResource(R.string.ui_recut_title)) },
             text = { Text(stringResource(R.string.ui_recut_message, data?.name.orEmpty())) },
             confirmButton = {
-                TextButton(
+                McqTextButton(
                     onClick = {
                         recutAsk = false
                         viewModel.recut(bookId)
@@ -450,18 +454,18 @@ fun ChapterListScreen(
                 ) { Text(stringResource(R.string.ui_recut_action)) }
             },
             dismissButton = {
-                TextButton(onClick = { recutAsk = false }) { Text(stringResource(R.string.cancel)) }
+                McqTextButton(onClick = { recutAsk = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
 
     if (deleteAsk) {
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { deleteAsk = false },
             title = { Text(stringResource(R.string.delete_book_title)) },
             text = { Text(stringResource(R.string.delete_book_message, data?.name.orEmpty())) },
             confirmButton = {
-                TextButton(
+                McqTextButton(
                     onClick = {
                         deleteAsk = false
                         viewModel.deleteBook(bookId)
@@ -472,7 +476,7 @@ fun ChapterListScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteAsk = false }) { Text(stringResource(R.string.cancel)) }
+                McqTextButton(onClick = { deleteAsk = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -498,7 +502,6 @@ private fun HeroCard(
     val shownFound = rememberAnimatedInt(found)
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.corner),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(
@@ -546,17 +549,15 @@ private fun HeroCard(
                     )
                 }
             }
-            Button(
+            McqButton(
                 onClick = onStudy,
-                shape = RoundedCornerShape(Dimens.cornerSm),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = Dimens.sm)
                     .heightIn(min = 56.dp),
             ) { Text(stringResource(R.string.ui_study_whole), style = MaterialTheme.typography.titleMedium) }
-            OutlinedButton(
+            McqOutlinedButton(
                 onClick = onStartRound,
-                shape = RoundedCornerShape(Dimens.cornerSm),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) { Text("Start round ${roundNumber + 1}") }
         }
@@ -591,7 +592,6 @@ private fun ChapterCard(
             .fillMaxWidth()
             .clip(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = shape,
         colors = CardDefaults.cardColors(containerColor = container),
     ) {
         Column(

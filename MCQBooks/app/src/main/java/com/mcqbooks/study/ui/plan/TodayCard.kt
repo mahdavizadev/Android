@@ -1,5 +1,8 @@
 package com.mcqbooks.study.ui.plan
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.SoftProgress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,13 +79,13 @@ fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, on
             if (today.total == 0) {
                 Text("Nothing planned today. Tap More if you want questions.")
             } else {
-                LinearProgressIndicator(progress = { today.done.toFloat() / today.total }, modifier = Modifier.fillMaxWidth())
+                SoftProgress(today.done.toFloat() / today.total, Modifier.fillMaxWidth())
                 Text(
                     "New ${today.new.first}/${today.new.second}  ·  Mistakes ${today.mistakes.first}/${today.mistakes.second}" +
                         "  ·  Review ${today.review.first}/${today.review.second}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                McqButton(onClick = onContinue, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                     Text(
                         when (today.done) {
                             0 -> "Start"
@@ -94,10 +97,10 @@ fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, on
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { act { repository.change(more = -STEP) } }, enabled = today.total > today.done) { Text("Fewer") }
-                TextButton(onClick = { act { repository.change(more = STEP) } }) { Text("More") }
+                McqTextButton(onClick = { act { repository.change(more = -STEP) } }, enabled = today.total > today.done) { Text("Fewer") }
+                McqTextButton(onClick = { act { repository.change(more = STEP) } }) { Text("More") }
                 Box {
-                    TextButton(onClick = { skipMenu = true }, enabled = today.books.isNotEmpty()) { Text("Skip book") }
+                    McqTextButton(onClick = { skipMenu = true }, enabled = today.books.isNotEmpty()) { Text("Skip book") }
                     DropdownMenu(expanded = skipMenu, onDismissRequest = { skipMenu = false }) {
                         today.books.forEach { (id, name) ->
                             DropdownMenuItem(
@@ -110,7 +113,7 @@ fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, on
                         }
                     }
                 }
-                TextButton(onClick = { act { repository.rebuild() } }) { Text("Rebuild") }
+                McqTextButton(onClick = { act { repository.rebuild() } }) { Text("Rebuild") }
             }
             Text(
                 nextText,
@@ -118,8 +121,8 @@ fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, on
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onSettings) { Text("Plan settings") }
-                TextButton(onClick = onStats) { Text("Stats") }
+                McqTextButton(onClick = onSettings) { Text("Plan settings") }
+                McqTextButton(onClick = onStats) { Text("Stats") }
             }
         }
     }

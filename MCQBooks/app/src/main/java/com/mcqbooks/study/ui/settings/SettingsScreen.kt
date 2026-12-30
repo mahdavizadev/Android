@@ -1,5 +1,9 @@
 package com.mcqbooks.study.ui.settings
 
+import com.mcqbooks.study.ui.common.McqFilledTonalButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
+import com.mcqbooks.study.ui.common.McqTopBar
 import androidx.compose.foundation.clickable
 import android.net.Uri
 import android.os.Build
@@ -118,7 +122,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            McqTopBar(
                 navigationIcon = { BackButton(onBack) },
                 title = { Text(stringResource(R.string.settings_title)) },
             )
@@ -278,28 +282,28 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Dimens.sm),
                 )
-                FilledTonalButton(
+                McqFilledTonalButton(
                     onClick = { exportLauncher.launch("mcq-progress-${LocalDate.now()}.json") },
                     enabled = !busy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
                 ) { Text(stringResource(R.string.study_export)) }
-                FilledTonalButton(
+                McqFilledTonalButton(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     enabled = !busy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
                 ) { Text(stringResource(R.string.study_import)) }
-                FilledTonalButton(
+                McqFilledTonalButton(
                     onClick = { examBackupLauncher.launch("mcq-exams-${LocalDate.now()}.zip") },
                     enabled = !busy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
                 ) { Text(stringResource(R.string.exam_backup)) }
-                FilledTonalButton(
+                McqFilledTonalButton(
                     onClick = { examRestoreLauncher.launch(arrayOf("*/*")) },
                     enabled = !busy,
                     modifier = Modifier
@@ -333,11 +337,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    FilledTonalButton(
+                    McqFilledTonalButton(
                         onClick = { clipboard.setText(AnnotatedString(QuestionRecoveryService.AI_PROMPT.trim())) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) { Text("Copy photo-transcription prompt") }
-                    FilledTonalButton(
+                    McqFilledTonalButton(
                         onClick = { showRecoveryDialog = true },
                         enabled = libraryBooks.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -372,7 +376,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     }
 
     if (showRecoveryDialog) {
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { showRecoveryDialog = false },
             title = { Text("Add recovered question") },
             text = {
@@ -382,7 +386,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 ) {
                     Text("Choose the book and chapter. Enter the number of the question immediately before the new one (0 to insert at the start).", style = MaterialTheme.typography.bodySmall)
                     Box {
-                        TextButton(onClick = { bookMenu = true }) { Text(selectedBook?.name ?: "Choose book") }
+                        McqTextButton(onClick = { bookMenu = true }) { Text(selectedBook?.name ?: "Choose book") }
                         DropdownMenu(expanded = bookMenu, onDismissRequest = { bookMenu = false }) {
                             libraryBooks.forEach { book ->
                                 DropdownMenuItem(
@@ -403,7 +407,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(
+                McqTextButton(
                     enabled = selectedBook != null && chapterText.toIntOrNull()?.let { it > 0 } == true && afterText.toIntOrNull() != null && aiJson.isNotBlank(),
                     onClick = {
                         val book = selectedBook ?: return@TextButton
@@ -413,7 +417,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     },
                 ) { Text("Add question") }
             },
-            dismissButton = { TextButton(onClick = { showRecoveryDialog = false }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { showRecoveryDialog = false }) { Text("Cancel") } },
         )
     }
 }

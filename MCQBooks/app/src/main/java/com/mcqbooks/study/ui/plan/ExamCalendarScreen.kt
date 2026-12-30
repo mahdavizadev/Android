@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.plan
 
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,9 +36,9 @@ fun ExamCalendarScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.sm), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("Back") }
+            McqTextButton(onClick = onBack) { Text("Back") }
             Text("Exam calendar", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { adding = true }) { Text("Add") }
+            McqTextButton(onClick = { adding = true }) { Text("Add") }
         }
         LazyColumn(contentPadding = PaddingValues(Dimens.md), verticalArrangement = Arrangement.spacedBy(Dimens.sm)) {
             items(entries) { e ->
@@ -79,23 +81,23 @@ private fun EditEntry(entry: Entry, onDismiss: () -> Unit, onDelete: (() -> Unit
     var end by remember { mutableStateOf(numbers(entry.end)) }
     val from = parse(start)
     val to = if (entry.kind == EntryKind.ROUND) parse(end) else from
-    AlertDialog(
+    McqDialog(
         onDismissRequest = onDismiss,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") })
                 OutlinedTextField(start, { start = it }, label = { Text("Date (year/month/day)") }, singleLine = true)
                 if (entry.kind == EntryKind.ROUND) OutlinedTextField(end, { end = it }, label = { Text("Last day") }, singleLine = true)
-                if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete this exam") }
+                if (onDelete != null) McqTextButton(onClick = onDelete) { Text("Delete this exam") }
             }
         },
         confirmButton = {
-            TextButton(
+            McqTextButton(
                 onClick = { onSave(entry.copy(name = name.trim(), start = from!!, end = to!!)) },
                 enabled = name.isNotBlank() && from != null && to != null && to >= from,
             ) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { McqTextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

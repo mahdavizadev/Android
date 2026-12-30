@@ -1,5 +1,8 @@
 package com.mcqbooks.study.ui.library
 
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
+import com.mcqbooks.study.ui.common.McqBottomSheet
 import com.mcqbooks.study.ui.common.McqIcon
 import com.mcqbooks.study.ui.common.McqIconButton
 import android.net.Uri
@@ -195,8 +198,8 @@ fun LibraryScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onOpenExams) { Text("Exams") }
-                        TextButton(onClick = onOpenFacts) { Text("Facts") }
+                        McqTextButton(onClick = onOpenExams) { Text("Exams") }
+                        McqTextButton(onClick = onOpenFacts) { Text("Facts") }
                         IconButton(onClick = { showQuestionSearch = true }) {
                             Icon(
                                 painterResource(R.drawable.ic_ui_search),
@@ -307,23 +310,23 @@ fun LibraryScreen(
     }
 
     renameBook?.let { selected ->
-        AlertDialog(onDismissRequest={if(!renameSaving)renameBook=null},title={Text("Rename book")},
+        McqDialog(onDismissRequest={if(!renameSaving)renameBook=null},title={Text("Rename book")},
             text={Column(verticalArrangement=Arrangement.spacedBy(Dimens.xs)) {
                 OutlinedTextField(value=renameText,onValueChange={renameText=it;renameError=null},singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text("Book name")},isError=renameError!=null)
                 if(renameError!=null)Text(renameError.orEmpty(),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 Text("Your questions, stars and study progress will be preserved.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }},
-            confirmButton={TextButton(enabled=renameText.isNotBlank()&&!renameSaving,onClick={
+            confirmButton={McqTextButton(enabled=renameText.isNotBlank()&&!renameSaving,onClick={
                 renameSaving=true
                 scope.launch { val result=viewModel.renameBook(selected.id,renameText);renameSaving=false
                     result.fold({renameBook=null},{renameError=it.message?:"Could not rename this book."})
                 }
             }){Text("Save")}},
-            dismissButton={TextButton(enabled=!renameSaving,onClick={renameBook=null}){Text("Cancel")}})
+            dismissButton={McqTextButton(enabled=!renameSaving,onClick={renameBook=null}){Text("Cancel")}})
     }
 
     if (addSheet) {
-        ModalBottomSheet(
+        McqBottomSheet(
             onDismissRequest = { addSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
@@ -381,7 +384,7 @@ fun LibraryScreen(
     }
 
     if (showMdExpectedDialog) {
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { showMdExpectedDialog = false },
             title = { Text("Expected chapter counts") },
             text = {
@@ -392,7 +395,7 @@ fun LibraryScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     val chapters = mdChapterCountText.toIntOrNull() ?: 0
                     val counts = mdQuestionsPerChapterText.split(",").mapNotNull { it.trim().toIntOrNull() }
                     if (chapters > 0 && counts.size == chapters) {
@@ -403,7 +406,7 @@ fun LibraryScreen(
                 }) { Text("Continue") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     showMdExpectedDialog = false
                     textPackagePicker.launch(arrayOf("application/zip", "application/json", "text/plain", "text/markdown", "application/octet-stream"))
                 }) { Text("Skip") }
@@ -429,14 +432,14 @@ fun LibraryScreen(
     }
 
     pendingPdf?.let { uri ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { pendingPdf = null },
             title = { Text(if (chapterReview) "Review chapter boundaries" else "Map this book's chapters") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                     if (!chapterReview) {
                         Text("Copy the prompt, give it and the complete PDF to your AI, then paste its JSON response below.")
-                        TextButton(onClick = {
+                        McqTextButton(onClick = {
                             clipboard.setText(AnnotatedString(CHAPTER_MAP_AI_PROMPT.trim()))
                         }) {
                             Text("Copy ready-made AI prompt")
@@ -458,7 +461,7 @@ fun LibraryScreen(
                             label = { Text("Paste AI JSON response") },
                             isError = chapterMapError != null,
                         )
-                        TextButton(
+                        McqTextButton(
                             enabled = chapterMapText.isNotBlank(),
                             onClick = {
                                 if (ChapterMapValidator.preview(chapterMapText) == null) {
@@ -477,7 +480,7 @@ fun LibraryScreen(
                                 chapterMapError = null
                             },
                         )
-                        TextButton(onClick = { chapterReview = false; chapterMapError = null }) {
+                        McqTextButton(onClick = { chapterReview = false; chapterMapError = null }) {
                             Text("Back to JSON")
                         }
                     }
@@ -488,7 +491,7 @@ fun LibraryScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    TextButton(onClick = {
+                    McqTextButton(onClick = {
                         pendingPdf = null
                         viewModel.addPdf(uri, null)
                     }) {
@@ -497,7 +500,7 @@ fun LibraryScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                McqTextButton(
                     enabled = chapterReview && chapterMapText.isNotBlank(),
                     onClick = {
                         val error = ChapterMapValidator.validate(chapterMapText)
@@ -511,7 +514,7 @@ fun LibraryScreen(
                 ) { Text("Confirm boundaries and extract") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPdf = null }) { Text("Cancel") }
+                McqTextButton(onClick = { pendingPdf = null }) { Text("Cancel") }
             },
         )
     }
@@ -548,7 +551,6 @@ private fun ChapterMapPreviewEditor(
         preview.chapters.forEachIndexed { index, chapter ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Dimens.cornerSm),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Column(
@@ -662,7 +664,6 @@ private fun ContinueStudyingCard(
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onContinue),
-        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
         ),
@@ -784,7 +785,7 @@ private fun SearchAndSortBar(
         )
 
         Box {
-            TextButton(onClick = { onShowSortMenu(true) }) {
+            McqTextButton(onClick = { onShowSortMenu(true) }) {
                 Text(sortLabel, style = MaterialTheme.typography.labelMedium)
             }
             DropdownMenu(
@@ -829,7 +830,6 @@ private fun OverallProgressHeader(books: List<LibraryBook>) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         ),
@@ -895,7 +895,6 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         ),
@@ -995,7 +994,6 @@ private fun BookCard(book: LibraryBook, onClick: () -> Unit, onRename: () -> Uni
 private fun ImportCard(state: ImportState, onResume: () -> Unit, onDismiss: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.corner),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(
@@ -1008,8 +1006,8 @@ private fun ImportCard(state: ImportState, onResume: () -> Unit, onDismiss: () -
                 ImportState.Interrupted -> {
                     Text(stringResource(R.string.import_interrupted))
                     Row {
-                        TextButton(onClick = onResume) { Text(stringResource(R.string.resume)) }
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+                        McqTextButton(onClick = onResume) { Text(stringResource(R.string.resume)) }
+                        McqTextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
                     }
                 }
 
@@ -1062,7 +1060,7 @@ private fun ImportCard(state: ImportState, onResume: () -> Unit, onDismiss: () -
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+                    McqTextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
                 }
             }
         }

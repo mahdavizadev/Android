@@ -92,3 +92,6 @@
 
 ## 1.17.0: colors (30 Dec 2026)
 - ui/theme/Palette.kt sets all color roles. New dark accents; Amber light is #9A5800. Wallpaper colors are off unless the user turned them on. ContrastTest checks 4.5:1. Not tested on a phone.
+
+## 1.18.0: icons and shared parts (30 Dec 2026)
+- Material Symbols Rounded; shared parts in ui/common/Parts.kt. Not tested on a phone.

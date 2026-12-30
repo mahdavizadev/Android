@@ -1,5 +1,8 @@
 package com.mcqbooks.study.ui.fix
 
+import com.mcqbooks.study.ui.common.McqFilledTonalButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -284,12 +287,12 @@ fun ChapterManagerScreen(
     }
 
     deleteRow?.let { row ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { deleteRow = null },
             title = { Text(stringResource(R.string.fix_delete_title)) },
             text = { Text(stringResource(R.string.fix_delete_message)) },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     vm.deleteForever(row.questionId)
                     deleteRow = null
                 }) {
@@ -297,7 +300,7 @@ fun ChapterManagerScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteRow = null }) { Text(stringResource(R.string.fix_cancel)) }
+                McqTextButton(onClick = { deleteRow = null }) { Text(stringResource(R.string.fix_cancel)) }
             },
         )
     }
@@ -606,7 +609,7 @@ private fun QuestionCard(
                         }
                     }
                     if (hasAnswer) {
-                        TextButton(onClick = {
+                        McqTextButton(onClick = {
                             onSetAnswer(null)
                             editing = false
                         }) {
@@ -699,13 +702,13 @@ private fun RemovedCard(
                         )
                     }
                 }
-                FilledTonalButton(onClick = onRestore) {
+                McqFilledTonalButton(onClick = onRestore) {
                     FixIcon(R.drawable.ic_fix_undo, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(Dimens.sm))
                     Text(stringResource(R.string.fix_restore))
                 }
                 if (onDeleteForever != null) {
-                    TextButton(onClick = onDeleteForever) {
+                    McqTextButton(onClick = onDeleteForever) {
                         Text(stringResource(R.string.fix_delete_forever), color = scheme.error)
                     }
                 }
@@ -725,7 +728,7 @@ private fun TotalDialog(
     var text by remember { mutableStateOf(current?.toString().orEmpty()) }
     val parsed = text.toIntOrNull()
     val valid = text.isEmpty() || parsed != null
-    AlertDialog(
+    McqDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.fix_total_title)) },
         text = {
@@ -766,7 +769,7 @@ private fun TotalDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            McqTextButton(
                 onClick = { onSave(if (text.isEmpty()) null else parsed) },
                 enabled = valid,
             ) {
@@ -774,7 +777,7 @@ private fun TotalDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.fix_cancel)) }
+            McqTextButton(onClick = onDismiss) { Text(stringResource(R.string.fix_cancel)) }
         },
     )
 }

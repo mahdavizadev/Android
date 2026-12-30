@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.plan
 
+import com.mcqbooks.study.ui.common.McqTextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,7 +47,7 @@ fun PlanStatsScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.sm), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("Back") }
+            McqTextButton(onClick = onBack) { Text("Back") }
             Text("Plan stats", style = MaterialTheme.typography.titleLarge)
         }
         val s = stats ?: return@Column

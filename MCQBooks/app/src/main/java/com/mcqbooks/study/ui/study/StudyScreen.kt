@@ -1,5 +1,9 @@
 package com.mcqbooks.study.ui.study
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqFilledTonalButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
 import com.mcqbooks.study.ui.common.IconLabel
 import androidx.compose.foundation.layout.PaddingValues
 import com.mcqbooks.study.data.plan.AnswerResult
@@ -230,7 +234,7 @@ private fun EmptySession(onBack: () -> Unit, isPlan: Boolean) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(Dimens.md))
-        FilledTonalButton(onClick = onBack, modifier = Modifier.heightIn(min = 52.dp)) {
+        McqFilledTonalButton(onClick = onBack, modifier = Modifier.heightIn(min = 52.dp)) {
             Text(stringResource(R.string.back))
         }
     }
@@ -551,7 +555,7 @@ private fun StudyPager(
         )
         Box(Modifier.weight(1.6f), contentAlignment = Alignment.Center) {
             if (tappable[keyOf(question)] == false && !revealed) {
-                Button(
+                McqButton(
                     onClick = {
                         viewModel.markAnswered(question)
                         revealedId = keyOf(question)
@@ -601,14 +605,13 @@ private fun StudyPager(
         )
     }
     if (answerDialogOpen) {
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { answerDialogOpen = false },
-            shape = RoundedCornerShape(Dimens.corner),
             title = { Text("Choose the correct answer") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                     listOf("الف", "ب", "ج", "د").forEach { label ->
-                        FilledTonalButton(
+                        McqFilledTonalButton(
                             onClick = {
                                 viewModel.setAnswerLabel(question, label)
                                 answerDialogOpen = false
@@ -621,7 +624,7 @@ private fun StudyPager(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { answerDialogOpen = false }) { Text("Not now") }
+                McqTextButton(onClick = { answerDialogOpen = false }) { Text("Not now") }
             },
         )
     }
@@ -631,11 +634,11 @@ private fun StudyPager(
 private fun GradeButton(label: String, selected: Boolean, modifier: Modifier, enabled: Boolean = true, icon: Int? = null, onClick: () -> Unit) {
     val padding = PaddingValues(horizontal = 4.dp)
     if (selected) {
-        Button(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.heightIn(min = 48.dp)) {
+        McqButton(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.heightIn(min = 48.dp)) {
             if (icon != null) IconLabel(icon, label) else Text(label, maxLines = 1)
         }
     } else {
-        FilledTonalButton(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.heightIn(min = 48.dp)) {
+        McqFilledTonalButton(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.heightIn(min = 48.dp)) {
             if (icon != null) IconLabel(icon, label) else Text(label, maxLines = 1)
         }
     }
@@ -663,9 +666,8 @@ private fun JumpDialog(onDismiss: () -> Unit, onJump: (Int) -> Boolean) {
             error = true
         }
     }
-    AlertDialog(
+    McqDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Dimens.corner),
         title = { Text(stringResource(R.string.study_jump_title)) },
         text = {
             OutlinedTextField(
@@ -686,12 +688,12 @@ private fun JumpDialog(onDismiss: () -> Unit, onJump: (Int) -> Boolean) {
             )
         },
         confirmButton = {
-            TextButton(onClick = { confirm() }, enabled = text.isNotEmpty()) {
+            McqTextButton(onClick = { confirm() }, enabled = text.isNotEmpty()) {
                 Text(stringResource(R.string.study_go))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            McqTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

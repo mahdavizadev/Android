@@ -1,5 +1,9 @@
 package com.mcqbooks.study.ui.book
 
+import com.mcqbooks.study.ui.common.McqOutlinedButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
+import com.mcqbooks.study.ui.common.McqBottomSheet
 import com.mcqbooks.study.ui.common.IconLabel
 import com.mcqbooks.study.R
 import androidx.compose.foundation.clickable
@@ -94,13 +98,13 @@ fun TextQuestionEditorSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    McqBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Dimens.md).padding(bottom = Dimens.lg),
             verticalArrangement = Arrangement.spacedBy(Dimens.sm),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (selectedChapter != null) TextButton(onClick = { selectedChapter = null }) { Text("All chapters") }
+                if (selectedChapter != null) McqTextButton(onClick = { selectedChapter = null }) { Text("All chapters") }
                 Text("Edit questions", style = MaterialTheme.typography.titleLarge)
             }
             if (selectedChapter == null) {
@@ -124,10 +128,10 @@ fun TextQuestionEditorSheet(
                     error = null; adding = true
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                    OutlinedButton(onClick = { prepareNewQuestion((chapterRows.maxOfOrNull { it.number } ?: 0) + 1) }, modifier = Modifier.weight(1f)) { Text("＋ Add at end") }
-                    OutlinedButton(onClick = { aiImportOpen = true }, modifier = Modifier.weight(1f)) { Text("Import AI JSON") }
+                    McqOutlinedButton(onClick = { prepareNewQuestion((chapterRows.maxOfOrNull { it.number } ?: 0) + 1) }, modifier = Modifier.weight(1f)) { Text("＋ Add at end") }
+                    McqOutlinedButton(onClick = { aiImportOpen = true }, modifier = Modifier.weight(1f)) { Text("Import AI JSON") }
                 }
-                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(AI_QUESTION_PROMPT)) }, modifier = Modifier.fillMaxWidth()) {
+                McqOutlinedButton(onClick = { clipboard.setText(AnnotatedString(AI_QUESTION_PROMPT)) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Copy AI question prompt")
                 }
                 LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
@@ -136,7 +140,7 @@ fun TextQuestionEditorSheet(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${question.number}.", style = MaterialTheme.typography.titleSmall)
                                 Text(question.stem, Modifier.weight(1f).padding(horizontal = Dimens.sm), maxLines = 2)
-                                TextButton(onClick = {
+                                McqTextButton(onClick = {
                                     editing = question; stem = question.stem
                                     optionA = question.options.firstOrNull { it.first == "الف" }?.second.orEmpty()
                                     optionB = question.options.firstOrNull { it.first == "ب" }?.second.orEmpty()
@@ -146,11 +150,11 @@ fun TextQuestionEditorSheet(
                                     answer = answerChoices.firstOrNull { question.answerLabel?.startsWith(it) == true }
                                     error = null
                                 }) { Text("Edit") }
-                                TextButton(onClick = { deleting = question; renumberFollowing = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                                McqTextButton(onClick = { deleting = question; renumberFollowing = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                                TextButton(onClick = { prepareNewQuestion(question.number) }) { IconLabel(R.drawable.ic_add, "Insert before") }
-                                TextButton(onClick = { prepareNewQuestion(question.number + 1) }) { IconLabel(R.drawable.ic_add, "Insert after") }
+                                McqTextButton(onClick = { prepareNewQuestion(question.number) }) { IconLabel(R.drawable.ic_add, "Insert before") }
+                                McqTextButton(onClick = { prepareNewQuestion(question.number + 1) }) { IconLabel(R.drawable.ic_add, "Insert after") }
                             }
                         }
                     }
@@ -160,7 +164,7 @@ fun TextQuestionEditorSheet(
     }
 
     if (editing != null || adding) {
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { editing = null; adding = false },
             title = { Text(if (adding) "Add question" else "Edit question ${editing?.number}") },
             text = {
@@ -173,7 +177,7 @@ fun TextQuestionEditorSheet(
                     OutlinedTextField(value = optionD, onValueChange = { optionD = it }, label = { Text("د") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text("Source") }, modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { answerMenu = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "Correct answer: ${answer ?: "None"}", end = true) }
+                        McqTextButton(onClick = { answerMenu = true }) { IconLabel(R.drawable.ic_arrow_drop_down, "Correct answer: ${answer ?: "None"}", end = true) }
                         DropdownMenu(expanded = answerMenu, onDismissRequest = { answerMenu = false }) {
                             DropdownMenuItem(text = { Text("None") }, onClick = { answer = null; answerMenu = false })
                             answerChoices.forEach { letter -> DropdownMenuItem(text = { Text(letter) }, onClick = { answer = letter; answerMenu = false }) }
@@ -183,7 +187,7 @@ fun TextQuestionEditorSheet(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     val chapter = selectedChapter ?: return@TextButton
                     scope.launch {
                         runCatching {
@@ -199,12 +203,12 @@ fun TextQuestionEditorSheet(
                     }
                 }, enabled = stem.isNotBlank()) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { editing = null; adding = false }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { editing = null; adding = false }) { Text("Cancel") } },
         )
     }
 
     if (aiImportOpen) {
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { aiImportOpen = false },
             title = { Text("Import AI-generated questions") },
             text = {
@@ -215,7 +219,7 @@ fun TextQuestionEditorSheet(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     val chapter = selectedChapter ?: return@TextButton
                     scope.launch {
                         runCatching {
@@ -253,12 +257,12 @@ fun TextQuestionEditorSheet(
                     }
                 }, enabled = aiJson.isNotBlank()) { Text("Import questions") }
             },
-            dismissButton = { TextButton(onClick = { aiImportOpen = false; error = null }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { aiImportOpen = false; error = null }) { Text("Cancel") } },
         )
     }
 
     deleting?.let { question ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete question ${question.number}?") },
             text = {
@@ -271,11 +275,11 @@ fun TextQuestionEditorSheet(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     scope.launch { viewModel.deleteTextQuestion(bookId, question.questionId, renumberFollowing); deleting = null; reload() }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
 }

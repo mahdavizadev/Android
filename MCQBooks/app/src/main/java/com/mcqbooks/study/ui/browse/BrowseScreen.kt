@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.browse
 
+import com.mcqbooks.study.ui.common.McqTopBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.spring
@@ -141,7 +142,7 @@ fun BrowseScreen(
     Scaffold(
         topBar = {
             if (selecting) {
-                TopAppBar(
+                McqTopBar(
                     navigationIcon = {
                         IconButton(onClick = { selected = emptySet() }) {
                             Icon(
@@ -166,7 +167,7 @@ fun BrowseScreen(
                     },
                 )
             } else {
-                TopAppBar(
+                McqTopBar(
                     navigationIcon = { BackButton(onBack) },
                     title = {
                         Column {

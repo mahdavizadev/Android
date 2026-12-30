@@ -1,5 +1,9 @@
 package com.mcqbooks.study.ui.plan
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqFilledTonalButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,9 +85,9 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.sm), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("Cancel") }
+            McqTextButton(onClick = onBack) { Text("Cancel") }
             Text("Plan settings", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            Button(
+            McqButton(
                 enabled = !saving,
                 onClick = {
                     saving = true
@@ -152,10 +156,10 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
                     Column(Modifier.padding(Dimens.sm)) {
                         Toggle(names[book.bookId].orEmpty(), book.on) { setBook(index, book.copy(on = it)) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { move(index, -1) }, enabled = index > 0) { Text("Up") }
-                            TextButton(onClick = { move(index, 1) }, enabled = index < s.books.lastIndex) { Text("Down") }
-                            TextButton(onClick = { move(index, -index) }, enabled = index > 0) { Text("Top") }
-                            TextButton(onClick = { chaptersFor = book.bookId }) {
+                            McqTextButton(onClick = { move(index, -1) }, enabled = index > 0) { Text("Up") }
+                            McqTextButton(onClick = { move(index, 1) }, enabled = index < s.books.lastIndex) { Text("Down") }
+                            McqTextButton(onClick = { move(index, -index) }, enabled = index > 0) { Text("Top") }
+                            McqTextButton(onClick = { chaptersFor = book.bookId }) {
                                 Text(if (book.chapters.isEmpty()) "All chapters" else "${book.chapters.size} chapters")
                             }
                         }
@@ -169,7 +173,7 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
     chaptersFor?.let { id ->
         val index = s.books.indexOfFirst { it.bookId == id }
         val book = s.books.getOrNull(index) ?: return@let
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { chaptersFor = null },
             title = { Text("Chapters for new questions") },
             text = {
@@ -188,8 +192,8 @@ fun PlanSettingsScreen(onBack: () -> Unit) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { chaptersFor = null }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { setBook(index, book.copy(chapters = emptySet())) }) { Text("All") } },
+            confirmButton = { McqTextButton(onClick = { chaptersFor = null }) { Text("OK") } },
+            dismissButton = { McqTextButton(onClick = { setBook(index, book.copy(chapters = emptySet())) }) { Text("All") } },
         )
     }
 }
@@ -208,9 +212,9 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 private fun Stepper(label: String, value: Int, step: Int, range: IntRange, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
-        FilledTonalButton(onClick = { onChange((value - step).coerceIn(range.first, range.last)) }) { Text("\u2212") }
+        McqFilledTonalButton(onClick = { onChange((value - step).coerceIn(range.first, range.last)) }) { Text("\u2212") }
         Text("$value", Modifier.padding(horizontal = Dimens.sm), style = MaterialTheme.typography.titleMedium)
-        FilledTonalButton(onClick = { onChange((value + step).coerceIn(range.first, range.last)) }) { Text("+") }
+        McqFilledTonalButton(onClick = { onChange((value + step).coerceIn(range.first, range.last)) }) { Text("+") }
     }
 }
 
@@ -250,15 +254,15 @@ private fun DateRow(label: String, day: Long?, clearable: Boolean, onChange: (Lo
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
-        FilledTonalButton(onClick = { open = true }) { Text(day?.let { LocalDate.ofEpochDay(it).toString() } ?: "Not set") }
-        if (clearable && day != null) TextButton(onClick = { onChange(null) }) { Text("Clear") }
+        McqFilledTonalButton(onClick = { open = true }) { Text(day?.let { LocalDate.ofEpochDay(it).toString() } ?: "Not set") }
+        if (clearable && day != null) McqTextButton(onClick = { onChange(null) }) { Text("Clear") }
     }
     if (open) {
         val state = rememberDatePickerState(initialSelectedDateMillis = day?.let { it * DAY_MS })
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     state.selectedDateMillis?.let { onChange(it / DAY_MS) }
                     open = false
                 }) { Text("OK") }

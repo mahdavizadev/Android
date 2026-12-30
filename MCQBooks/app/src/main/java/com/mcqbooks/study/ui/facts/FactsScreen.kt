@@ -1,5 +1,9 @@
 package com.mcqbooks.study.ui.facts
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqOutlinedButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -227,7 +231,7 @@ fun FactsScreen(onBack: () -> Unit) {
                         Text("فصل $selectedChapter${chapterTitle.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                TextButton(onClick = { if (topic != null) { topic = null; book = null; selectedChapter = null } else if (tab == "Books" && selectedChapter != null) selectedChapter = null else if (tab == "Books" && book != null) book = null else onBack() }) { Text(if (topic != null || (tab == "Books" && (book != null || selectedChapter != null))) "Back" else "Close") }
+                McqTextButton(onClick = { if (topic != null) { topic = null; book = null; selectedChapter = null } else if (tab == "Books" && selectedChapter != null) selectedChapter = null else if (tab == "Books" && book != null) book = null else onBack() }) { Text(if (topic != null || (tab == "Books" && (book != null || selectedChapter != null))) "Back" else "Close") }
             }
             if (topic == null) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -245,14 +249,14 @@ fun FactsScreen(onBack: () -> Unit) {
                     }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    OutlinedButton(onClick = { importPicker.launch(arrayOf("application/json", "text/*")) }) { Text("Import") }
-                    OutlinedButton(onClick = { backupPicker.launch("MCQ-Books-Facts-backup.json") }) { Text("Backup all") }
-                    OutlinedButton(onClick = { restorePicker.launch(arrayOf("application/json", "text/*")) }) { Text("Restore") }
-                    OutlinedButton(onClick = { final70ExportPicker.launch("MCQ-Books-Final-70.json") }) { Text("Export Final 70 (JSON)") }
+                    McqOutlinedButton(onClick = { importPicker.launch(arrayOf("application/json", "text/*")) }) { Text("Import") }
+                    McqOutlinedButton(onClick = { backupPicker.launch("MCQ-Books-Facts-backup.json") }) { Text("Backup all") }
+                    McqOutlinedButton(onClick = { restorePicker.launch(arrayOf("application/json", "text/*")) }) { Text("Restore") }
+                    McqOutlinedButton(onClick = { final70ExportPicker.launch("MCQ-Books-Final-70.json") }) { Text("Export Final 70 (JSON)") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Round $round", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    TextButton(onClick = { scope.launch { round = repo.newRound(); status = "Round $round started. History and Forgot marks were kept." } }) { Text("New round") }
+                    McqTextButton(onClick = { scope.launch { round = repo.newRound(); status = "Round $round started. History and Forgot marks were kept." } }) { Text("New round") }
                 }
                 when (tab) {
                     "Today" -> {
@@ -261,7 +265,7 @@ fun FactsScreen(onBack: () -> Unit) {
                                 Text("Choose one or more page ranges", fontWeight = FontWeight.SemiBold)
                                 var expanded by remember { mutableStateOf(false) }
                                 Box {
-                                    OutlinedButton(onClick = { expanded = true }) { Text(rangeBook.ifBlank { "Choose book" }) }
+                                    McqOutlinedButton(onClick = { expanded = true }) { Text(rangeBook.ifBlank { "Choose book" }) }
                                     DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                                         books.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { rangeBook = name; expanded = false }) }
                                     }
@@ -270,23 +274,23 @@ fun FactsScreen(onBack: () -> Unit) {
                                     FactOutlinedTextField(from, { from = it.filter(Char::isDigit) }, label = { Text("From") }, modifier = Modifier.weight(1f), singleLine = true)
                                     FactOutlinedTextField(to, { to = it.filter(Char::isDigit) }, label = { Text("To") }, modifier = Modifier.weight(1f), singleLine = true)
                                 }
-                                Button(onClick = {
+                                McqButton(onClick = {
                                     val a = from.toIntOrNull(); val b = to.toIntOrNull()
                                     if (rangeBook.isBlank() || a == null || b == null || a > b) status = "Choose a book and valid page range."
                                     else { ranges.add(PageRange(rangeBook, a, b)); status = null }
                                 }) { Text("Add range") }
                                 ranges.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("${r.book} · ${r.from}–${r.to}", style = MaterialTheme.typography.bodySmall)
-                                    TextButton(onClick = { ranges.removeAt(i) }) { Text("Remove") }
+                                    McqTextButton(onClick = { ranges.removeAt(i) }) { Text("Remove") }
                                 } }
                                 Text(
                                     "Today's plan · ${todayTopics.size} topics from ${ranges.size} range(s)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Button(onClick = { openTopics(todayTopics, 0) }, enabled = todayTopics.isNotEmpty()) { Text("Start review · ${todayTopics.size} topics") }
+                                McqButton(onClick = { openTopics(todayTopics, 0) }, enabled = todayTopics.isNotEmpty()) { Text("Start review · ${todayTopics.size} topics") }
                                 repo.lastReview()?.let { last ->
-                                    TextButton(onClick = {
+                                    McqTextButton(onClick = {
                                         val savedTopics = last.topics.map { TopicKey(it.book, it.chapter, it.topic) }
                                         openTopics(savedTopics, last.topicIndex.coerceIn(0, (savedTopics.size - 1).coerceAtLeast(0)))
                                     }) { Text("Continue · ${last.book} / ${last.topic}") }
@@ -300,7 +304,7 @@ fun FactsScreen(onBack: () -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(13.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name, fontWeight = FontWeight.SemiBold); Text("${active.count { it.book == name }} facts") }
                         } }
                     } else {
-                        TextButton(onClick = { book = null }) { Text("← All books") }
+                        McqTextButton(onClick = { book = null }) { Text("← All books") }
                         val inBook = active.filter { it.book == book }
                         val chapters = inBook.groupBy { it.chapter }.toSortedMap()
                         if (selectedChapter == null && (chapters.size > 1 || chapters.keys.any { it > 0 })) {
@@ -329,7 +333,7 @@ fun FactsScreen(onBack: () -> Unit) {
                         Text("${deletedFacts.size} deleted facts", style = MaterialTheme.typography.labelSmall)
                         deletedFacts.drop(deletedPage * 20).take(20).forEach { f -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text(f.displayText()); Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall) }
-                            TextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
+                            McqTextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
                         } }
                         FactsPagination(deletedFacts.size, deletedPage) { deletedPage = it }
                     }
@@ -339,13 +343,13 @@ fun FactsScreen(onBack: () -> Unit) {
                         val typeBooks = typeFacts.map { it.book }.distinct().sortedBy { it.lowercase() }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             forgetTypes.forEach { typeName ->
-                                if (easyType == typeName) Button(onClick = { easyType = typeName; easyBook = "" }) { Text(typeName) }
-                                else OutlinedButton(onClick = { easyType = typeName; easyBook = "" }) { Text(typeName) }
+                                if (easyType == typeName) McqButton(onClick = { easyType = typeName; easyBook = "" }) { Text(typeName) }
+                                else McqOutlinedButton(onClick = { easyType = typeName; easyBook = "" }) { Text(typeName) }
                             }
                         }
                         var easyBookMenu by remember { mutableStateOf(false) }
                         Box {
-                            OutlinedButton(onClick = { easyBookMenu = true }) { Text(easyBook.ifBlank { "Choose book" }) }
+                            McqOutlinedButton(onClick = { easyBookMenu = true }) { Text(easyBook.ifBlank { "Choose book" }) }
                             DropdownMenu(easyBookMenu, onDismissRequest = { easyBookMenu = false }) {
                                 typeBooks.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { easyBook = name; easyBookMenu = false }) }
                             }
@@ -375,7 +379,7 @@ fun FactsScreen(onBack: () -> Unit) {
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(selectedDrug!!, fontWeight = FontWeight.Bold)
-                                TextButton(onClick = { selectedDrug = null }) { Text("All drugs") }
+                                McqTextButton(onClick = { selectedDrug = null }) { Text("All drugs") }
                             }
                             val matching = active.filter { f -> f.displayDrugs().split(";").any { it.trim().equals(selectedDrug, true) } }
                             Text("${matching.size} matching facts and table cells", style = MaterialTheme.typography.labelSmall)
@@ -417,7 +421,7 @@ fun FactsScreen(onBack: () -> Unit) {
                                 }
                             }
                         } else {
-                            TextButton(onClick = { selectedTable = null }) { Text("← All tables") }
+                            McqTextButton(onClick = { selectedTable = null }) { Text("← All tables") }
                             FactsTable(selectedTable!!, active.filter { tableKey(it.tableName) == tableKey(selectedTable!!) }.sortedBy { it.sortOrder },
                                 hide, forgot,
                                 onForgot = { id -> scope.launch { repo.toggleForgot(id); forgot = repo.forgotIds() } },
@@ -431,13 +435,13 @@ fun FactsScreen(onBack: () -> Unit) {
                             label = { Text("Search facts, drugs, books, topics and tables") }, singleLine = true)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box {
-                                OutlinedButton(onClick = { starMenu = true }) { Text(if (filterStars == 0) "All stars" else "${filterStars}★") }
+                                McqOutlinedButton(onClick = { starMenu = true }) { Text(if (filterStars == 0) "All stars" else "${filterStars}★") }
                                 DropdownMenu(starMenu, onDismissRequest = { starMenu = false }) {
                                     (0..3).forEach { n -> DropdownMenuItem(text = { Text(if (n == 0) "All stars" else "${n} stars") }, onClick = { filterStars = n; starMenu = false }) }
                                 }
                             }
                             Box {
-                                OutlinedButton(onClick = { typeMenu = true }) { Text(filterType) }
+                                McqOutlinedButton(onClick = { typeMenu = true }) { Text(filterType) }
                                 DropdownMenu(typeMenu, onDismissRequest = { typeMenu = false }) {
                                     (listOf("All", "number", "drug", "sign", "most-common", "exception", "criteria", "pathology", "other")).forEach { value ->
                                         DropdownMenuItem(text = { Text(value) }, onClick = { filterType = value; typeMenu = false })
@@ -516,7 +520,7 @@ fun FactsScreen(onBack: () -> Unit) {
         }
     }
 
-    importSummary?.let { s -> AlertDialog(onDismissRequest = { importSummary = null }, title = { Text("Import complete") },
+    importSummary?.let { s -> McqDialog(onDismissRequest = { importSummary = null }, title = { Text("Import complete") },
         text = { Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("New: ${s.new}\nUpdated: ${s.updated}\nUnchanged: ${s.unchanged}\nKept with your edits: ${s.keptWithChanges}\nMoved to Deleted: ${s.removed}\nEdited facts kept active: ${s.editedRemoved}")
             if (s.conflicts.isNotEmpty()) {
@@ -537,8 +541,8 @@ fun FactsScreen(onBack: () -> Unit) {
                                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium
                                 )
                                 Row {
-                                    TextButton(enabled = !resolved, onClick = { keptImportIds = keptImportIds + conflict.id }) { Text("Keep mine") }
-                                    TextButton(enabled = !resolved, onClick = {
+                                    McqTextButton(enabled = !resolved, onClick = { keptImportIds = keptImportIds + conflict.id }) { Text("Keep mine") }
+                                    McqTextButton(enabled = !resolved, onClick = {
                                         scope.launch {
                                             runCatching { repo.useImportedConflict(conflict) }
                                                 .onSuccess { resolvedImportIds = resolvedImportIds + conflict.id }
@@ -559,14 +563,14 @@ fun FactsScreen(onBack: () -> Unit) {
                 }
             }
         } },
-        confirmButton = { TextButton(onClick = { importSummary = null }) { Text("OK") } }) }
-    restoreUri?.let { uri -> AlertDialog(onDismissRequest = { restoreUri = null }, title = { Text("Replace Facts data?") },
+        confirmButton = { McqTextButton(onClick = { importSummary = null }) { Text("OK") } }) }
+    restoreUri?.let { uri -> McqDialog(onDismissRequest = { restoreUri = null }, title = { Text("Replace Facts data?") },
         text = { Text("This replaces Facts records, edits, deletions, done ticks, rounds, Forgot marks and pictures. MCQ books and progress are not affected.") },
-        confirmButton = { TextButton(onClick = { restoreUri = null; scope.launch {
+        confirmButton = { McqTextButton(onClick = { restoreUri = null; scope.launch {
             runCatching { val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Could not read backup."); repo.restoreBackup(raw) }
                 .onSuccess { restored = it }.onFailure { status = it.message ?: "Restore failed." }
-        } }) { Text("Replace Facts") } }, dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
-    restored?.let { n -> AlertDialog(onDismissRequest = { restored = null }, title = { Text("Restore complete") }, text = { Text("Restored $n facts and all Facts history.") }, confirmButton = { TextButton(onClick = { restored = null }) { Text("OK") } }) }
+        } }) { Text("Replace Facts") } }, dismissButton = { McqTextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
+    restored?.let { n -> McqDialog(onDismissRequest = { restored = null }, title = { Text("Restore complete") }, text = { Text("Restored $n facts and all Facts history.") }, confirmButton = { McqTextButton(onClick = { restored = null }) { Text("OK") } }) }
     editing?.let { f -> EditFactDialog(f, { editing = null }) { text, stars, type, drugs, onResult ->
         scope.launch { runCatching { repo.edit(f.id, text, stars, type, drugs) }
             .onSuccess { editing = null; status = null; onResult(null) }
@@ -598,9 +602,9 @@ fun FactsScreen(onBack: () -> Unit) {
 private fun FactsPagination(total: Int, page: Int, onPage: (Int) -> Unit) {
     val pages = ((total + 19) / 20).coerceAtLeast(1)
     if (pages > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { onPage((page - 1).coerceAtLeast(0)) }, enabled = page > 0) { Text("Previous") }
+        McqTextButton(onClick = { onPage((page - 1).coerceAtLeast(0)) }, enabled = page > 0) { Text("Previous") }
         Text("${page.coerceAtMost(pages - 1) + 1} / $pages", style = MaterialTheme.typography.labelSmall)
-        TextButton(onClick = { onPage((page + 1).coerceAtMost(pages - 1)) }, enabled = page < pages - 1) { Text("Next") }
+        McqTextButton(onClick = { onPage((page + 1).coerceAtMost(pages - 1)) }, enabled = page < pages - 1) { Text("Next") }
     }
 }
 
@@ -613,7 +617,7 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
         Text("$doneCount of ${keys.size} topics done · ${if (keys.isEmpty()) 0 else (doneCount * 100 / keys.size)}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            McqOutlinedButton(
                 onClick = {
                     scope.launch {
                         keys.forEach { key ->
@@ -625,7 +629,7 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
                 enabled = doneCount < keys.size,
             ) { Text("Mark all done") }
             if (doneCount > 0) {
-                TextButton(
+                McqTextButton(
                     onClick = {
                         scope.launch {
                             keys.forEach { key ->
@@ -652,7 +656,7 @@ private fun TopicList(keys: List<TopicKey>, facts: List<FactEntity>, round: Int,
             var done by remember(round, key) { mutableStateOf(false) }
             LaunchedEffect(round, key) { done = repo.topicDone(round, key.book, key.topic, key.chapter) }
             val q = rows.mapNotNull { it.q }.maxOrNull() ?: 0
-            Card(Modifier.fillMaxWidth().clickable { onOpen(key) }, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = if (done) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            Card(Modifier.fillMaxWidth().clickable { onOpen(key) }, colors = CardDefaults.cardColors(containerColor = if (done) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(done, {
                 val changed = it != done
@@ -695,12 +699,12 @@ private fun TopicReview(
             .values.map { group -> group.minBy { it.sortOrder }.tableName }
         Section("Tables", tables.size, openTables) { openTables = !openTables }
         if (openTables) tables.forEach { name -> FactsTable(name, facts.filter { tableKey(it.tableName) == tableKey(name) }.sortedBy { it.sortOrder }, hide, forgot, onForgot, onEdit, onDelete, on70, onZoom) }
-        OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("+ Add my fact / table cell") }
-        OutlinedButton(onClick = onAddRow, modifier = Modifier.fillMaxWidth()) { Text("+ Add my table row") }
+        McqOutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("+ Add my fact / table cell") }
+        McqOutlinedButton(onClick = onAddRow, modifier = Modifier.fillMaxWidth()) { Text("+ Add my table row") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            OutlinedButton(onClick = onPrevious, enabled = canPrevious) { Text("Previous") }
-            Button(onClick = onDone) { Text("Done") }
-            OutlinedButton(onClick = onNext, enabled = canNext) { Text("Next") }
+            McqOutlinedButton(onClick = onPrevious, enabled = canPrevious) { Text("Previous") }
+            McqButton(onClick = onDone) { Text("Done") }
+            McqOutlinedButton(onClick = onNext, enabled = canNext) { Text("Next") }
         }
     }
 }
@@ -716,7 +720,7 @@ private fun Section(title: String, count: Int, open: Boolean, onClick: () -> Uni
 private fun FactRow(f: FactEntity, hide: Boolean, isForgot: Boolean, onForgot: (String) -> Unit, onEdit: (FactEntity) -> Unit, onDelete: (FactEntity) -> Unit, on70: (FactEntity, Boolean) -> Unit, onZoom: (String) -> Unit) {
     var reveal by remember(f.id, hide) { mutableStateOf(!hide) }
     var actionsOpen by remember(f.id, hide) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (reveal) f.displayText() else "Tap to reveal", Modifier.fillMaxWidth().clickable {
                 if (hide && !reveal) reveal = true else actionsOpen = !actionsOpen
@@ -728,12 +732,12 @@ private fun FactRow(f: FactEntity, hide: Boolean, isForgot: Boolean, onForgot: (
             Text("${f.book} · p.${f.page}${f.displayDrugs().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (f.tableName.isNotBlank()) Text("${f.tableName} · ${f.rowName} · ${f.colName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { on70(f, !f.displayFinal70()) }) { Text(if (f.displayFinal70()) "✓ 70" else "+ 70") }
-                TextButton(onClick = { onForgot(f.id) }) { Text(if (isForgot) "Forgot ✓" else "Forgot") }
+                McqTextButton(onClick = { on70(f, !f.displayFinal70()) }) { Text(if (f.displayFinal70()) "✓ 70" else "+ 70") }
+                McqTextButton(onClick = { onForgot(f.id) }) { Text(if (isForgot) "Forgot ✓" else "Forgot") }
                 Spacer(Modifier.weight(1f))
                 if (actionsOpen) {
-                    TextButton(onClick = { onEdit(f) }) { Text("Edit") }
-                    TextButton(onClick = { onDelete(f) }) { Text("Delete") }
+                    McqTextButton(onClick = { onEdit(f) }) { Text("Edit") }
+                    McqTextButton(onClick = { onDelete(f) }) { Text("Delete") }
                 }
             }
         }
@@ -755,7 +759,7 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
         Column(Modifier.padding(7.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { val value = !cells.all { it.displayFinal70() }; cells.forEach { on70(it, value) } }) { Text("Tables all") }
+                McqTextButton(onClick = { val value = !cells.all { it.displayFinal70() }; cells.forEach { on70(it, value) } }) { Text("Tables all") }
             }
             if (rows.size > 15) FactOutlinedTextField(query, { query = it; rowPage = 0 }, label = { Text("Find row") }, singleLine = true)
             val firstColumnWidth = 88.dp
@@ -775,7 +779,7 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
                                 val selected = !rowFacts.all { it.displayFinal70() }
                                 rowFacts.forEach { on70(it, selected) }
                             }, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = {
+                            McqTextButton(onClick = {
                                 val rowFacts = cells.filter { tableKey(it.rowName) == tableKey(row) }
                                 val selected = !rowFacts.all { it.displayFinal70() }
                                 rowFacts.forEach { on70(it, selected) }
@@ -806,10 +810,10 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
                                             Text(if (f.id in forgot) "Forgot ✓" else "Forgot", style = MaterialTheme.typography.labelSmall)
                                         }
                                         if (actionsOpen) Row {
-                                            TextButton(onClick = { onEdit(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Edit") }
-                                            TextButton(onClick = { onDelete(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Delete") }
-                                            TextButton(onClick = { on70(f, !f.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Tables") }
-                                            TextButton(onClick = { onForgot(f.id) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Forgot") }
+                                            McqTextButton(onClick = { onEdit(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Edit") }
+                                            McqTextButton(onClick = { onDelete(f) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Delete") }
+                                            McqTextButton(onClick = { on70(f, !f.displayFinal70()) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Tables") }
+                                            McqTextButton(onClick = { onForgot(f.id) }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)) { Text("Forgot") }
                                         }
                                         Spacer(Modifier.height(6.dp))
                                     }
@@ -821,9 +825,9 @@ private fun FactsTable(title: String, cells: List<FactEntity>, hide: Boolean, fo
                 }
             }
             if (rows.size > 15) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { rowPage = (rowPage - 1).coerceAtLeast(0) }, enabled = rowPage > 0) { Text("Previous 15") }
+                McqTextButton(onClick = { rowPage = (rowPage - 1).coerceAtLeast(0) }, enabled = rowPage > 0) { Text("Previous 15") }
                 Text("${rowPage.coerceAtMost(pageCount - 1) + 1} / $pageCount", style = MaterialTheme.typography.labelSmall)
-                TextButton(onClick = { rowPage = (rowPage + 1).coerceAtMost(pageCount - 1) }, enabled = rowPage < pageCount - 1) { Text("Next 15") }
+                McqTextButton(onClick = { rowPage = (rowPage + 1).coerceAtMost(pageCount - 1) }, enabled = rowPage < pageCount - 1) { Text("Next 15") }
             }
         }
     }
@@ -835,7 +839,7 @@ private val FACT_TYPE_OPTIONS = listOf("number", "drug", "sign", "most-common", 
 private fun FactTypePicker(value: String, onChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }) { Text("Type: $value") }
+        McqOutlinedButton(onClick = { expanded = true }) { Text("Type: $value") }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             FACT_TYPE_OPTIONS.forEach { option ->
                 DropdownMenuItem(text = { Text(option) }, onClick = { onChange(option); expanded = false })
@@ -849,17 +853,17 @@ private fun EditFactDialog(f: FactEntity, onDismiss: () -> Unit, onSave: (String
     var text by remember(f.id) { mutableStateOf(f.displayText()) }; var stars by remember(f.id) { mutableIntStateOf(f.displayStars().coerceIn(1, 3)) }
     var type by remember(f.id) { mutableStateOf(f.displayType().takeIf { it in FACT_TYPE_OPTIONS } ?: "other") }; var drugs by remember(f.id) { mutableStateOf(f.displayDrugs()) }
     var error by remember(f.id) { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Edit fact") }, text = { Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    McqDialog(onDismissRequest = onDismiss, title = { Text("Edit fact") }, text = { Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall)
         FactOutlinedTextField(text, { text = it }, label = { Text("Text") })
-        Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
+        Row { (1..3).forEach { n -> McqTextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
         FactTypePicker(type, { type = it })
         FactOutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-    } }, confirmButton = { TextButton(onClick = {
+    } }, confirmButton = { McqTextButton(onClick = {
         error = when { text.isBlank() -> "Fact text is required."; type !in FACT_TYPE_OPTIONS -> "Choose a valid type."; stars !in 1..3 -> "Choose a valid star rating."; else -> null }
         if (error == null) onSave(text, stars, type, drugs) { error = it }
-    }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    }) { Text("Save") } }, dismissButton = { McqTextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -869,17 +873,17 @@ private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: (
     var table by remember { mutableStateOf("") }; var row by remember { mutableStateOf("") }; var col by remember { mutableStateOf("") }
     var chapter by remember { mutableStateOf("0") }; var chapterTitle by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Add my fact / table cell") }, text = { Column(Modifier.height(450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    McqDialog(onDismissRequest = onDismiss, title = { Text("Add my fact / table cell") }, text = { Column(Modifier.height(450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         FactOutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true); FactOutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
         FactOutlinedTextField(page, { page = it.filter(Char::isDigit) }, label = { Text("Page") }, singleLine = true); FactOutlinedTextField(text, { text = it }, label = { Text("Fact / cell text") })
-        Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
+        Row { (1..3).forEach { n -> McqTextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
         FactTypePicker(type, { type = it }); FactOutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
         FactOutlinedTextField(chapter, { chapter = it.filter(Char::isDigit) }, label = { Text("Chapter number (0 = none)") }, singleLine = true)
         FactOutlinedTextField(chapterTitle, { chapterTitle = it }, label = { Text("Chapter title") }, singleLine = true)
         Text("Optional table cell", fontWeight = FontWeight.SemiBold); FactOutlinedTextField(table, { table = it }, label = { Text("Table") }, singleLine = true)
         FactOutlinedTextField(row, { row = it }, label = { Text("Row") }, singleLine = true); FactOutlinedTextField(col, { col = it }, label = { Text("Column") }, singleLine = true)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-    } }, confirmButton = { TextButton(onClick = {
+    } }, confirmButton = { McqTextButton(onClick = {
         error = when {
             book.isBlank() || topic.isBlank() || text.isBlank() -> "Book, topic and fact text are required."
             type !in FACT_TYPE_OPTIONS -> "Choose a valid type."
@@ -888,7 +892,7 @@ private fun AddFactDialog(defaults: Triple<String, String, String>, onDismiss: (
             else -> null
         }
         if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, text, stars, type, drugs, table, row, col, chapter.toIntOrNull() ?: 0, chapterTitle) { error = it }
-    }) { Text("Add") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    }) { Text("Add") } }, dismissButton = { McqTextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -902,7 +906,7 @@ private fun AddTableRowDialog(
     var chapter by remember { mutableStateOf("0") }; var chapterTitle by remember { mutableStateOf("") }
     var cells by remember { mutableStateOf("Volume = Normal; Urine sodium = High; Treatment = Fluid restriction") }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Add my table row") }, text = {
+    McqDialog(onDismissRequest = onDismiss, title = { Text("Add my table row") }, text = {
         Column(Modifier.height(450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             FactOutlinedTextField(book, { book = it }, label = { Text("Book") }, singleLine = true)
             FactOutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true)
@@ -910,14 +914,14 @@ private fun AddTableRowDialog(
             FactOutlinedTextField(table, { table = it }, label = { Text("Table name") }, singleLine = true)
             FactOutlinedTextField(row, { row = it }, label = { Text("Row name") }, singleLine = true)
             FactOutlinedTextField(cells, { cells = it }, label = { Text("Cells: Column = value; Column = value") }, minLines = 3)
-            Row { (1..3).forEach { n -> TextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
+            Row { (1..3).forEach { n -> McqTextButton(onClick = { stars = n }) { Text(if (stars == n) "●${"★".repeat(n)}" else "${"★".repeat(n)}") } } }
             FactTypePicker(type, { type = it })
             FactOutlinedTextField(drugs, { drugs = it }, label = { Text("Drugs") }, singleLine = true)
             FactOutlinedTextField(chapter, { chapter = it.filter(Char::isDigit) }, label = { Text("Chapter number (0 = none)") }, singleLine = true)
             FactOutlinedTextField(chapterTitle, { chapterTitle = it }, label = { Text("Chapter title") }, singleLine = true)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
-    }, confirmButton = { TextButton(onClick = {
+    }, confirmButton = { McqTextButton(onClick = {
         val hasCell = cells.split(";").any { part -> part.split("=", limit = 2).let { it.size == 2 && it[0].isNotBlank() && it[1].isNotBlank() } }
         error = when {
             book.isBlank() || topic.isBlank() || table.isBlank() || row.isBlank() -> "Book, topic, table and row are required."
@@ -928,11 +932,11 @@ private fun AddTableRowDialog(
         }
         if (error == null) onSave(book, topic, page.toIntOrNull() ?: 0, stars, type, drugs, table, row, cells, chapter.toIntOrNull() ?: 0, chapterTitle) { error = it }
     }) { Text("Add row") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+        dismissButton = { McqTextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
 private fun ImageZoomDialog(encoded: String, onDismiss: () -> Unit) {
     val bitmap = remember(encoded) { runCatching { val bytes = Base64.getMimeDecoder().decode(encoded); BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
-    AlertDialog(onDismissRequest = onDismiss, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }, text = { bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth()) } ?: Text("Could not display image.") })
+    McqDialog(onDismissRequest = onDismiss, confirmButton = { McqTextButton(onClick = onDismiss) { Text("Close") } }, text = { bitmap?.let { Image(it, "Fact image", Modifier.fillMaxWidth()) } ?: Text("Could not display image.") })
 }

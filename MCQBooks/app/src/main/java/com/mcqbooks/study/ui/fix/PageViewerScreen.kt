@@ -1,5 +1,11 @@
 package com.mcqbooks.study.ui.fix
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqOutlinedButton
+import com.mcqbooks.study.ui.common.McqFilledTonalButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
+import com.mcqbooks.study.ui.common.SoftProgress
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -267,7 +273,7 @@ private fun ViewerBottomBar(
                             onPrev,
                             enabled = ui.page > 0,
                         )
-                        FilledTonalButton(
+                        McqFilledTonalButton(
                             onClick = onJump,
                             modifier = Modifier
                                 .weight(1f)
@@ -290,9 +296,9 @@ private fun ViewerBottomBar(
                         hint = stringResource(R.string.fix_step1_hint),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onCancel) { Text(stringResource(R.string.fix_cancel)) }
+                        McqTextButton(onClick = onCancel) { Text(stringResource(R.string.fix_cancel)) }
                         Spacer(Modifier.weight(1f))
-                        Button(
+                        McqButton(
                             onClick = onNextStep,
                             enabled = ui.questionBox?.isUsable() == true,
                         ) {
@@ -319,9 +325,9 @@ private fun ViewerBottomBar(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onStepBack) { Text(stringResource(R.string.fix_step_back)) }
+                        McqTextButton(onClick = onStepBack) { Text(stringResource(R.string.fix_step_back)) }
                         Spacer(Modifier.weight(1f))
-                        Button(onClick = onNextStep) {
+                        McqButton(onClick = onNextStep) {
                             Text(stringResource(if (hasAnswer) R.string.fix_next else R.string.fix_skip))
                         }
                     }
@@ -333,14 +339,14 @@ private fun ViewerBottomBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
                     ) {
-                        OutlinedButton(
+                        McqOutlinedButton(
                             onClick = onRedo,
                             enabled = !ui.saving,
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(stringResource(R.string.fix_redo))
                         }
-                        Button(
+                        McqButton(
                             onClick = onSave,
                             enabled = canSave,
                             modifier = Modifier.weight(1f),
@@ -538,10 +544,7 @@ private fun NoSourcePanel(
                     attach.requested -> {
                         if (attach.pageCount > 0) {
                             val fraction = attach.page.toFloat() / attach.pageCount.toFloat()
-                            LinearProgressIndicator(
-                                progress = { fraction.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            SoftProgress(fraction.coerceIn(0f, 1f), Modifier.fillMaxWidth())
                             Text(
                                 text = stringResource(R.string.fix_attach_running, attach.page, attach.pageCount),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -561,11 +564,11 @@ private fun NoSourcePanel(
                             color = MaterialTheme.colorScheme.error,
                             textAlign = TextAlign.Center,
                         )
-                        TextButton(onClick = onDismissError) { Text(stringResource(R.string.fix_retry)) }
-                        Button(onClick = onPick) { Text(stringResource(R.string.fix_add_pdf)) }
+                        McqTextButton(onClick = onDismissError) { Text(stringResource(R.string.fix_retry)) }
+                        McqButton(onClick = onPick) { Text(stringResource(R.string.fix_add_pdf)) }
                     }
                     else -> {
-                        Button(onClick = onPick) { Text(stringResource(R.string.fix_add_pdf)) }
+                        McqButton(onClick = onPick) { Text(stringResource(R.string.fix_add_pdf)) }
                     }
                 }
             }
@@ -583,7 +586,7 @@ private fun JumpDialog(
     var text by remember { mutableStateOf((current + 1).toString()) }
     val value = text.toIntOrNull()
     val valid = value != null && value in 1..pageCount
-    AlertDialog(
+    McqDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.fix_jump_title)) },
         text = {
@@ -598,7 +601,7 @@ private fun JumpDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            McqTextButton(
                 onClick = { if (value != null && valid) onGo(value) },
                 enabled = valid,
             ) {
@@ -606,7 +609,7 @@ private fun JumpDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.fix_cancel)) }
+            McqTextButton(onClick = onDismiss) { Text(stringResource(R.string.fix_cancel)) }
         },
     )
 }

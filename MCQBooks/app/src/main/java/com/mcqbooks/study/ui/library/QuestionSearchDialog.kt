@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.library
 
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +32,7 @@ internal fun QuestionSearchDialog(
     onRecoverClick: (QuestionSearchResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    McqDialog(
         onDismissRequest = onDismiss,
         title = { Text("Search book questions") },
         text = {
@@ -97,9 +99,9 @@ internal fun QuestionSearchDialog(
                                         maxLines = 6,
                                     )
                                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                                        TextButton(onClick = { onResultClick(result) }) { Text("Open book") }
+                                        McqTextButton(onClick = { onResultClick(result) }) { Text("Open book") }
                                         if (result.kind == SearchMatchKind.MISSING_SLOT) {
-                                            TextButton(onClick = { onRecoverClick(result) }) { Text("Recover from source") }
+                                            McqTextButton(onClick = { onRecoverClick(result) }) { Text("Recover from source") }
                                         }
                                     }
                                 }
@@ -109,6 +111,6 @@ internal fun QuestionSearchDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { McqTextButton(onClick = onDismiss) { Text("Close") } },
     )
 }

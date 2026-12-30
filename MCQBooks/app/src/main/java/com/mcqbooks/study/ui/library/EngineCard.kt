@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.library
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqTextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,7 +51,6 @@ fun EngineCard(
     var showLog by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Dimens.corner),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(
@@ -82,7 +83,7 @@ fun EngineCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+                        McqTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                     }
                 }
 
@@ -100,21 +101,20 @@ fun EngineCard(
                         Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         Text("Copy Fix-problems AI prompt below, or use Settings recover.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-                        TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString("Return a JSON array of MCQs. Each: stem, options (>=2), chapter, qid. No answers.")) }) { Text("Copy Fix-problems AI prompt") }
+                        McqTextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString("Return a JSON array of MCQs. Each: stem, options (>=2), chapter, qid. No answers.")) }) { Text("Copy Fix-problems AI prompt") }
                     }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+                        McqTextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
                         if (onOpenBook != null) {
-                            Button(
+                            McqButton(
                                 onClick = {
                                     onOpenBook(state.bookId)
                                     onDismiss()
                                 },
-                                shape = RoundedCornerShape(Dimens.cornerSm),
                             ) { Text(stringResource(R.string.ui_engine_open)) }
                         }
                     }
@@ -160,7 +160,7 @@ fun EngineCard(
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         if (!empty) {
-                            TextButton(onClick = { showLog = !showLog }) {
+                            McqTextButton(onClick = { showLog = !showLog }) {
                                 Text(
                                     stringResource(
                                         if (showLog) R.string.ui_engine_hide_log else R.string.ui_engine_show_log,
@@ -168,7 +168,7 @@ fun EngineCard(
                                 )
                             }
                         }
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+                        McqTextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
                     }
                 }
             }

@@ -1,5 +1,10 @@
 package com.mcqbooks.study.ui.book
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqOutlinedButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
+import com.mcqbooks.study.ui.common.McqBottomSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,7 +52,7 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
     suspend fun reload() { rows = viewModel.auditQuestions(bookId); selected = emptySet() }
     LaunchedEffect(bookId) { reload() }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    McqBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.md).padding(bottom = Dimens.lg), verticalArrangement = Arrangement.spacedBy(Dimens.sm)) {
             Text("Book verification", style = MaterialTheme.typography.titleLarge)
             Text("${rows.size} questions need review. Missing answers alone are not included.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -57,8 +62,8 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
                 Text("${selected.size} selected", style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                Button(onClick = { scope.launch { viewModel.acceptAuditQuestions(bookId, selected); reload() } }, enabled = selected.isNotEmpty()) { Text("Accept selected") }
-                OutlinedButton(onClick = { scope.launch { viewModel.rejectAuditQuestions(bookId, selected); reload() } }, enabled = selected.isNotEmpty()) { Text("Reject selected") }
+                McqButton(onClick = { scope.launch { viewModel.acceptAuditQuestions(bookId, selected); reload() } }, enabled = selected.isNotEmpty()) { Text("Accept selected") }
+                McqOutlinedButton(onClick = { scope.launch { viewModel.rejectAuditQuestions(bookId, selected); reload() } }, enabled = selected.isNotEmpty()) { Text("Reject selected") }
             }
             if (rows.isEmpty()) {
                 Text("No suspicious questions remain in the review queue.", modifier = Modifier.padding(vertical = Dimens.lg), color = MaterialTheme.colorScheme.primary)
@@ -72,7 +77,7 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
                                     Text("Chapter ${q.chapter} · Question ${q.number}", style = MaterialTheme.typography.titleSmall)
                                     Text(q.flags.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                 }
-                                TextButton(enabled = q.stem.isNotBlank(), onClick = { edit = q; stem = q.stem; optionA = q.options.firstOrNull { it.first == "الف" }?.second.orEmpty(); optionB = q.options.firstOrNull { it.first == "ب" }?.second.orEmpty(); optionC = q.options.firstOrNull { it.first == "ج" }?.second.orEmpty(); optionD = q.options.firstOrNull { it.first == "د" }?.second.orEmpty() }) { Text("Edit") }
+                                McqTextButton(enabled = q.stem.isNotBlank(), onClick = { edit = q; stem = q.stem; optionA = q.options.firstOrNull { it.first == "الف" }?.second.orEmpty(); optionB = q.options.firstOrNull { it.first == "ب" }?.second.orEmpty(); optionC = q.options.firstOrNull { it.first == "ج" }?.second.orEmpty(); optionD = q.options.firstOrNull { it.first == "د" }?.second.orEmpty() }) { Text("Edit") }
                             }
                             if (q.stem.isNotBlank()) Text(q.stem, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 52.dp, end = Dimens.sm))
                         }
@@ -83,7 +88,7 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
     }
 
     edit?.let { q ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { edit = null },
             title = { Text("Edit question ${q.number}") },
             text = {
@@ -96,7 +101,7 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     edit = null
                     scope.launch {
                         viewModel.updateAuditQuestion(bookId, q.questionId, stem, listOf("الف" to optionA, "ب" to optionB, "ج" to optionC, "د" to optionD))
@@ -104,7 +109,7 @@ fun BookAuditSheet(viewModel: BookViewModel, bookId: Long, onDismiss: () -> Unit
                     }
                 }, enabled = stem.isNotBlank()) { Text("Save edit") }
             },
-            dismissButton = { TextButton(onClick = { edit = null }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { edit = null }) { Text("Cancel") } },
         )
     }
 }

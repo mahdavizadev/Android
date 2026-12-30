@@ -1,5 +1,10 @@
 package com.mcqbooks.study.ui.facts
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqOutlinedButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqDialog
+import com.mcqbooks.study.ui.common.SoftProgress
 import com.mcqbooks.study.ui.common.McqIcon
 import com.mcqbooks.study.ui.common.IconLabel
 import androidx.compose.foundation.layout.size
@@ -90,7 +95,7 @@ private fun ZoomableFactImage(encoded: String, onDismiss: () -> Unit) {
                     offsetX = if (scale > 1f) offsetX + pan.x else 0f
                     offsetY = if (scale > 1f) offsetY + pan.y else 0f
                 } }, contentScale = ContentScale.Fit) }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd)) { Text("Close", color = androidx.compose.ui.graphics.Color.White) }
+            McqTextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd)) { Text("Close", color = androidx.compose.ui.graphics.Color.White) }
         }
     }
 }
@@ -710,7 +715,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 BottomActionBar {
                     BarAction(label = "Previous", icon = R.drawable.ic_study_prev, enabled = index > 0,
                         onClick = { if (index > 0) openChapter(name, chapters[index - 1].number) }, modifier = Modifier.weight(1f))
-                    Button(onClick = {
+                    McqButton(onClick = {
                         val number = chapter
                         val atRound = round
                         val wasDone = done
@@ -803,7 +808,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                     Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall)
                                     Text(f.displayText())
                                 }
-                                TextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
+                                McqTextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
                             }
                             HorizontalDivider()
                         }
@@ -836,7 +841,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     if (filter == "In 70") {
                         val removable = removableFrom70(searchResults, includeRows)
                         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center) {
-                            TextButton(onClick = { removeRequest = removable }, enabled = removable.isNotEmpty()) { Text("Remove all shown from 70") }
+                            McqTextButton(onClick = { removeRequest = removable }, enabled = removable.isNotEmpty()) { Text("Remove all shown from 70") }
                             Row(Modifier.heightIn(min = 40.dp).clickable(role = Role.Checkbox) { includeRows = !includeRows }, verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = includeRows, onCheckedChange = null)
                                 Text("Include table rows", Modifier.padding(start = 6.dp, end = 6.dp), style = MaterialTheme.typography.bodySmall)
@@ -881,12 +886,12 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 tablesView && chapter == -1 -> {
                     when {
                         tablesBookChoice == null -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            item { TextButton(onClick = { tablesBookChoice = ALL_BOOKS_TABLES }) { Text("All books") } }
-                            items(books, key = { "table-book-$it" }) { name -> TextButton(onClick = { tablesBookChoice = name }) { Text(name) } }
+                            item { McqTextButton(onClick = { tablesBookChoice = ALL_BOOKS_TABLES }) { Text("All books") } }
+                            items(books, key = { "table-book-$it" }) { name -> McqTextButton(onClick = { tablesBookChoice = name }) { Text(name) } }
                         }
                         else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
                             items(tableNames, key = { "table-name-$it" }) { name ->
-                                TextButton(onClick = { selectedTableName = name; chapter = -2; readerScrollReady = false; tablesView = false }) {
+                                McqTextButton(onClick = { selectedTableName = name; chapter = -2; readerScrollReady = false; tablesView = false }) {
                                     Text(name, fontWeight = FontWeight.SemiBold)
                                 }
                                 HorizontalDivider()
@@ -908,7 +913,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 )
                             }
                             Spacer(Modifier.weight(1f))
-                            TextButton(onClick = {
+                            McqTextButton(onClick = {
                                 val last = prefs.getString("last_book", null)
                                 val order = if (last != null && last in books) listOf(last) + (books - last) else books
                                 val next = order.firstNotNullOfOrNull { nextUnread(it) }
@@ -949,13 +954,13 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                             val studied = counted.count { isFactSequentiallyRead(it) }
                             val used = pagesUsed[name] ?: 0.0
                             val share = bookNumber(name)?.let { shares[it] }
-                            Card(onClick = { book = name }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                            Card(onClick = { book = name }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                         Text(if (completed == bookChapters.size) "Round $round ✓" else "$completed/${bookChapters.size} chapters", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                                     }
-                                    LinearProgressIndicator(progress = { if (counted.isEmpty()) 0f else studied.toFloat() / counted.size }, modifier = Modifier.fillMaxWidth())
+                                    SoftProgress(if (counted.isEmpty()) 0f else studied.toFloat() / counted.size, Modifier.fillMaxWidth())
                                     Text("$studied/${counted.size} studied  ·  $hard Hard", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         if (share == null) "≈ %.1f pages".format(used)
@@ -970,7 +975,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 }
                 chapter == -1 && book != null -> {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                        TextButton(onClick = { book = null }) { Text("All books") }
+                        McqTextButton(onClick = { book = null }) { Text("All books") }
                         Text(
                             "Round $round · ${chapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done } }}/${chapters.size} chapters done",
                             fontWeight = FontWeight.SemiBold,
@@ -1013,7 +1018,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                         }
                         val tableCount = byBook[book].orEmpty().filter { it.tableName.isNotBlank() }.distinctBy { it.tableName.trim().lowercase() }.size
                         if (tableCount > 0) item("review-tables") {
-                            Button(onClick = { tablesBookChoice = book; tablesView = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                            McqButton(onClick = { tablesBookChoice = book; tablesView = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                                 Text("Review tables ($tableCount) · after the last chapter")
                             }
                         }
@@ -1039,7 +1044,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 }
                                 val hiddenHere = if (focusOn) lines.count { it.topic == line.topic && it.tableTitle == null && it.key !in keptKeys } else 0
                                 if (hiddenHere > 0) item("hidden-${line.key}") {
-                                    TextButton(onClick = { openTopics = if (line.topic in openTopics) openTopics - line.topic else openTopics + line.topic }) {
+                                    McqTextButton(onClick = { openTopics = if (line.topic in openTopics) openTopics - line.topic else openTopics + line.topic }) {
                                         Text(if (line.topic in openTopics) "Hide $hiddenHere again" else "+$hiddenHere hidden · tap to show", style = com.mcqbooks.study.ui.theme.McqType.small)
                                     }
                                 }
@@ -1060,7 +1065,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                                 textAlign = if (titleRtl) TextAlign.Right else TextAlign.Left,
                                                 style = LocalTextStyle.current.copy(textDirection = if (titleRtl) TextDirection.Rtl else TextDirection.Ltr))
                                             val all70 = line.table.all { it.displayFinal70() }
-                                            TextButton(onClick = { scope.launch { repo.setFinal70(line.table.map { it.id }, !all70) } }) { Text(if (all70) "All in 70 ✓" else "Add all to 70") }
+                                            McqTextButton(onClick = { scope.launch { repo.setFinal70(line.table.map { it.id }, !all70) } }) { Text(if (all70) "All in 70 ✓" else "Add all to 70") }
                                         }
                                         if (line.tableColumns.size == 1) CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                                             Row(Modifier.fillMaxWidth()) {
@@ -1137,7 +1142,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         }
     }
 
-    if (menu) AlertDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
+    if (menu) McqDialog(onDismissRequest = { menu = false }, title = { Text("Facts menu") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             listOf(
                 "Study" to listOf("Round"),
@@ -1146,19 +1151,19 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 "Edit" to listOf("Add fact", "Add table row", "Deleted"),
             ).forEach { (group, actions) ->
                 Text(group, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-                actions.forEach { action -> TextButton(onClick = { menuAction(action) }) { Text(action) } }
+                actions.forEach { action -> McqTextButton(onClick = { menuAction(action) }) { Text(action) } }
                 if (group == "Study") Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Text size $textSize", Modifier.padding(start = 12.dp))
                     fun resize(by: Int) { textSize = (textSize + by).coerceIn(14, 24); prefs.edit().putInt("text_size", textSize).apply() }
-                    OutlinedButton(onClick = { resize(-2) }, enabled = textSize > 14) { Text("A−") }
-                    OutlinedButton(onClick = { resize(2) }, enabled = textSize < 24) { Text("A+") }
+                    McqOutlinedButton(onClick = { resize(-2) }, enabled = textSize > 14) { Text("A−") }
+                    McqOutlinedButton(onClick = { resize(2) }, enabled = textSize < 24) { Text("A+") }
                 }
                 HorizontalDivider()
             }
         }
-    }, confirmButton = { TextButton(onClick = { menu = false }) { Text("Close") } })
+    }, confirmButton = { McqTextButton(onClick = { menu = false }) { Text("Close") } })
 
-    if (showSizes) AlertDialog(
+    if (showSizes) McqDialog(
         onDismissRequest = { showSizes = false },
         title = { Text("Book sizes") },
         text = {
@@ -1168,17 +1173,17 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 books.forEach { name -> Text("$name: ${sizeText(name)}", style = MaterialTheme.typography.bodySmall) }
             }
         },
-        confirmButton = { TextButton(onClick = { showSizes = false }) { Text("Close") } },
-        dismissButton = { TextButton(onClick = { pagesPicker.launch(arrayOf("text/*")) }) { Text("Load PAGES.txt") } },
+        confirmButton = { McqTextButton(onClick = { showSizes = false }) { Text("Close") } },
+        dismissButton = { McqTextButton(onClick = { pagesPicker.launch(arrayOf("text/*")) }) { Text("Load PAGES.txt") } },
     )
 
     removeRequest?.let { chosen ->
         val rows = chosen.count { it.isRow }
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { removeRequest = null },
             title = { Text("Remove from Final 70?") },
             text = { Text("${chosen.size} shown items leave the Final 70 (${chosen.size - rows} lines, $rows table rows). The facts stay.") },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { McqTextButton(onClick = {
                 val ids = idsIn70(chosen)
                 removeRequest = null
                 scope.launch {
@@ -1188,11 +1193,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     if (result == SnackbarResult.ActionPerformed) repo.setFinal70(ids, true)
                 }
             }) { Text("Remove ${chosen.size}") } },
-            dismissButton = { TextButton(onClick = { removeRequest = null }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { removeRequest = null }) { Text("Cancel") } },
         )
     }
 
-    if (printOptions) AlertDialog(
+    if (printOptions) McqDialog(
         onDismissRequest = { printOptions = false; pdfFacts = null },
         title = { Text("Print / Save PDF") },
         text = {
@@ -1252,7 +1257,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            McqTextButton(onClick = {
                 printOptions = false
                 if (printSummary.totalPages == 0) {
                     pdfFacts = null
@@ -1260,15 +1265,15 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 } else printPicker.launch(when (printSelection) { FactsPrintSelection.FINAL_70 -> "MCQ-Books-Final-70.pdf"; FactsPrintSelection.TABLES -> "MCQ-Books-Tables.pdf"; FactsPrintSelection.BOTH -> "MCQ-Books-Final-70-and-Tables.pdf" })
             }) { Text("Save PDF") }
         },
-        dismissButton = { TextButton(onClick = { printOptions = false; pdfFacts = null }) { Text("Cancel") } },
+        dismissButton = { McqTextButton(onClick = { printOptions = false; pdfFacts = null }) { Text("Cancel") } },
     )
 
     if (adding) {
         var text by remember { mutableStateOf("") }
         var topic by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add fact") }, text = {
+        McqDialog(onDismissRequest = { adding = false }, title = { Text("Add fact") }, text = {
             Column { ReaderField(topic, { topic = it }, label = "Topic", singleLine = true); ReaderField(text, { text = it }, label = "Fact", minLines = 3) }
-        }, confirmButton = { TextButton(onClick = { scope.launch { runCatching { repo.addMine(book ?: "Personal", topic.ifBlank { chapterRows.firstOrNull()?.topic ?: "General" }, chapterRows.minOfOrNull { it.page } ?: 0, text, 1, "other", "", "", "", "", chapter.coerceAtLeast(0), currentChapter?.title.orEmpty()) }.onSuccess { adding = false }.onFailure { message = it.message } } }) { Text("Save") } }, dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+        }, confirmButton = { McqTextButton(onClick = { scope.launch { runCatching { repo.addMine(book ?: "Personal", topic.ifBlank { chapterRows.firstOrNull()?.topic ?: "General" }, chapterRows.minOfOrNull { it.page } ?: 0, text, 1, "other", "", "", "", "", chapter.coerceAtLeast(0), currentChapter?.title.orEmpty()) }.onSuccess { adding = false }.onFailure { message = it.message } } }) { Text("Save") } }, dismissButton = { McqTextButton(onClick = { adding = false }) { Text("Cancel") } })
     }
 
     if (addingTableRow) {
@@ -1276,14 +1281,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
         var table by remember { mutableStateOf("") }
         var row by remember { mutableStateOf("") }
         var cells by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { addingTableRow = false }, title = { Text("Add table row") }, text = {
+        McqDialog(onDismissRequest = { addingTableRow = false }, title = { Text("Add table row") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ReaderField(topic, { topic = it }, label = "Topic", singleLine = true)
                 ReaderField(table, { table = it }, label = "Table name", singleLine = true)
                 ReaderField(row, { row = it }, label = "Row name", singleLine = true)
                 ReaderField(cells, { cells = it }, label = "Column = value; Column = value", minLines = 2)
             }
-        }, confirmButton = { TextButton(onClick = {
+        }, confirmButton = { McqTextButton(onClick = {
             val parsed = cells.split(";").mapNotNull { part -> part.split("=", limit = 2).takeIf { it.size == 2 && it[0].isNotBlank() && it[1].isNotBlank() }?.let { it[0].trim() to it[1].trim() } }
             scope.launch {
                 runCatching {
@@ -1291,61 +1296,61 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     parsed.forEach { (col, value) -> repo.addMine(book!!, topic.ifBlank { chapterRows.firstOrNull()?.topic ?: "General" }, chapterRows.minOfOrNull { it.page } ?: 0, value, 1, "other", "", table, row, col, chapter.coerceAtLeast(0), currentChapter?.title.orEmpty()) }
                 }.onSuccess { addingTableRow = false }.onFailure { message = it.message ?: "Could not add table row." }
             }
-        }) { Text("Save row") } }, dismissButton = { TextButton(onClick = { addingTableRow = false }) { Text("Cancel") } })
+        }) { Text("Save row") } }, dismissButton = { McqTextButton(onClick = { addingTableRow = false }) { Text("Cancel") } })
     }
     editing?.let { f ->
         var text by remember(f.id) { mutableStateOf(f.displayText()) }
-        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit fact") }, text = { ReaderField(text, { text = it }, minLines = 3) },
-            confirmButton = { TextButton(onClick = { scope.launch { repo.edit(f.id, text, f.displayStars(), f.displayType(), f.displayDrugs()); editing = null } }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+        McqDialog(onDismissRequest = { editing = null }, title = { Text("Edit fact") }, text = { ReaderField(text, { text = it }, minLines = 3) },
+            confirmButton = { McqTextButton(onClick = { scope.launch { repo.edit(f.id, text, f.displayStars(), f.displayType(), f.displayDrugs()); editing = null } }) { Text("Save") } },
+            dismissButton = { McqTextButton(onClick = { editing = null }) { Text("Cancel") } })
     }
-    deleting?.let { f -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete fact?") }, text = { Text(f.displayText()) },
-        confirmButton = { TextButton(onClick = { scope.launch { repo.delete(f.id); deleting = null } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }) }
-    restoreUri?.let { uri -> AlertDialog(onDismissRequest = { restoreUri = null }, title = { Text("Restore Facts backup?") }, text = { Text("This replaces Facts data only. MCQ books and question progress are not affected.") },
-        confirmButton = { TextButton(onClick = { restoreUri = null; scope.launch { runCatching { context.contentResolver.openInputStream(uri)?.use { repo.restoreBackup(it) } ?: error("Could not read backup.") }.onSuccess { refreshMarks(); message = "Restored $it Facts." }.onFailure { message = it.message } } }) { Text("Restore") } },
-        dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
+    deleting?.let { f -> McqDialog(onDismissRequest = { deleting = null }, title = { Text("Delete fact?") }, text = { Text(f.displayText()) },
+        confirmButton = { McqTextButton(onClick = { scope.launch { repo.delete(f.id); deleting = null } }) { Text("Delete") } }, dismissButton = { McqTextButton(onClick = { deleting = null }) { Text("Cancel") } }) }
+    restoreUri?.let { uri -> McqDialog(onDismissRequest = { restoreUri = null }, title = { Text("Restore Facts backup?") }, text = { Text("This replaces Facts data only. MCQ books and question progress are not affected.") },
+        confirmButton = { McqTextButton(onClick = { restoreUri = null; scope.launch { runCatching { context.contentResolver.openInputStream(uri)?.use { repo.restoreBackup(it) } ?: error("Could not read backup.") }.onSuccess { refreshMarks(); message = "Restored $it Facts." }.onFailure { message = it.message } } }) { Text("Restore") } },
+        dismissButton = { McqTextButton(onClick = { restoreUri = null }) { Text("Cancel") } }) }
 
     chapterBatchTarget?.let { ch ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { chapterBatchTarget = null },
             title = { Text(if (ch.number == 0) "Unchaptered" else "Chapter ${ch.number}") },
             text = { Text("Mark every fact in this chapter as studied, or remove ✓ from this chapter and all later ones (you will be asked first).") },
             confirmButton = {
-                TextButton(onClick = {
+                McqTextButton(onClick = {
                     markChapterStudied(ch)
                     chapterBatchTarget = null
                 }) { Text("Mark all studied") }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = {
+                    McqTextButton(onClick = {
                         unmarkChapterStudied(ch)
                         chapterBatchTarget = null
                     }) { Text("Mark all unread") }
-                    TextButton(onClick = { chapterBatchTarget = null }) { Text("Cancel") }
+                    McqTextButton(onClick = { chapterBatchTarget = null }) { Text("Cancel") }
                 }
             },
         )
     }
 
     unmarkIds?.let { ids ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { unmarkIds = null },
             title = { Text("Remove ✓ marks?") },
             text = { Text("This removes this round's ✓ from ${ids.size} items: this one and every later one in this book.") },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { McqTextButton(onClick = {
                 val atRound = round
                 val gone = ids.toSet()
                 studiedMarks = studiedMarks.filterNot { it.roundNumber == atRound && it.factId in gone }
                 scope.launch { repo.removeStudied(ids, atRound) }
                 unmarkIds = null
             }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { unmarkIds = null }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { unmarkIds = null }) { Text("Cancel") } },
         )
     }
 
     importSummary?.let { summary ->
-        AlertDialog(
+        McqDialog(
             onDismissRequest = { importSummary = null },
             title = { Text("Import complete") },
             text = {
@@ -1359,8 +1364,8 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 Text(if (conflict.fileRemoved) "File: remove" else "File (70: ${if (conflict.fileFinal70) "yes" else "no"}): ${conflict.fileText}", style = MaterialTheme.typography.bodySmall)
                                 Text(when { resolved -> "File version applied"; conflict.id in keptImportIds -> "Keeping mine"; else -> "Default: keep mine" }, color = MaterialTheme.colorScheme.primary)
                                 Row {
-                                    TextButton(enabled = !resolved, onClick = { keptImportIds = keptImportIds + conflict.id }) { Text("Keep mine") }
-                                    TextButton(enabled = !resolved, onClick = {
+                                    McqTextButton(enabled = !resolved, onClick = { keptImportIds = keptImportIds + conflict.id }) { Text("Keep mine") }
+                                    McqTextButton(enabled = !resolved, onClick = {
                                         scope.launch {
                                             runCatching { repo.useImportedConflict(conflict) }
                                                 .onSuccess { resolvedImportIds = resolvedImportIds + conflict.id }
@@ -1373,11 +1378,11 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { importSummary = null }) { Text("Done") } },
+            confirmButton = { McqTextButton(onClick = { importSummary = null }) { Text("Done") } },
         )
     }
 
-    message?.let { AlertDialog(onDismissRequest = { message = null }, text = { Text(it) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
+    message?.let { McqDialog(onDismissRequest = { message = null }, text = { Text(it) }, confirmButton = { McqTextButton(onClick = { message = null }) { Text("OK") } }) }
 }
 
 @Composable

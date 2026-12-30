@@ -1,5 +1,9 @@
 package com.mcqbooks.study.ui.book
 
+import com.mcqbooks.study.ui.common.McqButton
+import com.mcqbooks.study.ui.common.McqOutlinedButton
+import com.mcqbooks.study.ui.common.McqTextButton
+import com.mcqbooks.study.ui.common.McqBottomSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -107,7 +111,7 @@ fun SessionSheet(
     /** Touching any filter means the next session comes from the filters. */
     fun filter(new: SessionOptions) = change(new.copy(pick = StudyPick.FILTERS))
 
-    ModalBottomSheet(
+    McqBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -186,8 +190,8 @@ fun SessionSheet(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
-                    TextButton(onClick = { showMore = !showMore }) { Text(if (showMore) "Hide filters" else "More filters") }
-                    TextButton(onClick = { showChapters = !showChapters }) { Text(if (showChapters) "Hide chapters" else "By chapter") }
+                    McqTextButton(onClick = { showMore = !showMore }) { Text(if (showMore) "Hide filters" else "More filters") }
+                    McqTextButton(onClick = { showChapters = !showChapters }) { Text(if (showChapters) "Hide chapters" else "By chapter") }
                 }
 
                 if (showChapters) {
@@ -315,17 +319,15 @@ fun SessionSheet(
                 ) {
                     val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     val buttonShape = RoundedCornerShape(Dimens.cornerSm)
-                    Button(
+                    McqButton(
                         onClick = { viewModel.start(bookId, options, onStudy) },
                         enabled = count > 0,
-                        shape = buttonShape,
                         modifier = buttonModifier,
                     ) { Text("Start new · $count", style = MaterialTheme.typography.titleMedium) }
                     resume?.let { saved ->
                         // Resuming keeps the saved list and order, even if the choices now match differently.
-                        OutlinedButton(
+                        McqOutlinedButton(
                             onClick = { onStudy(saved.key) },
-                            shape = buttonShape,
                             modifier = buttonModifier,
                         ) { Text("Resume ${pickName(saved.options)} (${saved.position} / ${saved.size})") }
                     }
