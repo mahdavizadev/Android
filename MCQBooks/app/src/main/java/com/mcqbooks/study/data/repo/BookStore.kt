@@ -60,6 +60,7 @@ internal class BookStore(private val database: AppDatabase) {
             merged.renames.forEach { (oldId, newId) ->
                 database.studyRoundDao().renameVisits(bookId, oldId, newId)
                 database.studyRoundDao().renameStarEvents(bookId, oldId, newId)
+                database.questionStatDao().rename(bookId, oldId, newId)
             }
 
             if (hasPages || book.expectedCounts.isNotEmpty() || manualExpected.isNotEmpty()) saveChapterMeta(bookId, book, manualExpected)

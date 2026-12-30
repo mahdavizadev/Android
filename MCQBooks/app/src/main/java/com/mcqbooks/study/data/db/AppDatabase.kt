@@ -25,8 +25,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FactsChapterStateEntity::class,
         FactReadProgressEntity::class,
         FactStudiedEntity::class,
+        QuestionStatEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -37,11 +38,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun studyRoundDao(): StudyRoundDao
     abstract fun factsDao(): FactsDao
     abstract fun factsReaderDao(): FactsReaderDao
+    abstract fun questionStatDao(): QuestionStatDao
 
     companion object {
         fun create(context: Context, name: String = "mcq.db"): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .build()
 
         /** M1 to M2. Keeps all books, stars and progress. */
@@ -203,6 +205,18 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("INSERT INTO facts_studied_new (factId, markedAt, roundNumber) SELECT factId, markedAt, 2 FROM facts_studied")
                 db.execSQL("DROP TABLE facts_studied")
                 db.execSQL("ALTER TABLE facts_studied_new RENAME TO facts_studied")
+            }
+        }
+
+
+        /** M12 to M13. Only adds the right/wrong history table. */
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `question_stats` (`bookId` INTEGER NOT NULL, `questionId` TEXT NOT NULL, " +
+                        "`answered` INTEGER NOT NULL, `wrong` INTEGER NOT NULL, `recent` TEXT NOT NULL, `lastAt` INTEGER NOT NULL, " +
+                        "`lastDay` INTEGER NOT NULL, `streak` INTEGER NOT NULL, `prevStreak` INTEGER NOT NULL, PRIMARY KEY(`bookId`, `questionId`))"
+                )
             }
         }
 

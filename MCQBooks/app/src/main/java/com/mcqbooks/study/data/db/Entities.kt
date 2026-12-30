@@ -234,3 +234,23 @@ data class FactStudiedEntity(
     val markedAt: Long,
     val roundNumber: Int,
 )
+
+/**
+ * Right/wrong history of one question, counted once per study day. No foreign key on purpose:
+ * re-importing or removing a question must never delete its history. Added in database version 13.
+ */
+@Entity(tableName = "question_stats", primaryKeys = ["bookId", "questionId"])
+data class QuestionStatEntity(
+    val bookId: Long,
+    val questionId: String,
+    val answered: Int,
+    val wrong: Int,
+    /** Last results, oldest first: R right, W wrong, G guessed. */
+    val recent: String,
+    val lastAt: Long,
+    /** Study day (days since 1970, a day starts at 4 a.m.). */
+    val lastDay: Long,
+    /** Right answers in a row, and the same before today's answer, so it can be corrected. */
+    val streak: Int,
+    val prevStreak: Int,
+)

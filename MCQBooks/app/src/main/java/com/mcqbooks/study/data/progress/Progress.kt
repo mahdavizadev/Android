@@ -2,6 +2,7 @@ package com.mcqbooks.study.data.progress
 
 import com.mcqbooks.study.data.db.BookEntity
 import com.mcqbooks.study.data.db.ChapterMetaEntity
+import com.mcqbooks.study.data.db.QuestionStatEntity
 import com.mcqbooks.study.data.db.QuestionEntity
 import com.mcqbooks.study.data.db.StudyRoundEntity
 import com.mcqbooks.study.data.db.RoundVisitEntity
@@ -28,6 +29,8 @@ data class ProgressEntry(
     val lastSeenAt: Long?,
     /** Sessions in which it was answered. 0 in files from before 1.8.0. */
     val answered: Int = 0,
+    /** Right/wrong history; null in files from before 1.12.0. Its bookId is not used. */
+    val history: QuestionStatEntity? = null,
 )
 
 /**
@@ -78,7 +81,9 @@ fun progressBooksOf(
     starEvents: List<StarEventEntity> = emptyList(),
     textBooks: Map<Long, TextBookBackupData> = emptyMap(),
     manualCounts: Map<Long, Map<Int, Int?>> = emptyMap(),
+    stats: List<QuestionStatEntity> = emptyList(),
 ): List<ProgressBook> {
+    val statById = stats.associateBy { it.bookId to it.questionId }
     val byBook = rows.groupBy { it.bookId }
     val metaByBook = metas.groupBy { it.bookId }
     val roundsByBook = rounds.groupBy { it.bookId }
@@ -88,7 +93,7 @@ fun progressBooksOf(
         .sortedBy { it.name.lowercase() }
         .mapNotNull { book ->
             val mine = byBook[book.id].orEmpty()
-            val used = mine.filter { it.starred || it.answeredCount > 0 }
+            val used = mine.filter { it.starred || it.answeredCount > 0 || (book.id to it.questionId) in statById }
             val removed = mine.filter { it.removed }.map { it.questionId }
             val bookMetas = metaByBook[book.id].orEmpty()
             val actual = bookMetas
@@ -112,7 +117,9 @@ fun progressBooksOf(
             } else {
                 ProgressBook(
                     name = book.name,
-                    entries = used.map { ProgressEntry(it.questionId, it.starred, it.seen, it.lastSeenAt, it.answeredCount) },
+                    entries = used.map {
+                        ProgressEntry(it.questionId, it.starred, it.seen, it.lastSeenAt, it.answeredCount, statById[book.id to it.questionId])
+                    },
                     removed = removed,
                     actualCounts = actual,
                     forcedVerified = forced,
@@ -145,6 +152,13 @@ fun progressToJson(books: List<ProgressBook>, exportedAt: Long): String =
                                 put("seen", entry.seen)
                                 if (entry.answered > 0) put("answered", entry.answered)
                                 if (entry.lastSeenAt != null) put("lastSeenAt", entry.lastSeenAt)
+                                entry.history?.let { h ->
+                                    put("history", buildJsonObject {
+                                        put("answered", h.answered); put("wrong", h.wrong); put("recent", h.recent)
+                                        put("lastAt", h.lastAt); put("lastDay", h.lastDay)
+                                        put("streak", h.streak); put("prevStreak", h.prevStreak)
+                                    })
+                                }
                             }
                         }
                     }
@@ -227,6 +241,7 @@ fun parseProgress(text: String): ProgressParse {
                     seen = entry["seen"].asText() == "true",
                     lastSeenAt = entry["lastSeenAt"].asText()?.toLongOrNull(),
                     answered = entry["answered"].asText()?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    history = parseHistory(id, entry["history"] as? JsonObject),
                 ),
             )
         }
@@ -274,6 +289,21 @@ fun parseProgress(text: String): ProgressParse {
         ))
     }
     return ProgressParse.Success(books)
+}
+
+private fun parseHistory(id: String, json: JsonObject?): QuestionStatEntity? {
+    if (json == null) return null
+    fun number(key: String) = json[key].asText()?.toLongOrNull()?.coerceAtLeast(0)
+    return QuestionStatEntity(
+        bookId = 0, questionId = id,
+        answered = number("answered")?.toInt() ?: return null,
+        wrong = number("wrong")?.toInt() ?: 0,
+        recent = json["recent"].asText().orEmpty(),
+        lastAt = number("lastAt") ?: 0,
+        lastDay = number("lastDay") ?: 0,
+        streak = number("streak")?.toInt() ?: 0,
+        prevStreak = number("prevStreak")?.toInt() ?: 0,
+    )
 }
 
 private fun JsonElement?.asText(): String? {

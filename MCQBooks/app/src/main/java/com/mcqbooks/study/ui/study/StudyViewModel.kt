@@ -10,6 +10,10 @@ import com.mcqbooks.study.data.db.StudyRoundEntity
 import com.mcqbooks.study.data.db.RoundVisitEntity
 import com.mcqbooks.study.data.db.StarEventEntity
 import com.mcqbooks.study.data.importer.libraryDir
+import com.mcqbooks.study.data.plan.AnswerResult
+import com.mcqbooks.study.data.plan.recordAnswer
+import com.mcqbooks.study.data.plan.resultOn
+import com.mcqbooks.study.data.plan.studyDay
 import com.mcqbooks.study.data.session.answeredCount
 import com.mcqbooks.study.data.session.decodeIds
 import com.mcqbooks.study.data.session.resumeIndex
@@ -44,6 +48,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableBookProgress = MutableStateFlow(0f)
     val bookProgress: StateFlow<Float> = mutableBookProgress.asStateFlow()
     private var progressBookId: Long? = null
+    private val mutableToday = MutableStateFlow<Map<String, AnswerResult>>(emptyMap())
+    /** Today's right / wrong / guessed per question id. */
+    val today: StateFlow<Map<String, AnswerResult>> = mutableToday.asStateFlow()
+    private var statsJob: Job? = null
 
     private var opened: Pair<Long, String>? = null
     private var job: Job? = null
@@ -58,6 +66,12 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             progressBookId = bookId
         }
         opened = bookId to sessionKey
+        statsJob = viewModelScope.launch {
+            database.questionStatDao().observeForBook(bookId).collect { rows ->
+                val day = studyDay(System.currentTimeMillis())
+                mutableToday.value = rows.mapNotNull { row -> row.resultOn(day)?.let { row.questionId to it } }.toMap()
+            }
+        }
         job = viewModelScope.launch {
             val roundNumber = SessionOptions.fromKey(sessionKey).roundNumber
             val book = database.bookDao().findById(bookId)
@@ -92,6 +106,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun close() {
         job?.cancel()
         job = null
+        statsJob?.cancel()
+        statsJob = null
+        mutableToday.value = emptyMap()
         opened = null
         mutableState.value = null
     }
@@ -151,6 +168,20 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     database.questionDao().markSeen(question.bookId, question.questionId, now)
                     database.sessionStateDao().setAnswered(bookId, sessionKey, encodeIds(answered + question.questionId))
                 }
+            }
+        }
+    }
+
+    /** Saves right / wrong. [correction] marks the user's own button, which replaces today's result. */
+    fun grade(question: QuestionEntity, result: AnswerResult, correction: Boolean = false) {
+        viewModelScope.launch {
+            database.withTransaction {
+                val dao = database.questionStatDao()
+                val now = System.currentTimeMillis()
+                recordAnswer(
+                    dao.find(question.bookId, question.questionId), question.bookId, question.questionId,
+                    result, now, studyDay(now), correction,
+                )?.let { dao.upsert(it) }
             }
         }
     }

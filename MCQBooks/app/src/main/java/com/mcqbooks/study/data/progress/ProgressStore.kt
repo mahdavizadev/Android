@@ -9,6 +9,7 @@ import com.mcqbooks.study.data.importer.TextPackageImageRenderer
 import com.mcqbooks.study.data.importer.TextPackageParser
 import com.mcqbooks.study.data.importer.TextPackageQuestion
 import com.mcqbooks.study.data.importer.libraryDir
+import com.mcqbooks.study.data.plan.mergeStat
 import com.mcqbooks.study.data.repo.LibraryRepositoryImpl
 import com.mcqbooks.study.data.repo.manualExpectedCountsFromMetadata
 import com.mcqbooks.study.data.repo.withManualExpectedCountMetadata
@@ -63,6 +64,7 @@ class ProgressStore(private val context: Context, private val database: AppDatab
             allBooks, rows, database.chapterMetaDao().all(),
             database.studyRoundDao().allRounds(), database.studyRoundDao().allVisits(),
             database.studyRoundDao().allStarEvents(), textBooks, manualCounts,
+            database.questionStatDao().all(),
         )
         val text = progressToJson(books, System.currentTimeMillis())
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("cannot write the file")
@@ -157,6 +159,11 @@ class ProgressStore(private val context: Context, private val database: AppDatab
                                 starred = event.starred, changedAt = event.changedAt,
                             ))
                         }
+                    }
+                    val statDao = database.questionStatDao()
+                    for (saved in book.entries.mapNotNull { it.history }) {
+                        if (questionDao.find(row.id, saved.questionId) == null) continue
+                        mergeStat(statDao.find(row.id, saved.questionId), saved.copy(bookId = row.id))?.let { statDao.upsert(it) }
                     }
                     // Restore derived counters from the union of local and imported history.
                     // MAX semantics preserve legacy counts that existed before round history.

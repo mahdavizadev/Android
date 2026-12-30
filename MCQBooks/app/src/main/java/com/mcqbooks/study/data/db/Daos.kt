@@ -403,3 +403,21 @@ interface FactsDao {
     @Query("DELETE FROM facts_studied")
     suspend fun clearAllStudied()
 }
+
+@Dao
+interface QuestionStatDao {
+    @Query("SELECT * FROM question_stats WHERE bookId = :bookId AND questionId = :questionId")
+    suspend fun find(bookId: Long, questionId: String): QuestionStatEntity?
+
+    @Query("SELECT * FROM question_stats WHERE bookId = :bookId")
+    fun observeForBook(bookId: Long): Flow<List<QuestionStatEntity>>
+
+    @Query("SELECT * FROM question_stats")
+    suspend fun all(): List<QuestionStatEntity>
+
+    @Upsert
+    suspend fun upsert(stat: QuestionStatEntity)
+
+    @Query("UPDATE OR IGNORE question_stats SET questionId = :newId WHERE bookId = :bookId AND questionId = :oldId")
+    suspend fun rename(bookId: Long, oldId: String, newId: String)
+}

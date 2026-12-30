@@ -1,6 +1,7 @@
 package com.mcqbooks.study.ui.study
 
 import androidx.compose.foundation.layout.PaddingValues
+import com.mcqbooks.study.data.plan.AnswerResult
 import com.mcqbooks.study.ui.common.BarAction
 import com.mcqbooks.study.ui.common.BottomActionBar
 import android.content.ClipData
@@ -268,6 +269,9 @@ private fun StudyPager(
     val revealed = revealedId == question.questionId
     // Whether each composed question has options to tap; unknown while its text loads.
     val tappable = remember { mutableStateMapOf<String, Boolean>() }
+    val today by viewModel.today.collectAsStateWithLifecycle()
+    // "I guessed" tapped before answering.
+    val guessed = remember { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(pagerState.settledPage) {
         viewModel.onPage(pagerState.settledPage)
@@ -321,6 +325,17 @@ private fun StudyPager(
                 onHasOptions = { tappable[item.questionId] = it },
                 onOptionSelected = { label, correct ->
                     viewModel.markAnswered(item)
+                    // Without an answer key the user says Right or Wrong below.
+                    if (!item.answerLabel.isNullOrBlank()) {
+                        viewModel.grade(
+                            item,
+                            when {
+                                !correct -> AnswerResult.WRONG
+                                guessed[item.questionId] == true -> AnswerResult.GUESSED
+                                else -> AnswerResult.RIGHT
+                            },
+                        )
+                    }
                     revealedId = item.questionId
                     if (correct) {
                         scope.launch {
@@ -465,6 +480,28 @@ private fun StudyPager(
 
     }
 
+    val selfGraded = tappable[question.questionId] == false || question.answerLabel.isNullOrBlank()
+    val result = today[question.questionId]
+    if (selfGraded && revealed) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.sm, vertical = Dimens.xs),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
+        ) {
+            GradeButton("✕ Wrong", result == AnswerResult.WRONG, Modifier.weight(1f)) {
+                tick()
+                viewModel.grade(question, AnswerResult.WRONG, correction = true)
+            }
+            GradeButton("I guessed", result == AnswerResult.GUESSED, Modifier.weight(1f)) {
+                tick()
+                viewModel.grade(question, AnswerResult.GUESSED, correction = true)
+            }
+            GradeButton("✓ Right", result == AnswerResult.RIGHT, Modifier.weight(1f)) {
+                tick()
+                viewModel.grade(question, AnswerResult.RIGHT, correction = true)
+            }
+        }
+    }
+
     // One thumb: previous, star, show answer (only when there is nothing to tap) and next.
     // The slots keep their places, so buttons never move under the thumb.
     BottomActionBar {
@@ -495,6 +532,16 @@ private fun StudyPager(
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text("Show answer", maxLines = 1) }
+            } else if (!selfGraded && tappable[question.questionId] == true) {
+                val marked = result == AnswerResult.GUESSED || (result == null && guessed[question.questionId] == true)
+                GradeButton("I guessed", marked, Modifier.fillMaxWidth(), enabled = result != AnswerResult.WRONG) {
+                    tick()
+                    val on = !marked
+                    guessed[question.questionId] = on
+                    if (result != null) {
+                        viewModel.grade(question, if (on) AnswerResult.GUESSED else AnswerResult.RIGHT, correction = true)
+                    }
+                }
             }
         }
         BarAction(
@@ -550,6 +597,20 @@ private fun StudyPager(
                 TextButton(onClick = { answerDialogOpen = false }) { Text("Not now") }
             },
         )
+    }
+}
+
+@Composable
+private fun GradeButton(label: String, selected: Boolean, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val padding = PaddingValues(horizontal = 4.dp)
+    if (selected) {
+        Button(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.heightIn(min = 48.dp)) {
+            Text(label, maxLines = 1)
+        }
+    } else {
+        FilledTonalButton(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.heightIn(min = 48.dp)) {
+            Text(label, maxLines = 1)
+        }
     }
 }
 

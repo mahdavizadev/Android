@@ -1,0 +1,29 @@
+# Daily Plan (1.12.0): hand-off note
+
+Branch `mcq-books/daily-plan-2026-12-30`, from `mcq-books/exam-banks-2026-12-29` at 7c998bd (1.11.0, DB 12).
+User: not a programmer, no terminal; short simple English; every reply says "step k of 6"; commit and push after each step.
+Never save any token in the repo, logs or remote URL.
+
+## Agreed design
+- Manual study unchanged, but saves right/wrong. Plan is extra. No destructive migration. App ID and signing key unchanged.
+- New = never answered in ANY round; book order, then chapter, number. Chapter 999 (From exams) is never New; starred ones join review.
+- 100/day: new >= 70, mistakes <= 15, starred ~12, non-starred ~3. Review default 30%, max 49%. Unused places go to new. Extra reviews wait, most important first.
+- Starred: 1,3,7,16,35 days; wrong or guessed: 1 day. Non-starred old: 30, 90 days. Leech: wrong 5 times, at most once a week.
+- Priority: starred often wrong > other wrong > starred due > non-starred old. Star changes apply at once (compute due dates on the fly).
+- Day starts 4 a.m.; today's list is saved. Missed day does not double. Rest/light days, exam date, finish date or number/day.
+- Plan books with order (name order default), 1 or 2-3 books with shares, all/odd/even/starred, chapters, finish chapter. Review toggles/shares, mixed/review first/new first. More, fewer, skip book today, rebuild.
+- Screens: Today card on Library, plan settings, plan study screen with reason label, stats (forecast, mistakes per book, leeches).
+- Old data: no mistake history (say so in the app); seen starred questions enter review gradually.
+- Plan data goes into Settings > "Export progress and corrections" (NOT Facts "Backup all"). Old backups must load. Exam results stay separate.
+- No early APK.
+
+## Steps
+1. [done, check CI] question_stats table (DB 13), right/wrong/guessed in study screen, backup, version 42, CI.
+2. Planning logic in plain Kotlin (data/plan) + unit tests.
+3. Saved today list + plan study screen.
+4. Today card + settings.
+5. Stats, leeches, gentle start.
+6. Final checks, green build, install guide.
+
+Migration 12->13 is not released yet: later steps may add tables to it.
+No Android SDK in the chat workspace: GitHub Actions is the only build check.
