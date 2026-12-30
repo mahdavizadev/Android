@@ -3,6 +3,7 @@ package com.mcqbooks.study.ui.study
 import androidx.compose.foundation.layout.PaddingValues
 import com.mcqbooks.study.data.plan.AnswerResult
 import com.mcqbooks.study.data.plan.planKey
+import com.mcqbooks.study.data.plan.studyDay
 import com.mcqbooks.study.ui.common.BarAction
 import com.mcqbooks.study.ui.common.BottomActionBar
 import android.content.ClipData
@@ -491,8 +492,10 @@ private fun StudyPager(
                 }
             }
             plan?.bookNames?.get(question.bookId)?.let { name ->
+                val day = studyDay(System.currentTimeMillis())
+                val done = items.count { row -> row.lastSeenAt?.let { studyDay(it) } == day }
                 Text(
-                    text = name,
+                    text = "$done done · ${items.size - done} left  ·  $name",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

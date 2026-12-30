@@ -70,3 +70,6 @@
 - Exams: tabs جامع (ready-made or more than one subject) and Single subject; In progress / Not started / Done. Results: All / Wrong / Blank / Right. Exam data format unchanged.
 - Not tested on a phone.
 - Next: the user wants an exam planner. Wait for their description before designing it.
+
+## 1.13.1: daily plan shows done and left (30 Dec 2026)
+- Exam planner: user sent a calendar (exam 9 Ordibehesht 1406, 5 rounds, 18 exams, 10 of them جامع). Claude proposed dates; wait for the user's OK before building.

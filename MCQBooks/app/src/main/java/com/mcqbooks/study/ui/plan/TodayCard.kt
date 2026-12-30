@@ -59,7 +59,7 @@ fun TodayCard(bookCount: Int, onContinue: () -> Unit, onSettings: () -> Unit, on
         Column(Modifier.padding(Dimens.md), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Today", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("${today.done} / ${today.total}", style = MaterialTheme.typography.titleLarge)
+                Text("${today.done} done · ${today.total - today.done} left", style = MaterialTheme.typography.titleLarge)
             }
             if (today.total == 0) {
                 Text("Nothing planned today. Tap More if you want questions.")
