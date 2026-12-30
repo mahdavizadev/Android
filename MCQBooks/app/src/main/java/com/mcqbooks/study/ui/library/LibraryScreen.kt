@@ -208,12 +208,7 @@ fun LibraryScreen(
                 }
             }
             val list = books
-            if (todayTab && !list.isNullOrEmpty()) {
-                item(key = "today_plan") {
-                    TodayCard(bookCount = list.size, onContinue = onOpenPlan, onSettings = onOpenPlanSettings, onStats = onOpenPlanStats, onCalendar = onOpenCalendar)
-                }
-            }
-                                    // Continue studying: last opened in-progress, else most progressed incomplete
+            // Continue studying: last opened in-progress, else most progressed incomplete
             val continueBook = run {
                 val all = list.orEmpty()
                 val prefs = context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
@@ -223,18 +218,20 @@ fun LibraryScreen(
                     .filter { it.total > 0 && it.seen > 0 && it.seen < it.total }
                     .maxByOrNull { it.seen }
             }
-            if (todayTab && continueBook != null) {
-                item(key = "continue_studying") {
-                    ContinueStudyingCard(
-                        book = continueBook,
-                        onContinue = {
-                            context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
-                                .edit()
-                                .putLong("last_book_id", continueBook.id)
-                                .apply()
-                            onOpenBook(continueBook.id)
-                        },
-                    )
+            if (todayTab && !list.isNullOrEmpty()) {
+                item(key = "today_plan") {
+                    TodayCard(bookCount = list.size, onContinue = onOpenPlan, onSettings = onOpenPlanSettings, onStats = onOpenPlanStats, onCalendar = onOpenCalendar) {
+                        if (continueBook != null) ContinueStudyingCard(
+                            book = continueBook,
+                            onContinue = {
+                                context.getSharedPreferences("library_prefs", Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putLong("last_book_id", continueBook.id)
+                                    .apply()
+                                onOpenBook(continueBook.id)
+                            },
+                        )
+                    }
                 }
             }
             if (!todayTab) item(key = "search_sort") {
@@ -634,11 +631,10 @@ private fun ContinueStudyingCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onContinue),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -656,7 +652,7 @@ private fun ContinueStudyingCard(
                 Text(
                     text = "Continue studying",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                 )
                 Text(
                     text = book.name,
@@ -668,10 +664,10 @@ private fun ContinueStudyingCard(
                 Text(
                     text = "$progressPct% · $remaining left",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                 )
             }
-            McqIcon(R.drawable.ic_play_arrow, null, Modifier.size(32.dp), MaterialTheme.colorScheme.onTertiaryContainer)
+            McqIcon(R.drawable.ic_play_arrow, null, Modifier.size(32.dp), MaterialTheme.colorScheme.onSurface)
         }
     }
 }
