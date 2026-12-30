@@ -17,9 +17,12 @@
   - Part 1 done (green build run 392, still 1.25.0): Settings groups (Appearance with color circles, Studying, Backup, Tools, About);
     Plan settings, calendar and stats use the same top bar, cards and switch rows; arrow icons for Up / Down / Top; their text is in
     res/values/strings_settings.xml (weekday names are still in code).
-  - Left: chapter manager, page viewer, browse grid and question editor with shared parts; chapter map, add question and
-    Markdown import as full screens with numbered steps; clearer error messages; move the rest of the English text to strings;
-    then raise the version.
+  - Part 2 (green build 393): chapter map, Markdown counts, add question (Settings), editor add / edit and AI import are full
+    screens with numbered steps; clearer messages for import, backup, export, PDF, rename, star and editor save.
+  - Part 3 (green build 394): plain Text("...") moved to res/values/strings_text.xml, wording unchanged.
+  - Left: text built with values (counts, names), bar and field labels passed as parameters, messages set in view models,
+    data and importer code; check chapter manager, page viewer, browse grid and editor for parts that still differ;
+    then raise the version to 1.26.0.
 - [ ] 14. Final check and merge (then make the repo private again: public since 30 Dec 2026)
 
 ## Phone test list (give this to me when all steps are done)
@@ -42,6 +45,8 @@ Export progress and back up Facts and exams first. Add to this list after every 
   table headers and shading, save a PDF and compare its page count with an old one.
 - Step 13 part 1: every Settings control and backup button; color circles; Plan settings save and cancel, move books;
   exam calendar add / edit / delete; stats.
+- Step 13 parts 2-3: add a PDF with a chapter map; Markdown import; add a question from Settings and in the editor;
+  AI question import; keyboard does not cover the fields.
 
 ## Nothing-removed list
 Check this after every step. A button may move; it must not disappear.
