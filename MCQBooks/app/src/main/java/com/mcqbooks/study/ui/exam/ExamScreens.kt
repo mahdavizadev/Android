@@ -32,6 +32,9 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.mcqbooks.study.McqApp
 import com.mcqbooks.study.data.exam.ExamStars
+import com.mcqbooks.study.data.exam.ExamStatus
+import com.mcqbooks.study.data.exam.isComprehensive
+import com.mcqbooks.study.data.exam.statusOf
 import com.mcqbooks.study.data.importer.libraryDir
 import android.widget.Toast
 import com.mcqbooks.study.data.exam.Exam
@@ -52,6 +55,8 @@ fun ExamsScreen(onBack: () -> Unit) {
     val loaded by produceState<Result<ExamStore>?>(null) { value = withContext(Dispatchers.IO) { runCatching { app.exams } } }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var building by rememberSaveable { mutableStateOf(false) }
+    // Kept here so the tab is still selected after opening an exam and coming back.
+    var comprehensive by rememberSaveable { mutableStateOf(true) }
     var version by remember { mutableIntStateOf(0) }
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.safeDrawingPadding().padding(12.dp)) {
@@ -68,7 +73,7 @@ fun ExamsScreen(onBack: () -> Unit) {
                     BackHandler { building = false }
                     Build(store, { building = false }) { building = false; openId = it }
                 }
-                else -> Home(store, onBack, { building = true }) { openId = it }
+                else -> Home(store, comprehensive, { comprehensive = it }, onBack, { building = true }) { openId = it }
             }
         }
     }
@@ -82,7 +87,7 @@ private fun Confirm(text: String, onNo: () -> Unit, onYes: () -> Unit) = AlertDi
 )
 
 @Composable
-private fun Home(store: ExamStore, onBack: () -> Unit, onBuild: () -> Unit, onOpen: (Long) -> Unit) {
+private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> Unit, onBack: () -> Unit, onBuild: () -> Unit, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var asExam by rememberSaveable { mutableStateOf(false) }
@@ -120,17 +125,33 @@ private fun Home(store: ExamStore, onBack: () -> Unit, onBuild: () -> Unit, onOp
                 Text("${bad.size} questions without an answer (excluded)")
             }
         }
-        items(exams.asReversed(), key = { it.id }) { e ->
-            Card({ onOpen(e.id) }, Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(e.name, style = MaterialTheme.typography.titleMedium)
-                    Text(DateFormat.getDateInstance().format(Date(e.submittedAt ?: e.id)) + " · " +
-                        e.ids.mapNotNull { store.question(it)?.subject }.distinct().joinToString())
-                    Text(if (e.submittedAt == null) "${e.answers.size}/${e.ids.size} answered · open"
-                        else "Score %.1f%%".format(Locale.US, store.score(e).percent))
-                    Row {
-                        TextButton({ deleting = e }) { Text("Delete") }
-                        if (e.readyMade && e.submittedAt != null) TextButton({ store.retake(e, false)?.let { onOpen(it.id) } }) { Text("Take again") }
+        val (full, single) = exams.asReversed().partition { isComprehensive(it) { id -> store.question(id)?.subject } }
+        val shown = if (comprehensive) full else single
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(comprehensive, { onTab(true) }, { Text("جامع (${full.size})") })
+                FilterChip(!comprehensive, { onTab(false) }, { Text("Single subject (${single.size})") })
+            }
+            if (!comprehensive) {
+                val free = store.available().groupingBy { it.subject }.eachCount().toSortedMap()
+                if (free.isNotEmpty()) Text("Questions not in any exam yet: " + free.entries.joinToString { "${it.key} ${it.value}" })
+            }
+        }
+        ExamStatus.entries.forEach { status ->
+            val group = shown.filter { statusOf(it) == status }
+            item(key = status.name) { Text("${status.label}: ${group.size}", style = MaterialTheme.typography.titleLarge) }
+            items(group, key = { it.id }) { e ->
+                Card({ onOpen(e.id) }, Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(e.name, style = MaterialTheme.typography.titleMedium)
+                        Text(DateFormat.getDateInstance().format(Date(e.submittedAt ?: e.id)) + " · " +
+                            e.ids.mapNotNull { store.question(it)?.subject }.distinct().joinToString())
+                        Text(if (e.submittedAt == null) "${e.answers.size}/${e.ids.size} answered · open"
+                            else "Score %.1f%%".format(Locale.US, store.score(e).percent))
+                        Row {
+                            TextButton({ deleting = e }) { Text("Delete") }
+                            if (e.readyMade && e.submittedAt != null) TextButton({ store.retake(e, false)?.let { onOpen(it.id) } }) { Text("Take again") }
+                        }
                     }
                 }
             }
