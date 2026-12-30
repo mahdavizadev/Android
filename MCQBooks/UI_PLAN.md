@@ -24,6 +24,11 @@
   - Still in code (English): messages made in view models, data and importer code, AI prompts, theme and weekday names,
     a few short built-up labels. Editor screens already use the shared parts.
 - [ ] 14. Final check and merge (then make the repo private again: public since 30 Dec 2026)
+  - Code check done (1.26.2): compared screen text with 1.14.0, no feature found missing (not checked by tapping on a phone).
+    App ID and signing unchanged, version code higher, no database change, no destructive migration. All unit tests run in CI.
+    "Studied" mark in Facts raised to 48dp. main has no commits of its own, so the merge has no conflicts.
+  - Waiting for the owner: phone check (themes light and dark, font 150%, Persian and English, small phone, tablet,
+    update over the current app), then approval to merge and to archive the old patch files at the repo root.
 
 ## Phone test list (give this to me when all steps are done)
 Export progress and back up Facts and exams first. Add to this list after every step.

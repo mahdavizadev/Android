@@ -163,7 +163,7 @@ internal fun SeventyButton(
 @Composable
 internal fun StudiedButton(studied: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clickable(enabled = enabled, role = Role.Button, onClickLabel = "Mark studied", onClick = onClick),
+        Modifier.size(48.dp).clickable(enabled = enabled, role = Role.Button, onClickLabel = "Mark studied", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         McqIcon(if (studied) R.drawable.ic_check else R.drawable.ic_radio_button_unchecked, if (studied) "Studied" else "Not studied", Modifier.size(24.dp), if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f))
