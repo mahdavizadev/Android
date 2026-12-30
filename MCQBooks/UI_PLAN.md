@@ -1,7 +1,7 @@
 # MCQ Books: design upgrade (branch mcq-books/design-2027)
 
 ## Status
-- [ ] 1. Setup and feature list (in progress: emulator tests failed on the first build; trying a longer emulator boot limit. Old Facts patch build turned off for this branch)
+- [ ] 1. Setup and feature list (in progress: emulator tests failed on the first build; repo made public for faster builds; build running again. Old Facts patch build turned off for this branch)
 - [ ] 2. Back up exam data
 - [ ] 3. Fonts
 - [ ] 4. Colors
@@ -14,7 +14,7 @@
 - [ ] 11. Tidy the Facts code
 - [ ] 12. Facts look
 - [ ] 13. Settings, plan and repair screens
-- [ ] 14. Final check and merge
+- [ ] 14. Final check and merge (then make the repo private again: public since 30 Dec 2026)
 
 ## Nothing-removed list
 Check this after every step. A button may move; it must not disappear.
