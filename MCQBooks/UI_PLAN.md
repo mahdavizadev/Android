@@ -11,7 +11,7 @@
 - [x] 8. Books and chapters (code done, 1.21.0: Books totals line, search, filter and sort row, book rows with a menu for Rename; list logic in ui/library/LibraryList.kt; chapter summary header and rows; study options have All / Starred / Not seen / order, the rest under More options, last choice remembered. Green build run 384. Not checked on a phone; next: step 9)
 - [x] 9. Question screen (code done, 1.22.0: header, one card, text direction, Show answer always in the bar, end summary with Practise wrong ones / Next chapter, "next after right answer" setting. Green build run 385. Not checked on a phone; next: step 10)
 - [x] 10. Exams (1.23.0: clock-based timer, Pause and exit, screen stays on, number grid, study-style question design, grouped build screen, one main button. Green build run 387. Not checked on a phone. If Android kills the app during a timed exam, time after that is not counted; next: step 11)
-- [ ] 11. Tidy the Facts code
+- [x] 11. Tidy the Facts code (1.24.0: reader split into ViewModel, UI state, frame/actions and view files; no test changed; green build run 388, run 387 was the before run. Old FactsScreen.kt kept: owner has not agreed to delete it. Only it has: Today page-range review, By drug, Easy to forget, Pathology, Forgot marks, table-name search, type and Mine search filters, topic-done review, type/stars/drugs when editing. Next: step 12)
 - [ ] 12. Facts look
 - [ ] 13. Settings, plan and repair screens
 - [ ] 14. Final check and merge (then make the repo private again: public since 30 Dec 2026)
@@ -29,6 +29,8 @@ Export progress and back up Facts and exams first. Add to this list after every 
   Submit shows blank and flagged counts. Results: score, per subject, filters, star, zoom.
   New exam screen: Quick exam, One subject, All subjects. Persian, English and table questions.
   Change text size in Settings: exam text follows it.
+- Step 11: Facts must look and act as before. Books, chapters, Done and Undo, Continue, search and jump back,
+  tables, Focus, Hide, Menu actions, import, backup, restore, PDF page count and save.
 
 ## Nothing-removed list
 Check this after every step. A button may move; it must not disappear.
