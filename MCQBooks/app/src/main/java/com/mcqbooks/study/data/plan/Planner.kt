@@ -16,7 +16,7 @@ private const val EXAM_COPY_CHAPTER = 999
 private val STARRED_GAPS = intArrayOf(1, 3, 7, 16, 35)
 private val OLD_GAPS = intArrayOf(30, 30, 90)
 
-data class PlanBook(val bookId: Long, val share: Int = 1, val chapters: Set<Int> = emptySet())
+data class PlanBook(val bookId: Long, val share: Int = 1, val chapters: Set<Int> = emptySet(), val on: Boolean = true)
 
 data class PlanSettings(
     /** Books in the plan, in order. */
@@ -99,7 +99,7 @@ private val bookOrder = compareBy<PlanQuestion>({ it.chapter }, { it.number }, {
 /** New questions still to do, per plan book, each list in chapter and number order. */
 fun newQueues(questions: List<PlanQuestion>, s: PlanSettings): List<Pair<PlanBook, List<PlanQuestion>>> {
     val byBook = questions.groupBy { it.bookId }
-    return s.books.map { book ->
+    return s.books.filter { it.on }.map { book ->
         book to byBook[book.bookId].orEmpty().filter { canBeNew(it, s, book) }.sortedWith(bookOrder)
     }.filter { it.second.isNotEmpty() }
 }
@@ -197,7 +197,7 @@ fun planDay(
     val weight = dayWeight(today, s)
     // "More" on a rest day still gives questions.
     if (weight == 0.0 && extra <= 0) return emptyList()
-    val inPlan = s.books.map { it.bookId }.toSet() - skipped
+    val inPlan = s.books.filter { it.on }.map { it.bookId }.toSet() - skipped
     val pool = questions.filter { it.bookId in inPlan }
     val queues = newQueues(pool, s)
     val remainingNew = newQueues(questions, s).sumOf { it.second.size }

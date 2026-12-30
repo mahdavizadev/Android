@@ -8,6 +8,7 @@ import com.mcqbooks.study.data.db.QuestionStatEntity
 import com.mcqbooks.study.data.session.answeredCount
 
 private const val DAY_KEY = "day"
+private const val SETTINGS_KEY = "settings"
 private const val POSITION_KEY = "position"
 
 fun planQuestionOf(q: QuestionEntity, stat: QuestionStatEntity?): PlanQuestion = PlanQuestion(
@@ -24,28 +25,97 @@ fun planQuestionOf(q: QuestionEntity, stat: QuestionStatEntity?): PlanQuestion =
     lastGuessed = stat?.recent?.lastOrNull() == AnswerResult.GUESSED.code,
 )
 
+/** Done and total for each part of today's list, and the books in it. */
+data class TodaySummary(
+    val new: Pair<Int, Int>,
+    val mistakes: Pair<Int, Int>,
+    val review: Pair<Int, Int>,
+    val books: List<Pair<Long, String>>,
+) {
+    val done: Int get() = new.first + mistakes.first + review.first
+    val total: Int get() = new.second + mistakes.second + review.second
+}
+
 /** Reads and writes the daily plan. The rules themselves are in Planner.kt. */
 class PlanRepository(private val database: AppDatabase) {
 
-    /** Every book in name order, until the user's own settings are saved. */
-    suspend fun settings(): PlanSettings = PlanSettings(
-        database.bookDao().all().sortedWith(compareBy(bookNameOrder) { it.name }).map { PlanBook(it.id) },
-    )
-
-    /** Today's saved list; a new one on a new study day. An empty list is not saved. */
-    suspend fun today(now: Long = System.currentTimeMillis()): DayList = database.withTransaction {
-        val day = studyDay(now)
-        val saved = decodeDay(database.planDao().get(DAY_KEY))
-        if (saved != null && saved.day == day) return@withTransaction saved
-        build(day, extra = 0, skipped = emptySet())
+    suspend fun settings(): PlanSettings {
+        val ids = database.bookDao().all().sortedWith(compareBy(bookNameOrder) { it.name }).map { it.id }
+        return decodeSettings(database.planDao().get(SETTINGS_KEY), ids) { it.toLongOrNull() }
     }
 
-    private suspend fun build(day: Long, extra: Int, skipped: Set<Long>): DayList {
+    /** Saves the settings and makes today's list again. */
+    suspend fun saveSettings(settings: PlanSettings) = database.withTransaction {
+        database.planDao().put(PlanMetaEntity(SETTINGS_KEY, encodeSettings(settings) { it.toString() }))
+        change()
+    }
+
+    /** The settings for a backup file, with book names; null while the user has not saved any. */
+    suspend fun settingsForBackup(): String? {
+        if (database.planDao().get(SETTINGS_KEY) == null) return null
+        val names = database.bookDao().all().associate { it.id to it.name }
+        return encodeSettings(settings()) { names[it] }
+    }
+
+    suspend fun restoreSettings(text: String) {
+        val books = database.bookDao().all().sortedWith(compareBy(bookNameOrder) { it.name })
+        val byName = books.associate { it.name to it.id }
+        saveSettings(decodeSettings(text, books.map { it.id }) { byName[it] })
+    }
+
+    /** Today's saved list; a new one on a new study day. */
+    suspend fun today(now: Long = System.currentTimeMillis()): DayList = database.withTransaction {
+        val day = studyDay(now)
+        decodeDay(database.planDao().get(DAY_KEY))?.takeIf { it.day == day } ?: build(day, null, 0, emptySet())
+    }
+
+    /** "More" and "fewer" ([more] may be negative), or "skip this book today". */
+    suspend fun change(more: Int = 0, skip: Long? = null) = database.withTransaction {
+        val saved = today()
+        build(saved.day, saved, saved.extra + more, saved.skipped + listOfNotNull(skip))
+    }
+
+    /** "Rebuild today": forgets "more", "fewer" and skipped books. */
+    suspend fun rebuild() = database.withTransaction {
+        val saved = today()
+        build(saved.day, saved, 0, emptySet())
+    }
+
+    /** What is already answered today stays; the rest of the day is planned again. */
+    private suspend fun build(day: Long, saved: DayList?, extra: Int, skipped: Set<Long>): DayList {
         val stats = database.questionStatDao().all().associateBy { it.bookId to it.questionId }
-        val questions = database.planDao().liveQuestions().map { planQuestionOf(it, stats[it.bookId to it.questionId]) }
-        val list = DayList(day, planDay(questions, settings(), day, extra, skipped), extra, skipped)
-        if (list.items.isNotEmpty()) database.planDao().put(PlanMetaEntity(DAY_KEY, encodeDay(list)))
+        val rows = database.planDao().liveQuestions()
+        val answeredToday = rows.filter { row -> row.lastSeenAt?.let { studyDay(it) } == day }
+            .map { planKey(it.bookId, it.questionId) }.toSet()
+        val done = saved?.items.orEmpty().filter { planKey(it.bookId, it.questionId) in answeredToday }
+        val questions = rows.map { planQuestionOf(it, stats[it.bookId to it.questionId]) }
+        val rest = planDay(questions, settings(), day, extra - done.size, skipped)
+            .filter { planKey(it.bookId, it.questionId) !in answeredToday }
+        val list = DayList(day, done + rest, extra, skipped)
+        // An empty first list is not kept, so books added later today are still picked up.
+        if (list.items.isNotEmpty() || saved != null) database.planDao().put(PlanMetaEntity(DAY_KEY, encodeDay(list)))
         return list
+    }
+
+    /** Numbers for the Today card. */
+    suspend fun summary(): TodaySummary {
+        val list = today()
+        val rows = database.planDao().liveQuestions().associateBy { planKey(it.bookId, it.questionId) }
+        val items = list.items.filter { planKey(it.bookId, it.questionId) in rows }
+        fun count(vararg kinds: PlanKind): Pair<Int, Int> {
+            val mine = items.filter { it.kind in kinds }
+            val done = mine.count { item ->
+                rows.getValue(planKey(item.bookId, item.questionId)).lastSeenAt?.let { studyDay(it) } == list.day
+            }
+            return done to mine.size
+        }
+        val names = database.bookDao().all().associate { it.id to it.name }
+        return TodaySummary(
+            new = count(PlanKind.NEW),
+            mistakes = count(PlanKind.MISTAKE),
+            review = count(PlanKind.STARRED, PlanKind.OLD),
+            books = items.map { it.bookId }.distinct().mapNotNull { id -> names[id]?.let { id to it } },
+        )
     }
 
     /** Where the user was today, or null. */

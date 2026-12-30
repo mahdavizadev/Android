@@ -1,0 +1,268 @@
+package com.mcqbooks.study.ui.plan
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.mcqbooks.study.McqApp
+import com.mcqbooks.study.data.plan.MAX_REVIEW_PERCENT
+import com.mcqbooks.study.data.plan.PlanBook
+import com.mcqbooks.study.data.plan.PlanOrder
+import com.mcqbooks.study.data.plan.PlanParity
+import com.mcqbooks.study.data.plan.PlanRepository
+import com.mcqbooks.study.data.plan.PlanSettings
+import com.mcqbooks.study.data.plan.studyDay
+import com.mcqbooks.study.ui.theme.Dimens
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+
+private const val DAY_MS = 86_400_000L
+
+/** Saturday first. Numbers are 1 (Monday) to 7 (Sunday). */
+private val WEEK = listOf(6 to "Sat", 7 to "Sun", 1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri")
+
+@Composable
+fun PlanSettingsScreen(onBack: () -> Unit) {
+    val app = LocalContext.current.applicationContext as McqApp
+    val repository = remember { PlanRepository(app.database) }
+    val scope = rememberCoroutineScope()
+    var settings by remember { mutableStateOf<PlanSettings?>(null) }
+    var names by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    var chapters by remember { mutableStateOf<Map<Long, List<Int>>>(emptyMap()) }
+    var chaptersFor by remember { mutableStateOf<Long?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        names = app.database.bookDao().all().associate { it.id to it.name }
+        chapters = app.database.planDao().liveQuestions().groupBy { it.bookId }
+            .mapValues { (_, rows) -> rows.map { it.chapter }.filter { it != 999 }.distinct().sorted() }
+        settings = repository.settings()
+    }
+    val s = settings ?: return
+    fun set(value: PlanSettings) { settings = value }
+    fun setBook(index: Int, book: PlanBook) = set(s.copy(books = s.books.toMutableList().also { it[index] = book }))
+    fun move(index: Int, by: Int) = set(s.copy(books = s.books.toMutableList().also { it.add(index + by, it.removeAt(index)) }))
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.sm), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("Cancel") }
+            Text("Plan settings", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Button(
+                enabled = !saving,
+                onClick = {
+                    saving = true
+                    scope.launch {
+                        repository.saveSettings(s)
+                        onBack()
+                    }
+                },
+            ) { Text("Save") }
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(Dimens.md),
+            verticalArrangement = Arrangement.spacedBy(Dimens.sm),
+        ) {
+            item {
+                Section("How many") {
+                    Chips(listOf("Per day", "Finish date"), if (s.finishDay == null) 0 else 1) {
+                        set(s.copy(finishDay = if (it == 0) null else s.finishDay ?: (studyDay(System.currentTimeMillis()) + 90)))
+                    }
+                    if (s.finishDay == null) {
+                        Stepper("Questions a day", s.perDay, 10, 10..500) { set(s.copy(perDay = it)) }
+                    } else {
+                        DateRow("Finish on", s.finishDay, clearable = false) { set(s.copy(finishDay = it)) }
+                    }
+                }
+            }
+            item {
+                Section("Review") {
+                    Stepper("Review, % of the day (most: $MAX_REVIEW_PERCENT)", s.reviewPercent, 5, 0..MAX_REVIEW_PERCENT) {
+                        set(s.copy(reviewPercent = it))
+                    }
+                    Text("Parts inside the review (0 = off):", style = MaterialTheme.typography.bodySmall)
+                    Stepper("Mistakes", s.mistakeWeight, 3, 0..48) { set(s.copy(mistakeWeight = it)) }
+                    Stepper("Starred review", s.starredWeight, 3, 0..48) { set(s.copy(starredWeight = it)) }
+                    Stepper("Non-starred old", s.oldWeight, 3, 0..48) { set(s.copy(oldWeight = it)) }
+                }
+            }
+            item {
+                Section("New questions") {
+                    Chips(listOf("All", "Odd", "Even"), s.parity.ordinal) { set(s.copy(parity = PlanParity.entries[it])) }
+                    Toggle("Starred only", s.starredNewOnly) { set(s.copy(starredNewOnly = it)) }
+                    Toggle("Finish the chapter", s.finishChapter) { set(s.copy(finishChapter = it)) }
+                    Text("Books at the same time")
+                    Chips(listOf("1", "2", "3"), s.booksAtOnce - 1) { set(s.copy(booksAtOnce = it + 1)) }
+                }
+            }
+            item {
+                Section("Order in the day") {
+                    Chips(listOf("Mixed", "Review first", "New first"), s.order.ordinal) { set(s.copy(order = PlanOrder.entries[it])) }
+                }
+            }
+            item {
+                Section("Days") {
+                    Text("Rest days")
+                    DayChips(s.restDays) { set(s.copy(restDays = it)) }
+                    Text("Light days (half)")
+                    DayChips(s.lightDays) { set(s.copy(lightDays = it)) }
+                    DateRow("Exam date", s.examDay, clearable = true) { set(s.copy(examDay = it)) }
+                }
+            }
+            item {
+                Text("Books, in study order", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            itemsIndexed(s.books, key = { _, book -> book.bookId }) { index, book ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(Dimens.sm)) {
+                        Toggle(names[book.bookId].orEmpty(), book.on) { setBook(index, book.copy(on = it)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { move(index, -1) }, enabled = index > 0) { Text("Up") }
+                            TextButton(onClick = { move(index, 1) }, enabled = index < s.books.lastIndex) { Text("Down") }
+                            TextButton(onClick = { move(index, -index) }, enabled = index > 0) { Text("Top") }
+                            TextButton(onClick = { chaptersFor = book.bookId }) {
+                                Text(if (book.chapters.isEmpty()) "All chapters" else "${book.chapters.size} chapters")
+                            }
+                        }
+                        if (s.booksAtOnce > 1) Stepper("Share", book.share, 1, 1..9) { setBook(index, book.copy(share = it)) }
+                    }
+                }
+            }
+        }
+    }
+
+    chaptersFor?.let { id ->
+        val index = s.books.indexOfFirst { it.bookId == id }
+        val book = s.books.getOrNull(index) ?: return@let
+        AlertDialog(
+            onDismissRequest = { chaptersFor = null },
+            title = { Text("Chapters for new questions") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text("Nothing ticked means all chapters.", style = MaterialTheme.typography.bodySmall)
+                    chapters[id].orEmpty().forEach { chapter ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = chapter in book.chapters,
+                                onCheckedChange = { on ->
+                                    setBook(index, book.copy(chapters = if (on) book.chapters + chapter else book.chapters - chapter))
+                                },
+                            )
+                            Text("Chapter $chapter")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { chaptersFor = null }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { setBook(index, book.copy(chapters = emptySet())) }) { Text("All") } },
+        )
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Dimens.md), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Stepper(label: String, value: Int, step: Int, range: IntRange, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        FilledTonalButton(onClick = { onChange((value - step).coerceIn(range.first, range.last)) }) { Text("\u2212") }
+        Text("$value", Modifier.padding(horizontal = Dimens.sm), style = MaterialTheme.typography.titleMedium)
+        FilledTonalButton(onClick = { onChange((value + step).coerceIn(range.first, range.last)) }) { Text("+") }
+    }
+}
+
+@Composable
+private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun Chips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+        labels.forEachIndexed { index, label ->
+            FilterChip(selected = index == selected, onClick = { onSelect(index) }, label = { Text(label) })
+        }
+    }
+}
+
+@Composable
+private fun DayChips(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+        WEEK.forEach { (day, label) ->
+            FilterChip(
+                selected = day in days,
+                onClick = { onChange(if (day in days) days - day else days + day) },
+                label = { Text(label) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateRow(label: String, day: Long?, clearable: Boolean, onChange: (Long?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        FilledTonalButton(onClick = { open = true }) { Text(day?.let { LocalDate.ofEpochDay(it).toString() } ?: "Not set") }
+        if (clearable && day != null) TextButton(onClick = { onChange(null) }) { Text("Clear") }
+    }
+    if (open) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = day?.let { it * DAY_MS })
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { onChange(it / DAY_MS) }
+                    open = false
+                }) { Text("OK") }
+            },
+        ) { DatePicker(state = state) }
+    }
+}

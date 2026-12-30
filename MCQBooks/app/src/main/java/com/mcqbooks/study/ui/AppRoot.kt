@@ -16,6 +16,7 @@ import com.mcqbooks.study.ui.fix.PageViewerScreen
 import com.mcqbooks.study.ui.facts.FactsReaderScreen
 import com.mcqbooks.study.ui.library.LibraryScreen
 import com.mcqbooks.study.ui.library.LibraryViewModel
+import com.mcqbooks.study.ui.plan.PlanSettingsScreen
 import com.mcqbooks.study.ui.settings.SettingsScreen
 import com.mcqbooks.study.ui.settings.SettingsViewModel
 import com.mcqbooks.study.ui.study.StudyScreen
@@ -36,6 +37,7 @@ fun AppRoot(
     var showExams by rememberSaveable { mutableStateOf(false) }
     var showFacts by rememberSaveable { mutableStateOf(false) }
     var showPlan by rememberSaveable { mutableStateOf(false) }
+    var showPlanSettings by rememberSaveable { mutableStateOf(false) }
     var bookId by rememberSaveable { mutableStateOf<Long?>(null) }
     var browseChapter by rememberSaveable { mutableStateOf<Int?>(null) }
     var manageChapter by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -79,6 +81,13 @@ fun AppRoot(
             }
         }
 
+        showPlanSettings -> {
+            BackHandler { showPlanSettings = false }
+            stateHolder.SaveableStateProvider("plan-settings") {
+                PlanSettingsScreen(onBack = { showPlanSettings = false })
+            }
+        }
+
         book == null -> stateHolder.SaveableStateProvider("library") {
             LibraryScreen(
                 viewModel = libraryViewModel,
@@ -87,6 +96,7 @@ fun AppRoot(
                 onOpenFacts = { showFacts = true },
                 onOpenExams = { showExams = true },
                 onOpenPlan = { showPlan = true },
+                onOpenPlanSettings = { showPlanSettings = true },
             )
         }
 

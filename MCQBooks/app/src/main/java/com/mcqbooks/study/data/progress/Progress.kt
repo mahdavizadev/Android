@@ -64,7 +64,8 @@ data class ProgressBook(
 )
 
 sealed interface ProgressParse {
-    data class Success(val books: List<ProgressBook>) : ProgressParse
+    /** [plan] is the daily plan settings, absent in files from before 1.12.0. */
+    data class Success(val books: List<ProgressBook>, val plan: String? = null) : ProgressParse
     data class Invalid(val reason: String) : ProgressParse
 }
 
@@ -135,11 +136,12 @@ fun progressBooksOf(
         }
 }
 
-fun progressToJson(books: List<ProgressBook>, exportedAt: Long): String =
+fun progressToJson(books: List<ProgressBook>, exportedAt: Long, plan: String? = null): String =
     buildJsonObject {
         put("format", 1)
         put("app", "mcq-books")
         put("exportedAt", exportedAt)
+        plan?.let { put("plan", it) }
         putJsonArray("books") {
             books.forEach { book ->
                 addJsonObject {
@@ -288,7 +290,7 @@ fun parseProgress(text: String): ProgressParse {
             book["textSourceJson"].asText(), book["localTextEditsJson"].asText(), textExpected, manualExpected,
         ))
     }
-    return ProgressParse.Success(books)
+    return ProgressParse.Success(books, root["plan"].asText())
 }
 
 private fun parseHistory(id: String, json: JsonObject?): QuestionStatEntity? {

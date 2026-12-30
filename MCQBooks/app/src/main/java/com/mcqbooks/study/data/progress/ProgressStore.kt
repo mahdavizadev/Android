@@ -9,6 +9,7 @@ import com.mcqbooks.study.data.importer.TextPackageImageRenderer
 import com.mcqbooks.study.data.importer.TextPackageParser
 import com.mcqbooks.study.data.importer.TextPackageQuestion
 import com.mcqbooks.study.data.importer.libraryDir
+import com.mcqbooks.study.data.plan.PlanRepository
 import com.mcqbooks.study.data.plan.mergeStat
 import com.mcqbooks.study.data.repo.LibraryRepositoryImpl
 import com.mcqbooks.study.data.repo.manualExpectedCountsFromMetadata
@@ -66,7 +67,7 @@ class ProgressStore(private val context: Context, private val database: AppDatab
             database.studyRoundDao().allStarEvents(), textBooks, manualCounts,
             database.questionStatDao().all(),
         )
-        val text = progressToJson(books, System.currentTimeMillis())
+        val text = progressToJson(books, System.currentTimeMillis(), PlanRepository(database).settingsForBackup())
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("cannot write the file")
         output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
         ExportResult(books.size, books.sumOf { it.entries.size })
@@ -174,6 +175,7 @@ class ProgressStore(private val context: Context, private val database: AppDatab
                 }
             }
         }
+        parsed.plan?.let { PlanRepository(database).restoreSettings(it) }
         ProgressImportResult(null, matched, missing, updated)
     }
     private suspend fun restoreTextBook(

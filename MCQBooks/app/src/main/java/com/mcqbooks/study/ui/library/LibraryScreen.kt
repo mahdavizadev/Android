@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import com.mcqbooks.study.ui.plan.TodayCard
 import com.mcqbooks.study.R
 import com.mcqbooks.study.data.importer.ImportState
 import com.mcqbooks.study.data.repo.LibraryBook
@@ -90,6 +91,7 @@ fun LibraryScreen(
     onOpenFacts: () -> Unit,
     onOpenExams: () -> Unit,
     onOpenPlan: () -> Unit,
+    onOpenPlanSettings: () -> Unit,
 ) {
     val books by viewModel.libraryBooks.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
@@ -189,7 +191,6 @@ fun LibraryScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onOpenPlan) { Text("Today") }
                         TextButton(onClick = onOpenExams) { Text("Exams") }
                         TextButton(onClick = onOpenFacts) { Text("Facts") }
                         IconButton(onClick = { showQuestionSearch = true }) {
@@ -227,6 +228,11 @@ fun LibraryScreen(
                 }
             }
             val list = books
+            if (!list.isNullOrEmpty()) {
+                item(key = "today_plan") {
+                    TodayCard(bookCount = list.size, onContinue = onOpenPlan, onSettings = onOpenPlanSettings)
+                }
+            }
                                     // Continue studying: last opened in-progress, else most progressed incomplete
             val continueBook = run {
                 val all = list.orEmpty()
