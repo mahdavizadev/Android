@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -82,11 +83,11 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
     with(ui) {
         if (printOptions) McqDialog(
             onDismissRequest = { printOptions = false; pdfFacts = null },
-            title = { Text("Print / Save PDF") },
+            title = { Text(stringResource(R.string.t_print_save_pdf)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Choose what to print. Tables count inside the about 70 pages (a suggestion, not a limit).")
-                    Text("PDF text size")
+                    Text(stringResource(R.string.t_choose_what_to_print_tables))
+                    Text(stringResource(R.string.t_pdf_text_size))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(9, 10, 11).forEach { size ->
                             FilterChip(selected = pdfTextSize == size, onClick = {
@@ -114,7 +115,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                                     .onFailure { message = it.message ?: "Pages could not be counted. Close this window and open Print again." }
                             }
                         })
-                        Text("Join books (Tables)")
+                        Text(stringResource(R.string.t_join_books_tables))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(FactsPrintSelection.FINAL_70 to "Final 70", FactsPrintSelection.TABLES to "Tables", FactsPrintSelection.BOTH to "Both").forEach { (value, label) ->
@@ -146,9 +147,9 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                         pdfFacts = null
                         message = "There are no selected items to print in this choice."
                     } else printPicker.launch(when (printSelection) { FactsPrintSelection.FINAL_70 -> "MCQ-Books-Final-70.pdf"; FactsPrintSelection.TABLES -> "MCQ-Books-Tables.pdf"; FactsPrintSelection.BOTH -> "MCQ-Books-Final-70-and-Tables.pdf" })
-                }) { Text("Save PDF") }
+                }) { Text(stringResource(R.string.t_save_pdf)) }
             },
-            dismissButton = { McqTextButton(onClick = { printOptions = false; pdfFacts = null }) { Text("Cancel") } },
+            dismissButton = { McqTextButton(onClick = { printOptions = false; pdfFacts = null }) { Text(stringResource(R.string.t_cancel)) } },
         )
     }
 }

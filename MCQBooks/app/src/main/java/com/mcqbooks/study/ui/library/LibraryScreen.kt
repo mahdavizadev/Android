@@ -241,19 +241,19 @@ fun LibraryScreen(
     }
 
     renameBook?.let { selected ->
-        McqDialog(onDismissRequest={if(!renameSaving)renameBook=null},title={Text("Rename book")},
+        McqDialog(onDismissRequest={if(!renameSaving)renameBook=null},title={Text(stringResource(R.string.t_rename_book))},
             text={Column(verticalArrangement=Arrangement.spacedBy(Dimens.xs)) {
-                OutlinedTextField(value=renameText,onValueChange={renameText=it;renameError=null},singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text("Book name")},isError=renameError!=null)
+                OutlinedTextField(value=renameText,onValueChange={renameText=it;renameError=null},singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text(stringResource(R.string.t_book_name))},isError=renameError!=null)
                 if(renameError!=null)Text(renameError.orEmpty(),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-                Text("Your questions, stars and study progress will be preserved.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.t_your_questions_stars_and_study),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }},
             confirmButton={McqTextButton(enabled=renameText.isNotBlank()&&!renameSaving,onClick={
                 renameSaving=true
                 scope.launch { val result=viewModel.renameBook(selected.id,renameText);renameSaving=false
                     result.fold({renameBook=null},{renameError=it.message?:"The book was not renamed. Try a different name."})
                 }
-            }){Text("Save")}},
-            dismissButton={McqTextButton(enabled=!renameSaving,onClick={renameBook=null}){Text("Cancel")}})
+            }){Text(stringResource(R.string.t_save))}},
+            dismissButton={McqTextButton(enabled=!renameSaving,onClick={renameBook=null}){Text(stringResource(R.string.t_cancel))}})
     }
 
     if (addSheet) {
@@ -469,7 +469,7 @@ private fun ChapterMapPreviewEditor(
                         onValueChange = { onRawChange(ChapterMapValidator.updateChapter(raw, index, "chapter_name", it)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("Chapter name") },
+                        label = { Text(stringResource(R.string.t_chapter_name)) },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                         OutlinedTextField(
@@ -477,14 +477,14 @@ private fun ChapterMapPreviewEditor(
                             onValueChange = { onRawChange(ChapterMapValidator.updateChapter(raw, index, "start_pdf_page", it)) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            label = { Text("Start PDF page") },
+                            label = { Text(stringResource(R.string.t_start_pdf_page)) },
                         )
                         OutlinedTextField(
                             value = chapter.endPage,
                             onValueChange = { onRawChange(ChapterMapValidator.updateChapter(raw, index, "end_pdf_page", it)) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            label = { Text("End PDF page") },
+                            label = { Text(stringResource(R.string.t_end_pdf_page)) },
                         )
                     }
                     OutlinedTextField(
@@ -492,7 +492,7 @@ private fun ChapterMapPreviewEditor(
                         onValueChange = { onRawChange(ChapterMapValidator.updateChapter(raw, index, "expected_question_count", it)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("Expected questions") },
+                        label = { Text(stringResource(R.string.t_expected_questions)) },
                     )
                 }
             }
@@ -629,7 +629,7 @@ private fun BookSearchField(query: String, onChange: (String) -> Unit) {
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        placeholder = { Text("Search books…") },
+        placeholder = { Text(stringResource(R.string.t_search_books)) },
         leadingIcon = {
             Icon(painterResource(R.drawable.ic_ui_search), contentDescription = null, modifier = Modifier.size(20.dp))
         },
@@ -708,7 +708,7 @@ private fun BookRow(book: LibraryBook, onClick: () -> Unit, onRename: () -> Unit
                 McqIconButton(R.drawable.ic_ui_more, "More for ${book.name}") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Rename book") },
+                        text = { Text(stringResource(R.string.t_rename_book)) },
                         onClick = {
                             menu = false
                             onRename()

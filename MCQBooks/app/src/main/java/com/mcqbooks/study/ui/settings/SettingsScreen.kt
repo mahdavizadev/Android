@@ -224,7 +224,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         Column {
                             val family = com.mcqbooks.study.ui.theme.appFontFamily(font)
                             Text(if (font == com.mcqbooks.study.data.settings.AppFont.PHONE) stringResource(R.string.settings_font_phone) else font.name.lowercase().replaceFirstChar { it.uppercase() }, fontFamily = family)
-                            Text("A 45-year-old patient · بیمار ۴۵ ساله", style = MaterialTheme.typography.bodySmall, fontFamily = family)
+                            Text(stringResource(R.string.t_a_45_year_old_patient), style = MaterialTheme.typography.bodySmall, fontFamily = family)
                         }
                     }
                 }
@@ -416,7 +416,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             OutlinedTextField(
                 value = aiJson, onValueChange = { aiJson = it },
                 label = { Text(stringResource(R.string.settings_paste_json)) },
-                placeholder = { Text("{ \"question\": \"...\", \"options\": {...} }") },
+                placeholder = { Text(stringResource(R.string.t_question_options)) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), minLines = 6,
             )
         }

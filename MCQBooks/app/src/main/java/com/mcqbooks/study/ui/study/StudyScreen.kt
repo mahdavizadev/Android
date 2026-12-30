@@ -429,7 +429,7 @@ private fun StudyPager(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Set / correct answer") },
+                        text = { Text(stringResource(R.string.t_set_correct_answer)) },
                         onClick = {
                             menuOpen = false
                             answerDialogOpen = true
@@ -621,7 +621,7 @@ private fun StudyPager(
             enabled = !revealed,
             contentPadding = PaddingValues(horizontal = 8.dp),
             modifier = Modifier.weight(1.6f),
-        ) { Text("Show answer", maxLines = 1) }
+        ) { Text(stringResource(R.string.t_show_answer), maxLines = 1) }
         BarAction(
             label = if (page == items.lastIndex) "Finish" else stringResource(R.string.next),
             icon = R.drawable.ic_study_next,
@@ -656,7 +656,7 @@ private fun StudyPager(
     if (answerDialogOpen) {
         McqDialog(
             onDismissRequest = { answerDialogOpen = false },
-            title = { Text("Choose the correct answer") },
+            title = { Text(stringResource(R.string.t_choose_the_correct_answer)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                     listOf("الف", "ب", "ج", "د").forEach { label ->
@@ -673,7 +673,7 @@ private fun StudyPager(
             },
             confirmButton = {},
             dismissButton = {
-                McqTextButton(onClick = { answerDialogOpen = false }) { Text("Not now") }
+                McqTextButton(onClick = { answerDialogOpen = false }) { Text(stringResource(R.string.t_not_now)) }
             },
         )
     }

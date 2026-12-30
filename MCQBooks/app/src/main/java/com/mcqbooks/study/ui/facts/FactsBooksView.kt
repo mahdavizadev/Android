@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -105,7 +106,7 @@ internal fun ColumnScope.FactsBooksView(frame: FactsFrame) = with(frame) {
                         if (last != null && c >= 0 && active.any { it.book == last && it.chapter == c }) openChapter(last, c, restorePosition = true)
                         else message = "All facts are marked studied."
                     }
-                }) { Text("Continue") }
+                }) { Text(stringResource(R.string.t_continue)) }
             }
             Text(
                 when {
@@ -122,7 +123,7 @@ internal fun ColumnScope.FactsBooksView(frame: FactsFrame) = with(frame) {
             item("total") {
                 Column(Modifier.padding(bottom = 6.dp)) {
                     Text("Final 70 so far: ≈ %.1f pages (suggested 70)".format(pagesUsed.values.sum()), style = MaterialTheme.typography.titleSmall)
-                    if (pageCounts.isEmpty()) Text("Suggested pages per book are rough. Menu › Book sizes to add PAGES.txt.", style = MaterialTheme.typography.bodySmall)
+                    if (pageCounts.isEmpty()) Text(stringResource(R.string.t_suggested_pages_per_book_are), style = MaterialTheme.typography.bodySmall)
                 }
             }
             items(books, key = { it }) { name ->

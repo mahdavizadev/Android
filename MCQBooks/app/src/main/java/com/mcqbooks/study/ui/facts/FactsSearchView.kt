@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -85,7 +86,7 @@ internal fun ColumnScope.FactsSearchView(frame: FactsFrame) = with(frame) {
             Box {
                 FilterChip(selected = searchBook != null, onClick = { bookMenu = true }, label = { Text(searchBook ?: "All books") })
                 DropdownMenu(bookMenu, { bookMenu = false }) {
-                    DropdownMenuItem(text = { Text("All books") }, onClick = { searchBook = null; bookMenu = false })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.t_all_books)) }, onClick = { searchBook = null; bookMenu = false })
                     books.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { searchBook = name; bookMenu = false }) }
                 }
             }
@@ -106,10 +107,10 @@ internal fun ColumnScope.FactsSearchView(frame: FactsFrame) = with(frame) {
         if (filter == "In 70") {
             val removable = removableFrom70(searchResults, includeRows)
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center) {
-                McqTextButton(onClick = { removeRequest = removable }, enabled = removable.isNotEmpty()) { Text("Remove all shown from 70") }
+                McqTextButton(onClick = { removeRequest = removable }, enabled = removable.isNotEmpty()) { Text(stringResource(R.string.t_remove_all_shown_from_70)) }
                 Row(Modifier.heightIn(min = 40.dp).clickable(role = Role.Checkbox) { includeRows = !includeRows }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = includeRows, onCheckedChange = null)
-                    Text("Include table rows", Modifier.padding(start = 6.dp, end = 6.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.t_include_table_rows), Modifier.padding(start = 6.dp, end = 6.dp), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

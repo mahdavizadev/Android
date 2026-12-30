@@ -183,7 +183,7 @@ fun ChapterListScreen(
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 if (data.style == "text") {
                                     DropdownMenuItem(
-                                        text = { Text("Edit questions") },
+                                        text = { Text(stringResource(R.string.t_edit_questions)) },
                                         onClick = { menuOpen = false; textEditorOpen = true },
                                     )
                                 } else if (sourceKind == SourceKind.NONE) {
@@ -212,7 +212,7 @@ fun ChapterListScreen(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Verify extracted questions") },
+                                    text = { Text(stringResource(R.string.t_verify_extracted_questions)) },
                                     onClick = { menuOpen = false; auditOpen = true },
                                 )
                                 DropdownMenuItem(
@@ -368,11 +368,11 @@ fun ChapterListScreen(
         val below = chapterList.filter { it.actual != null && it.detected < it.actual }
         McqDialog(
             onDismissRequest = { belowExpectedOpen = false },
-            title = { Text("Chapters below the expected count") },
+            title = { Text(stringResource(R.string.t_chapters_below_the_expected_count)) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                 below.forEach { chapter -> Text("Chapter ${chapter.chapter}: ${chapter.detected} / ${chapter.actual}") }
             } },
-            confirmButton = { McqTextButton(onClick = { belowExpectedOpen = false }) { Text("Close") } },
+            confirmButton = { McqTextButton(onClick = { belowExpectedOpen = false }) { Text(stringResource(R.string.t_close)) } },
         )
     }
     expectedEditChapter?.let { chapter ->
@@ -383,7 +383,7 @@ fun ChapterListScreen(
                 OutlinedTextField(
                     value = expectedEditText,
                     onValueChange = { expectedEditText = it.filter(Char::isDigit).take(6) },
-                    label = { Text("Expected questions") },
+                    label = { Text(stringResource(R.string.t_expected_questions)) },
                     singleLine = true,
                 )
             },
@@ -392,12 +392,12 @@ fun ChapterListScreen(
                     val count = expectedEditText.toIntOrNull()
                     if (count != null) viewModel.setExpectedCount(bookId, chapter, count)
                     expectedEditChapter = null
-                }, enabled = expectedEditText.toIntOrNull() != null) { Text("Save") }
+                }, enabled = expectedEditText.toIntOrNull() != null) { Text(stringResource(R.string.t_save)) }
             },
             dismissButton = {
                 Row {
-                    McqTextButton(onClick = { viewModel.setExpectedCount(bookId, chapter, null); expectedEditChapter = null }) { Text("Clear") }
-                    McqTextButton(onClick = { expectedEditChapter = null }) { Text("Cancel") }
+                    McqTextButton(onClick = { viewModel.setExpectedCount(bookId, chapter, null); expectedEditChapter = null }) { Text(stringResource(R.string.t_clear)) }
+                    McqTextButton(onClick = { expectedEditChapter = null }) { Text(stringResource(R.string.t_cancel)) }
                 }
             },
         )

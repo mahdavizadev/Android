@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -93,7 +94,7 @@ internal fun ZoomableFactImage(encoded: String, onDismiss: () -> Unit) {
                     offsetX = if (scale > 1f) offsetX + pan.x else 0f
                     offsetY = if (scale > 1f) offsetY + pan.y else 0f
                 } }, contentScale = ContentScale.Fit) }
-            McqTextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd)) { Text("Close", color = androidx.compose.ui.graphics.Color.White) }
+            McqTextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd)) { Text(stringResource(R.string.t_close), color = androidx.compose.ui.graphics.Color.White) }
         }
     }
 }
@@ -206,11 +207,11 @@ internal fun ReaderFactLine(
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     DropdownMenu(menu, { menu = false }) {
         DropdownMenuItem(text = { Text(if (hard) "Clear Hard" else "Mark Hard") }, onClick = { menu = false; onToggleHard() })
-        if (canMarkStudied) DropdownMenuItem(text = { Text("Mark studied") }, onClick = { menu = false; onMarkStudied() })
-        if (!studied) DropdownMenuItem(text = { Text("Studied up to here") }, onClick = { menu = false; onStudiedUpTo() })
-        if (studied) DropdownMenuItem(text = { Text("Unmark from here…") }, onClick = { menu = false; onUnmarkStudied() })
-        DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
-        DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+        if (canMarkStudied) DropdownMenuItem(text = { Text(stringResource(R.string.t_mark_studied)) }, onClick = { menu = false; onMarkStudied() })
+        if (!studied) DropdownMenuItem(text = { Text(stringResource(R.string.t_studied_up_to_here)) }, onClick = { menu = false; onStudiedUpTo() })
+        if (studied) DropdownMenuItem(text = { Text(stringResource(R.string.t_unmark_from_here)) }, onClick = { menu = false; onUnmarkStudied() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.t_edit)) }, onClick = { menu = false; onEdit() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.t_delete)) }, onClick = { menu = false; onDelete() })
     }
 }
 
@@ -250,13 +251,13 @@ internal fun ReaderTableCell(
         }
     }
     DropdownMenu(menu, { menu = false }) {
-        if (canMarkRow) DropdownMenuItem(text = { Text("Mark studied") }, onClick = { menu = false; onMarkRowStudied() })
-        DropdownMenuItem(text = { Text("Studied up to here") }, onClick = { menu = false; onStudiedUpTo() })
-        if (rowStudied) DropdownMenuItem(text = { Text("Unmark from here…") }, onClick = { menu = false; onUnmarkRowStudied() })
+        if (canMarkRow) DropdownMenuItem(text = { Text(stringResource(R.string.t_mark_studied)) }, onClick = { menu = false; onMarkRowStudied() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.t_studied_up_to_here)) }, onClick = { menu = false; onStudiedUpTo() })
+        if (rowStudied) DropdownMenuItem(text = { Text(stringResource(R.string.t_unmark_from_here)) }, onClick = { menu = false; onUnmarkRowStudied() })
         DropdownMenuItem(text = { Text(if (hard) "Clear Hard" else "Mark Hard") }, onClick = { menu = false; onToggleHard() })
         DropdownMenuItem(text = { Text(if (fact.displayFinal70()) "Remove this cell from 70" else "Add this cell to 70") }, onClick = { menu = false; on70(!fact.displayFinal70()) })
-        DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
-        DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.t_edit)) }, onClick = { menu = false; onEdit() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.t_delete)) }, onClick = { menu = false; onDelete() })
     }
 }
 
@@ -306,8 +307,8 @@ internal fun FactMarks(stars: Int, hard: Boolean, wasHard: Boolean, rounds: List
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (stars > 0) Text("★".repeat(stars), style = style, color = grey)
-        if (hard) Text("Hard", style = style, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-        else if (wasHard) Text("Was hard", style = style, color = grey)
+        if (hard) Text(stringResource(R.string.t_hard), style = style, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+        else if (wasHard) Text(stringResource(R.string.t_was_hard), style = style, color = grey)
         if (rounds.isNotEmpty()) Text("#" + rounds.joinToString(","), style = style, color = grey)
     }
 }

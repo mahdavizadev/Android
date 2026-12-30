@@ -156,7 +156,7 @@ fun SessionSheet(
                     ) { Text("Resume ${pickName(saved.options)} (${saved.position} / ${saved.size})") }
                 }
 
-                Text("Show first", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.t_show_first), style = MaterialTheme.typography.titleSmall)
                 ChoiceRow(
                     title = "All",
                     note = "Every question here",
@@ -226,7 +226,7 @@ fun SessionSheet(
                     ) { change(filtersChoice) }
                     SwitchRow("Leave out done this round", options.skipDone) { filter(options.copy(skipDone = it)) }
 
-                    Text("Fixed groups", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.t_fixed_groups), style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                         (1..4).forEach { n ->
                             FilterChip(
@@ -239,7 +239,7 @@ fun SessionSheet(
                         }
                     }
                     if (options.stride > 1) {
-                        Text("Which group", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.t_which_group), style = MaterialTheme.typography.titleSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {
                             (0 until options.stride).forEach { r ->
                                 val label = when {
@@ -271,7 +271,7 @@ fun SessionSheet(
                     SwitchRow(stringResource(R.string.unseen_only), options.unseenOnly) {
                         filter(options.copy(unseenOnly = it))
                     }
-                    Text("Historical star filter", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.t_historical_star_filter), style = MaterialTheme.typography.titleSmall)
                     listOf(
                         StarHistoryFilter.ALL to "All",
                         StarHistoryFilter.CURRENTLY_STARRED to "Current",
@@ -305,7 +305,7 @@ fun SessionSheet(
                             }
                         }
                     }
-                    Text("Sort by star history", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.t_sort_by_star_history), style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
                         listOf(
                             StarHistorySort.BOOK_ORDER to "Book order",

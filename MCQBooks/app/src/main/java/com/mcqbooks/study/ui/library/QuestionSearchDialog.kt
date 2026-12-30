@@ -1,5 +1,7 @@
 package com.mcqbooks.study.ui.library
 
+import com.mcqbooks.study.R
+import androidx.compose.ui.res.stringResource
 import com.mcqbooks.study.ui.common.McqTextButton
 import com.mcqbooks.study.ui.common.McqDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +36,7 @@ internal fun QuestionSearchDialog(
 ) {
     McqDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Search book questions") },
+        title = { Text(stringResource(R.string.t_search_book_questions)) },
         text = {
             Column(
                 modifier = Modifier
@@ -48,8 +50,8 @@ internal fun QuestionSearchDialog(
                     onValueChange = onQueryChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Keywords from the physical book") },
-                    placeholder = { Text("Persian or English terms") },
+                    label = { Text(stringResource(R.string.t_keywords_from_the_physical_book)) },
+                    placeholder = { Text(stringResource(R.string.t_persian_or_english_terms)) },
                 )
                 state.recoveryMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
                 when {
@@ -58,7 +60,7 @@ internal fun QuestionSearchDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    state.searching -> Text("Searching…", style = MaterialTheme.typography.bodySmall)
+                    state.searching -> Text(stringResource(R.string.t_searching), style = MaterialTheme.typography.bodySmall)
                     state.results.isEmpty() -> Text(
                         "No matches found. This searches original Markdown books imported into the app.",
                         style = MaterialTheme.typography.bodySmall,
@@ -99,9 +101,9 @@ internal fun QuestionSearchDialog(
                                         maxLines = 6,
                                     )
                                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                                        McqTextButton(onClick = { onResultClick(result) }) { Text("Open book") }
+                                        McqTextButton(onClick = { onResultClick(result) }) { Text(stringResource(R.string.t_open_book)) }
                                         if (result.kind == SearchMatchKind.MISSING_SLOT) {
-                                            McqTextButton(onClick = { onRecoverClick(result) }) { Text("Recover from source") }
+                                            McqTextButton(onClick = { onRecoverClick(result) }) { Text(stringResource(R.string.t_recover_from_source)) }
                                         }
                                     }
                                 }
@@ -111,6 +113,6 @@ internal fun QuestionSearchDialog(
                 }
             }
         },
-        confirmButton = { McqTextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { McqTextButton(onClick = onDismiss) { Text(stringResource(R.string.t_close)) } },
     )
 }

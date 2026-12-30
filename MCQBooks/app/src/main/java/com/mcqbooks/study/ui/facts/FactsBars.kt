@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -120,7 +121,7 @@ internal fun FactsBottomBar(frame: FactsFrame) = with(frame) {
                             refreshMarks()
                         }
                     }
-                }, modifier = Modifier.weight(1.6f).heightIn(min = 48.dp)) { if (done) IconLabel(R.drawable.ic_check, "Done (undo)") else Text("Done", maxLines = 1) }
+                }, modifier = Modifier.weight(1.6f).heightIn(min = 48.dp)) { if (done) IconLabel(R.drawable.ic_check, "Done (undo)") else Text(stringResource(R.string.t_done), maxLines = 1) }
                 BarAction(label = "Next", icon = R.drawable.ic_study_next, enabled = index < chapters.lastIndex,
                     onClick = { if (index < chapters.lastIndex) openChapter(name, chapters[index + 1].number) }, modifier = Modifier.weight(1f))
             }

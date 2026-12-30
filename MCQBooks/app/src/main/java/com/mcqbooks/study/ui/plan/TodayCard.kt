@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.plan
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,7 +55,7 @@ fun TodayCard(
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Dimens.sm), Alignment.CenterHorizontally) {
         Ring(today)
         if (today.total == 0) {
-            Text("Nothing planned today. Open Adjust today and tap More.")
+            Text(stringResource(R.string.t_nothing_planned_today_open_adjust))
         } else {
             McqButton(onClick = onContinue, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text(
@@ -67,7 +68,7 @@ fun TodayCard(
                 )
             }
         }
-        McqTextButton(onClick = { adjust = true }) { Text("Adjust today") }
+        McqTextButton(onClick = { adjust = true }) { Text(stringResource(R.string.t_adjust_today)) }
         middle()
         Column(Modifier.fillMaxWidth()) {
             PlanRow(exam.first, exam.second, onCalendar)
@@ -80,7 +81,7 @@ fun TodayCard(
 
     if (adjust) McqBottomSheet(onDismissRequest = { adjust = false }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Dimens.md).padding(bottom = Dimens.lg)) {
-            Text("Adjust today", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.t_adjust_today), style = MaterialTheme.typography.titleLarge)
             Text("${today.done} done, ${today.total - today.done} left")
             if (today.total > today.done) PlanRow("Fewer", "$STEP questions less", { model.change(more = -STEP) })
             PlanRow("More", "$STEP questions more", { model.change(more = STEP) })
@@ -124,7 +125,7 @@ private fun Ring(today: TodaySummary) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("$left", style = MaterialTheme.typography.displayMedium)
-            Text("left")
+            Text(stringResource(R.string.t_left))
             Text("${today.done} done", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

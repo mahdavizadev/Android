@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -82,7 +83,7 @@ internal fun ColumnScope.FactsTablesView(frame: FactsFrame) = with(frame) {
     with(ui) {
         when {
             tablesBookChoice == null -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                item { McqTextButton(onClick = { tablesBookChoice = ALL_BOOKS_TABLES }) { Text("All books") } }
+                item { McqTextButton(onClick = { tablesBookChoice = ALL_BOOKS_TABLES }) { Text(stringResource(R.string.t_all_books)) } }
                 items(books, key = { "table-book-$it" }) { name -> McqTextButton(onClick = { tablesBookChoice = name }) { Text(name) } }
             }
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {

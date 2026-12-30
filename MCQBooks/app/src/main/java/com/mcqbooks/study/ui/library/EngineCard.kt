@@ -99,9 +99,9 @@ fun EngineCard(
                     )
                     state.chapterMapWarning?.let { warning ->
                         Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        Text("Copy Fix-problems AI prompt below, or use Settings recover.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.t_copy_fix_problems_ai_prompt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-                        McqTextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString("Return a JSON array of MCQs. Each: stem, options (>=2), chapter, qid. No answers.")) }) { Text("Copy Fix-problems AI prompt") }
+                        McqTextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString("Return a JSON array of MCQs. Each: stem, options (>=2), chapter, qid. No answers.")) }) { Text(stringResource(R.string.t_copy_fix_problems_ai_prompt_2)) }
                     }
                     Row(
                         Modifier.fillMaxWidth(),

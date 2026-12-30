@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.exam
 
+import androidx.compose.ui.res.stringResource
 import com.mcqbooks.study.ui.common.TabHeader
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -119,8 +120,8 @@ fun ExamsScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
 @Composable
 private fun Confirm(text: String, onNo: () -> Unit, onYes: () -> Unit) = McqDialog(
     onDismissRequest = onNo, text = { Text(text) },
-    confirmButton = { McqTextButton({ onYes(); onNo() }) { Text("Yes") } },
-    dismissButton = { McqTextButton(onNo) { Text("Cancel") } },
+    confirmButton = { McqTextButton({ onYes(); onNo() }) { Text(stringResource(R.string.t_yes)) } },
+    dismissButton = { McqTextButton(onNo) { Text(stringResource(R.string.t_cancel)) } },
 )
 
 @Composable
@@ -155,13 +156,13 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
             TabHeader("Exams")
             // One main button: build when there is a bank, import when there is none.
             val hasBank = store.bankSize() > 0
-            if (hasBank) McqButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text("Build a new exam") }
-            else McqButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import question banks (ZIP)") }
+            if (hasBank) McqButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_build_a_new_exam)) }
+            else McqButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_import_question_banks_zip)) }
             McqOutlinedButton({ quick = true }, Modifier.fillMaxWidth(), enabled = !busy) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
-            if (hasBank) McqOutlinedButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import question banks (ZIP)") }
-            else McqOutlinedButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text("Build a new exam") }
-            McqOutlinedButton({ pick(true) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Import ready-made exams (ZIP)") }
-            if (exams.isEmpty()) Text("No exams yet. Import a ZIP, then build an exam.", style = MaterialTheme.typography.bodyMedium)
+            if (hasBank) McqOutlinedButton({ pick(false) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_import_question_banks_zip)) }
+            else McqOutlinedButton(onBuild, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_build_a_new_exam)) }
+            McqOutlinedButton({ pick(true) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(stringResource(R.string.t_import_ready_made_exams_zip)) }
+            if (exams.isEmpty()) Text(stringResource(R.string.t_no_exams_yet_import_a), style = MaterialTheme.typography.bodyMedium)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (store.bankSize() > 0) McqTextButton({ clearing = true }, enabled = !busy) {
                 Text("Clear question banks (${store.bankSize()} questions)")
@@ -195,8 +196,8 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
                         Text(if (e.submittedAt == null) "${e.answers.size}/${e.ids.size} answered · open"
                             else "Score %.1f%%".format(Locale.US, store.score(e).percent))
                         Row {
-                            McqTextButton({ deleting = e }) { Text("Delete") }
-                            if (e.readyMade && e.submittedAt != null) McqTextButton({ store.retake(e, false)?.let { onOpen(it.id) } }) { Text("Take again") }
+                            McqTextButton({ deleting = e }) { Text(stringResource(R.string.t_delete)) }
+                            if (e.readyMade && e.submittedAt != null) McqTextButton({ store.retake(e, false)?.let { onOpen(it.id) } }) { Text(stringResource(R.string.t_take_again)) }
                         }
                     }
                 }
@@ -213,7 +214,7 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
         Confirm("Delete \"${e.name}\"?", { deleting = null }) { store.delete(e.id); exams = store.exams() }
     }
     message?.let { text ->
-        McqDialog(onDismissRequest = { message = null }, confirmButton = { McqTextButton({ message = null }) { Text("OK") } },
+        McqDialog(onDismissRequest = { message = null }, confirmButton = { McqTextButton({ message = null }) { Text(stringResource(R.string.t_ok)) } },
             text = { Text(text, Modifier.verticalScroll(rememberScrollState())) })
     }
 }
@@ -239,7 +240,7 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             BackButton("Exams", onBack)
-            OutlinedTextField(name, { name = it }, label = { Text("Exam name (optional)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.t_exam_name_optional)) }, modifier = Modifier.fillMaxWidth())
             NumberField(minutes, "Timer in minutes (optional)") { minutes = it }
             SectionTitle("Quick exam")
             McqOutlinedButton({ quick = true }, Modifier.fillMaxWidth()) { IconLabel(R.drawable.ic_bolt, "Quick exam") }
@@ -256,13 +257,13 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
                         Box {
                             McqTextButton({ menu = true }) { Text(topic ?: "All topics") }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text("All topics") }, { topics.remove(subject); menu = false })
+                                DropdownMenuItem({ Text(stringResource(R.string.t_all_topics)) }, { topics.remove(subject); menu = false })
                                 mine.groupingBy { it.topic }.eachCount().toSortedMap().forEach { (t, n) ->
                                     DropdownMenuItem({ Text("$t ($n)") }, { topics[subject] = t; menu = false })
                                 }
                             }
                         }
-                        McqTextButton({ resetting = subject }) { Text("Reset used") }
+                        McqTextButton({ resetting = subject }) { Text(stringResource(R.string.t_reset_used)) }
                     }
                     NumberField(counts[subject].orEmpty(), "How many") { counts[subject] = it }
                     val all = mine.count { topic == null || it.topic == topic }
@@ -274,14 +275,14 @@ private fun Build(store: ExamStore, onBack: () -> Unit, onCreated: (Long) -> Uni
         }
         item {
             SectionTitle("All subjects")
-            Text("Create exam uses the \"How many\" numbers above.", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.t_create_exam_uses_the_how), style = MaterialTheme.typography.bodyMedium)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             McqButton({
                 runCatching {
                     store.build(name.ifBlank { "Exam ${store.exams().size + 1}" },
                         counts.mapValues { topics[it.key] to (it.value.toIntOrNull() ?: 0) }, minutes.toIntOrNull()?.takeIf { it > 0 })
                 }.onSuccess { onCreated(it.id) }.onFailure { error = it.message }
-            }, Modifier.fillMaxWidth()) { Text("Create exam") }
+            }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.t_create_exam)) }
             McqOutlinedButton({ everySubject = true }, Modifier.fillMaxWidth(), enabled = free.isNotEmpty()) {
                 IconLabel(R.drawable.ic_bolt, "One exam for every subject")
             }
@@ -357,12 +358,12 @@ private fun Take(store: ExamStore, start: Exam, onBack: () -> Unit, onSubmitted:
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            McqTextButton({ change(exam.copy(index = i - 1)) }, enabled = i > 0) { Text("Previous") }
+            McqTextButton({ change(exam.copy(index = i - 1)) }, enabled = i > 0) { Text(stringResource(R.string.t_previous)) }
             McqTextButton({ change(exam.copy(flags = if (id in exam.flags) exam.flags - id else exam.flags + id)) }) {
                 IconLabel(if (id in exam.flags) R.drawable.ic_flag_fill else R.drawable.ic_flag, if (id in exam.flags) "Flagged" else "Flag")
             }
-            if (i < exam.ids.lastIndex) McqButton({ change(exam.copy(index = i + 1)) }) { Text("Next") }
-            else McqButton({ confirm = true }) { Text("Submit") }
+            if (i < exam.ids.lastIndex) McqButton({ change(exam.copy(index = i + 1)) }) { Text(stringResource(R.string.t_next)) }
+            else McqButton({ confirm = true }) { Text(stringResource(R.string.t_submit)) }
         }
     }
     if (jump) QuestionGrid(exam, i, { jump = false }, { change(exam.copy(index = it)); jump = false }) { jump = false; confirm = true }
@@ -410,7 +411,7 @@ private fun QuestionGrid(exam: Exam, current: Int, onClose: () -> Unit, onPick: 
                     }
                 }
             }
-            McqButton(onSubmit, Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Text("Submit exam") }
+            McqButton(onSubmit, Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Text(stringResource(R.string.t_submit_exam)) }
         }
     }
 }
@@ -437,7 +438,7 @@ private fun Results(store: ExamStore, exam: Exam, onBack: () -> Unit, onOpen: (L
             }
         }
         item {
-            if (total.wrong > 0) McqButton({ store.retake(exam, true)?.let { onOpen(it.id) } }, Modifier.fillMaxWidth()) { Text("Retake my wrong answers") }
+            if (total.wrong > 0) McqButton({ store.retake(exam, true)?.let { onOpen(it.id) } }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.t_retake_my_wrong_answers)) }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ResultFilter.entries.forEach { f ->
                     val count = questions.count { matches(f, exam.answers[it.id], it.correct) }
@@ -611,7 +612,7 @@ private fun Images(store: ExamStore, paths: List<String>) {
             }) {
                 AsyncImage(store.image(path), null, Modifier.fillMaxSize().graphicsLayer(
                     scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y))
-                McqTextButton({ zoomed = null }, Modifier.safeDrawingPadding()) { Text("Close") }
+                McqTextButton({ zoomed = null }, Modifier.safeDrawingPadding()) { Text(stringResource(R.string.t_close)) }
             }
         }
     }
@@ -631,11 +632,11 @@ private fun Star(store: ExamStore, q: Q) {
     McqTextButton({ open = true }) { IconLabel(if (starred.isEmpty()) R.drawable.ic_star else R.drawable.ic_star_fill, if (starred.isEmpty()) "Star" else "Starred") }
     if (open) McqDialog(
         onDismissRequest = { open = false },
-        confirmButton = { McqTextButton({ open = false }) { Text("Cancel") } },
-        title = { Text("Star in which book?") },
+        confirmButton = { McqTextButton({ open = false }) { Text(stringResource(R.string.t_cancel)) } },
+        title = { Text(stringResource(R.string.t_star_in_which_book)) },
         text = {
             LazyColumn {
-                if (books.isEmpty()) item { Text("Import a book first.") }
+                if (books.isEmpty()) item { Text(stringResource(R.string.t_import_a_book_first)) }
                 items(books, key = { it.first }) { (id, name) ->
                     McqTextButton({
                         open = false
@@ -663,11 +664,11 @@ private fun Quick(store: ExamStore, onClose: () -> Unit, onOpen: (Long) -> Unit)
     }
     McqDialog(
         onDismissRequest = onClose,
-        confirmButton = { McqTextButton(onClose) { Text("Cancel") } },
-        title = { Text("Quick exam") },
+        confirmButton = { McqTextButton(onClose) { Text(stringResource(R.string.t_cancel)) } },
+        title = { Text(stringResource(R.string.t_quick_exam)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Mixed, all subjects")
+                Text(stringResource(R.string.t_mixed_all_subjects))
                 Row {
                     listOf(20, 50, 100).forEach { n ->
                         McqTextButton({
@@ -678,7 +679,7 @@ private fun Quick(store: ExamStore, onClose: () -> Unit, onOpen: (Long) -> Unit)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 McqTextButton({ done(listOfNotNull(store.reviewMissed())) }, enabled = missed > 0) { Text("Review my mistakes ($missed)") }
                 HorizontalDivider()
-                Text("One subject, all its unused questions")
+                Text(stringResource(R.string.t_one_subject_all_its_unused))
                 NumberField(part, "Split into parts of (optional)") { part = it }
                 left.forEach { (subject, n) ->
                     McqTextButton({ done(store.single(subject, part.toIntOrNull())) }) { Text("$subject ($n)") }
@@ -686,8 +687,8 @@ private fun Quick(store: ExamStore, onClose: () -> Unit, onOpen: (Long) -> Unit)
                 if (left.size > 1) McqOutlinedButton({
                     val made = left.keys.flatMap { store.single(it, part.toIntOrNull()) }
                     done(made)
-                }) { Text("Create one for every subject") }
-                if (left.isEmpty()) Text("No unused questions left.")
+                }) { Text(stringResource(R.string.t_create_one_for_every_subject)) }
+                if (left.isEmpty()) Text(stringResource(R.string.t_no_unused_questions_left))
             }
         },
     )

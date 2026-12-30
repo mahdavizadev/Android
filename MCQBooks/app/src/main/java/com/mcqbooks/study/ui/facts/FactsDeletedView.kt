@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -81,7 +82,7 @@ import kotlinx.coroutines.flow.collect
 internal fun ColumnScope.FactsDeletedView(frame: FactsFrame) = with(frame) {
     with(ui) {
         val removed = all.filter { it.deleted }.sortedWith(compareBy<FactEntity>({ it.book.lowercase() }, { it.page }, { it.sortOrder }))
-        if (removed.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Nothing is deleted.") }
+        if (removed.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.t_nothing_is_deleted)) }
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(removed, key = { "deleted-${it.id}" }) { f ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -89,7 +90,7 @@ internal fun ColumnScope.FactsDeletedView(frame: FactsFrame) = with(frame) {
                         Text("${f.book} · p.${f.page}", style = MaterialTheme.typography.labelSmall)
                         Text(f.displayText())
                     }
-                    McqTextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text("Restore") }
+                    McqTextButton(onClick = { scope.launch { repo.restore(f.id) } }) { Text(stringResource(R.string.t_restore)) }
                 }
                 HorizontalDivider()
             }

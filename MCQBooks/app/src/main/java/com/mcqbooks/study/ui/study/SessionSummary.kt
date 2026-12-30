@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.study
 
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,15 +68,15 @@ fun SessionSummary(
 
         val full = Modifier.fillMaxWidth()
         if (onNextChapter != null) {
-            McqButton(onClick = onNextChapter, modifier = full.padding(top = Dimens.md)) { Text("Next chapter") }
+            McqButton(onClick = onNextChapter, modifier = full.padding(top = Dimens.md)) { Text(stringResource(R.string.t_next_chapter)) }
         }
         if (onPractise != null) {
             McqOutlinedButton(onClick = onPractise, modifier = full) { Text("Practise wrong ones ($wrong)") }
         }
         if (onNextChapter == null) {
-            McqButton(onClick = onDone, modifier = full.padding(top = Dimens.md)) { Text("Done") }
+            McqButton(onClick = onDone, modifier = full.padding(top = Dimens.md)) { Text(stringResource(R.string.t_done)) }
         } else {
-            McqTextButton(onClick = onDone, modifier = full) { Text("Done") }
+            McqTextButton(onClick = onDone, modifier = full) { Text(stringResource(R.string.t_done)) }
         }
     }
 }

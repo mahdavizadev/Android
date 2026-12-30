@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqOutlinedButton
@@ -81,7 +82,7 @@ import kotlinx.coroutines.flow.collect
 internal fun ColumnScope.FactsChapterList(frame: FactsFrame) = with(frame) {
     with(ui) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            McqTextButton(onClick = { book = null }) { Text("All books") }
+            McqTextButton(onClick = { book = null }) { Text(stringResource(R.string.t_all_books)) }
             Text(
                 "Round $round · ${chapters.count { ch -> chapterDone.any { it.roundNumber == round && it.book == book && it.chapter == ch.number && it.done } }}/${chapters.size} chapters done",
                 fontWeight = FontWeight.SemiBold,
