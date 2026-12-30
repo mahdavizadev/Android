@@ -761,14 +761,14 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                     Text(
                         when { deletedView -> "Deleted"; search -> "Search"; tablesView && tablesBookChoice == null -> "Tables · Choose book"; tablesView -> if (tablesBookChoice == ALL_BOOKS_TABLES) "Tables · All books" else "Tables · ${tablesBookChoice}"; chapter == -2 -> "Table: ${selectedTableName.orEmpty()}"; chapter >= 0 -> "Ch $chapter: ${embeddedBidiText(currentChapter?.title.orEmpty())}"; book != null -> book!!; else -> "Facts" },
-                        fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1,
+                        fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                     val count = if (chapter >= 0 && book != null) {
                         val bookFacts = byBook[book].orEmpty().filterNot { it.id in hidden }
                         " · ${bookFacts.count { it.id in studiedIds }}/${bookFacts.size}"
                     } else ""
-                    Text("R$round$count", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                    Text("R$round$count", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 }
                 if (chapter != -1 && !search) BarAction(
                     label = if (hide) "Show" else "Hide",
@@ -1036,7 +1036,7 @@ fun FactsReaderScreen(onBack: () -> Unit) {
                                 val hiddenHere = if (focusOn) lines.count { it.topic == line.topic && it.tableTitle == null && it.key !in keptKeys } else 0
                                 if (hiddenHere > 0) item("hidden-${line.key}") {
                                     TextButton(onClick = { openTopics = if (line.topic in openTopics) openTopics - line.topic else openTopics + line.topic }) {
-                                        Text(if (line.topic in openTopics) "Hide $hiddenHere again" else "+$hiddenHere hidden · tap to show", fontSize = 11.sp)
+                                        Text(if (line.topic in openTopics) "Hide $hiddenHere again" else "+$hiddenHere hidden · tap to show", style = com.mcqbooks.study.ui.theme.McqType.small)
                                     }
                                 }
                                 lastTopic = line.topic
@@ -1395,9 +1395,9 @@ private fun SeventyButton(
             .clickable(role = Role.Button, onClickLabel = if (selected) "Remove from Final 70" else "Add to Final 70", onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Text(number, fontSize = 11.sp, lineHeight = 14.sp, color = numberColor, fontWeight = FontWeight.SemiBold)
+        Text(number, style = com.mcqbooks.study.ui.theme.McqType.small, color = numberColor, fontWeight = FontWeight.SemiBold)
         Text(
-            "70", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            "70", style = com.mcqbooks.study.ui.theme.McqType.small, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color = when {
                 selected -> MaterialTheme.colorScheme.onPrimary
                 partial -> MaterialTheme.colorScheme.primary
@@ -1418,7 +1418,7 @@ private fun StudiedButton(studied: Boolean, enabled: Boolean, onClick: () -> Uni
         Modifier.size(40.dp).clickable(enabled = enabled, role = Role.Button, onClickLabel = "Mark studied", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (studied) "✓" else "○", fontSize = 20.sp,
+        Text(if (studied) "✓" else "○", style = MaterialTheme.typography.headlineSmall,
             color = if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f))
     }
 }
@@ -1448,12 +1448,12 @@ private fun ReaderFactLine(
             )
             Spacer(Modifier.width(5.dp))
             if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
-            Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
+            Text("★".repeat(fact.displayStars().coerceIn(1, 3)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = com.mcqbooks.study.ui.theme.McqType.mark, modifier = Modifier.padding(end = 5.dp, top = 4.dp))
             Column(Modifier.weight(1f)) {
                 Text(shown, fontSize = textSize.sp, lineHeight = (textSize + 5).sp,
                     style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
                 image?.let { ReaderFactImage(it, null) { onImageClick(it) } }
-                if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (rounds.isNotEmpty()) Text(rounds.joinToString(","), style = com.mcqbooks.study.ui.theme.McqType.mark, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -1500,8 +1500,8 @@ private fun ReaderTableCell(
                 style = LocalTextStyle.current.copy(textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                     textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr))
             image?.let { ReaderFactImage(it, 96.dp) { onImageClick(it) } }
-            if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, fontSize = 10.sp)
-            if (rounds.isNotEmpty()) Text(rounds.joinToString(","), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (hard || wasHard) Text("│", color = if (hard) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, style = com.mcqbooks.study.ui.theme.McqType.mark)
+            if (rounds.isNotEmpty()) Text(rounds.joinToString(","), style = com.mcqbooks.study.ui.theme.McqType.mark, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     DropdownMenu(menu, { menu = false }) {

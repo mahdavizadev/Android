@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class ThemePalette { ROSE, OCEAN, FOREST, LAVENDER, AMBER, SLATE, CRIMSON, MINT, MIDNIGHT }
 
+enum class AppFont { VAZIRMATN, ESTEDAD, PHONE }
+
 enum class QuestionTextSize { COMPACT, COMFORTABLE, LARGE }
 
 /** The user settings, kept in SharedPreferences and readable as flows. */
@@ -31,6 +33,13 @@ class Settings(context: Context) {
     val dynamicColor: StateFlow<Boolean> = dynamic.asStateFlow()
     private val questionText = MutableStateFlow(QuestionTextSize.entries.firstOrNull { it.name == preferences.getString(QUESTION_TEXT, null) } ?: QuestionTextSize.COMFORTABLE)
     val questionTextSize: StateFlow<QuestionTextSize> = questionText.asStateFlow()
+
+    private val font = MutableStateFlow(AppFont.entries.firstOrNull { it.name == preferences.getString("app_font", null) } ?: AppFont.VAZIRMATN)
+    val appFont: StateFlow<AppFont> = font.asStateFlow()
+    fun setAppFont(value: AppFont) {
+        preferences.edit().putString("app_font", value.name).apply()
+        font.value = value
+    }
     fun setKeepScreenOn(value: Boolean) {
         preferences.edit().putBoolean(KEEP_SCREEN_ON, value).apply()
         keepOn.value = value

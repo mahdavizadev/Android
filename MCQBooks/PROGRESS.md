@@ -86,3 +86,6 @@
 - Branch `mcq-books/design-2027`. Settings > Back up exams / Restore exams (one ZIP from files/exams).
 - Restore merges: it never replaces submitted or newer exam work. state.json is saved on a background thread.
 - Test: ExamBackupTest. Not tested on a phone.
+
+## 1.16.0: fonts (30 Dec 2026)
+- Vazirmatn (default), Estedad, Phone default (Settings > Font). One type scale in ui/theme. PDF fonts not changed (step 12). Not tested on a phone.

@@ -47,7 +47,8 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose { }
             }
-            McqTheme(darkTheme = dark, amoled = amoled, dynamicColor = dynamicColor, palette = palette) {
+            val appFont by settingsViewModel.appFont.collectAsStateWithLifecycle()
+            McqTheme(font = appFont, darkTheme = dark, amoled = amoled, dynamicColor = dynamicColor, palette = palette) {
                 AppRoot(libraryViewModel, bookViewModel, studyViewModel, settingsViewModel)
             }
         }

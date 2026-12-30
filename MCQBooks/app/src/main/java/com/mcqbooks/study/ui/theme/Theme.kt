@@ -1,5 +1,13 @@
 package com.mcqbooks.study.ui.theme
 
+import com.mcqbooks.study.data.settings.AppFont
+import com.mcqbooks.study.R
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -139,23 +147,45 @@ private val DarkColors = darkColorScheme(
     onError = Color(0xFF690005),
 )
 
-private val McqTypography = Typography().let { base ->
-    base.copy(
-        displayLarge = base.displayLarge.copy(fontFamily = FontFamily.SansSerif),
-        displayMedium = base.displayMedium.copy(fontFamily = FontFamily.SansSerif),
-        displaySmall = base.displaySmall.copy(fontFamily = FontFamily.SansSerif),
-        headlineLarge = base.headlineLarge.copy(fontFamily = FontFamily.SansSerif),
-        headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.SansSerif),
-        headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.SansSerif),
-        titleLarge = base.titleLarge.copy(fontFamily = FontFamily.SansSerif),
-        titleMedium = base.titleMedium.copy(fontFamily = FontFamily.SansSerif),
-        titleSmall = base.titleSmall.copy(fontFamily = FontFamily.SansSerif),
-        bodyLarge = base.bodyLarge.copy(fontFamily = FontFamily.SansSerif),
-        bodyMedium = base.bodyMedium.copy(fontFamily = FontFamily.SansSerif),
-        bodySmall = base.bodySmall.copy(fontFamily = FontFamily.SansSerif),
-        labelLarge = base.labelLarge.copy(fontFamily = FontFamily.SansSerif),
-        labelMedium = base.labelMedium.copy(fontFamily = FontFamily.SansSerif),
-        labelSmall = base.labelSmall.copy(fontFamily = FontFamily.SansSerif),
+/** One variable font file gives all four weights. */
+@OptIn(ExperimentalTextApi::class)
+private fun variableFont(res: Int) = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+        Font(res, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+    },
+)
+
+private val Vazirmatn = variableFont(R.font.vazirmatn)
+private val Estedad = variableFont(R.font.estedad)
+
+fun appFontFamily(font: AppFont): FontFamily = when (font) {
+    AppFont.VAZIRMATN -> Vazirmatn
+    AppFont.ESTEDAD -> Estedad
+    AppFont.PHONE -> FontFamily.Default
+}
+
+/** Small sizes for marks and tight bars. The family comes from the current text style. */
+object McqType {
+    val small = TextStyle(fontSize = 11.sp, lineHeight = 14.sp)
+    val mark = TextStyle(fontSize = 9.sp, lineHeight = 12.sp)
+}
+
+/** The one type scale of the app. */
+private fun typography(family: FontFamily): Typography {
+    fun TextStyle.at(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+        copy(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
+    fun TextStyle.plain() = copy(fontFamily = family, letterSpacing = 0.sp)
+    val b = Typography()
+    val title = b.titleLarge.at(24, 34, FontWeight.Bold)
+    val card = b.titleMedium.at(16, 26, FontWeight.SemiBold)
+    val body = b.bodyLarge.at(15, 26)
+    val label = b.labelLarge.at(13, 20, FontWeight.Medium)
+    return b.copy(
+        displayLarge = b.displayLarge.plain(), displayMedium = b.displayMedium.plain(), displaySmall = b.displaySmall.plain(),
+        headlineLarge = title, headlineMedium = title, headlineSmall = b.headlineSmall.at(18, 28, FontWeight.SemiBold),
+        titleLarge = title, titleMedium = card, titleSmall = body.copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = body, bodyMedium = body, bodySmall = b.bodySmall.at(13, 20),
+        labelLarge = label, labelMedium = label, labelSmall = label,
     )
 }
 
@@ -181,6 +211,7 @@ fun McqTheme(
     amoled: Boolean = false,
     dynamicColor: Boolean = true,
     palette: ThemePalette = ThemePalette.ROSE,
+    font: AppFont = AppFont.VAZIRMATN,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -261,7 +292,7 @@ fun McqTheme(
         MaterialTheme(
             colorScheme = scheme,
             shapes = McqShapes,
-            typography = McqTypography,
+            typography = typography(appFontFamily(font)),
             content = content,
         )
     }

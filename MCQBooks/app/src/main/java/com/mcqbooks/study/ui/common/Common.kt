@@ -191,8 +191,8 @@ fun BarAction(
         verticalArrangement = Arrangement.Center,
     ) {
         if (icon != null) Icon(painterResource(icon), contentDescription = description, tint = color, modifier = Modifier.size(22.dp))
-        else Text(glyph, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
-        Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = color, maxLines = 1, softWrap = false)
+        else Text(glyph, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(label, style = com.mcqbooks.study.ui.theme.McqType.small, color = color, maxLines = 1, softWrap = false)
     }
 }
 

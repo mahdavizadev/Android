@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -98,9 +97,8 @@ internal fun TextQuestionContent(
             ) {
                 Text(
                     text = value.chapterTitle,
-                    fontSize = (size * 0.76f).sp,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.SansSerif,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
@@ -119,20 +117,17 @@ internal fun TextQuestionContent(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = "QUESTION  ${value.number}",
+                    text = "Question ${value.number}",
                     color = colors.primary,
-                    fontSize = (size * 0.68f).sp,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.1.sp,
-                    fontFamily = FontFamily.SansSerif,
                 )
                 Text(
                     text = value.stem,
                     color = colors.onSurface,
                     fontSize = size.sp,
-                    lineHeight = (size * 1.55f).sp,
+                    lineHeight = (if (size <= 16f) 28 else if (size <= 19f) 34 else 40).sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.SansSerif,
                     style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
                 )
             }
@@ -140,12 +135,10 @@ internal fun TextQuestionContent(
 
         if (value.options.isNotEmpty()) {
             Text(
-                text = "OPTIONS",
+                text = "Options",
                 color = colors.onSurfaceVariant,
-                fontSize = (size * 0.68f).sp,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.1.sp,
-                fontFamily = FontFamily.SansSerif,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp),
             )
         }
@@ -188,9 +181,8 @@ internal fun TextQuestionContent(
                         ) {
                             Text(
                                 text = option.label,
-                                fontSize = (size * 0.78f).sp,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.SansSerif,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                             )
                         }
@@ -198,8 +190,7 @@ internal fun TextQuestionContent(
                             text = option.text,
                             color = optionForeground,
                             fontSize = size.sp,
-                            lineHeight = (size * 1.38f).sp,
-                            fontFamily = FontFamily.SansSerif,
+                            lineHeight = (if (size <= 16f) 28 else if (size <= 19f) 34 else 40).sp,
                             style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
                             modifier = Modifier.weight(1f),
                         )
@@ -211,7 +202,7 @@ internal fun TextQuestionContent(
                             ) {
                                 Text(
                                     text = if (showCorrect) "✓" else "✕",
-                                    fontSize = 17.sp,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                 )
@@ -225,9 +216,7 @@ internal fun TextQuestionContent(
             Text(
                 text = value.source,
                 color = colors.onSurfaceVariant,
-                fontSize = (size * 0.72f).sp,
-                lineHeight = (size * 1.2f).sp,
-                fontFamily = FontFamily.SansSerif,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }

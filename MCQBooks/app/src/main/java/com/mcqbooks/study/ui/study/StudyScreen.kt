@@ -82,7 +82,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -869,7 +868,6 @@ private fun AnswerBlock(
                         }
                         ).copy(
                             textDirection = TextDirection.Content,
-                            fontFamily = FontFamily.SansSerif,
                             fontSize = textSize.answerSp().sp,
                             lineHeight = (textSize.answerSp() * 1.25f).sp,
                         ),

@@ -30,6 +30,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val themeMode: StateFlow<ThemeMode> = settings.themeMode
     val themePalette: StateFlow<ThemePalette> = settings.themePalette
     val amoled: StateFlow<Boolean> = settings.amoled
+    val appFont = settings.appFont
+    fun setAppFont(value: com.mcqbooks.study.data.settings.AppFont) = settings.setAppFont(value)
     val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
     val questionTextSize: StateFlow<QuestionTextSize> = settings.questionTextSize
     val libraryBooks: StateFlow<List<LibraryBook>> = app.library.books()

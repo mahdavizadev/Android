@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.settings
 
+import androidx.compose.foundation.clickable
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,6 +70,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val theme by viewModel.themeMode.collectAsStateWithLifecycle()
     val palette by viewModel.themePalette.collectAsStateWithLifecycle()
     val amoled by viewModel.amoled.collectAsStateWithLifecycle()
+    val appFont by viewModel.appFont.collectAsStateWithLifecycle()
     val dynamic by viewModel.dynamicColor.collectAsStateWithLifecycle()
     val questionTextSize by viewModel.questionTextSize.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
@@ -191,6 +193,22 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         viewModel.setAmoled(it)
                     },
                 )
+
+                Text("Font", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Dimens.sm))
+                com.mcqbooks.study.data.settings.AppFont.entries.forEach { font ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { tick(); viewModel.setAppFont(font) }.padding(horizontal = Dimens.sm, vertical = Dimens.xs),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = appFont == font, onClick = null)
+                        Column {
+                            val family = com.mcqbooks.study.ui.theme.appFontFamily(font)
+                            Text(if (font == com.mcqbooks.study.data.settings.AppFont.PHONE) "Phone default" else font.name.lowercase().replaceFirstChar { it.uppercase() }, fontFamily = family)
+                            Text("A 45-year-old patient · بیمار ۴۵ ساله", style = MaterialTheme.typography.bodySmall, fontFamily = family)
+                        }
+                    }
+                }
 
                 Text("Question text size", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = Dimens.sm).padding(top = Dimens.sm))
                 Row(Modifier.padding(horizontal = Dimens.sm), horizontalArrangement = Arrangement.spacedBy(Dimens.sm)) {

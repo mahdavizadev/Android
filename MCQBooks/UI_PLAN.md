@@ -3,7 +3,7 @@
 ## Status
 - [x] 1. Setup and feature list (green build at 9e2feb1; next: step 2)
 - [x] 2. Back up exam data (1.15.0, green build 9b6cf65; next: step 3)
-- [ ] 3. Fonts
+- [ ] 3. Fonts (code done, 1.16.0; waiting for green build; next: step 4)
 - [ ] 4. Colors
 - [ ] 5. Icons and shared parts
 - [ ] 6. Bottom tabs: Today, Books, Exams, Facts
@@ -95,7 +95,7 @@ Written from the code (version 1.14.0), not checked on a phone.
 - [ ] Stats: finish estimate, old starred waiting, mistakes per book, leech list
 
 ### Settings
-- [ ] Theme: System, Light, Dark; 9 color themes; AMOLED black; question text size; dynamic color
+- [ ] Theme: System, Light, Dark; 9 color themes; AMOLED black; question text size; font (Vazirmatn, Estedad, Phone); dynamic color
 - [ ] Keep screen on; haptics
 - [ ] Export progress and corrections; Import progress
 - [ ] Back up exams; Restore exams
