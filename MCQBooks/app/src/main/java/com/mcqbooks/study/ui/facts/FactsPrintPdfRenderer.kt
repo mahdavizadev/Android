@@ -12,6 +12,8 @@ import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.util.Base64
 import com.mcqbooks.study.data.db.FactEntity
@@ -28,7 +30,7 @@ import java.util.Locale
 internal enum class FactsPrintSelection { FINAL_70, TABLES, BOTH }
 
 internal class FactsPrintPdfRenderer(
-    private val textSizePt: Int = 10,
+    private val textSizePt: Int = 8,
     private val selection: FactsPrintSelection = FactsPrintSelection.FINAL_70,
     private val imageLoader: (String) -> String? = { null },
     private val joinBooks: Boolean = false,
@@ -36,7 +38,7 @@ internal class FactsPrintPdfRenderer(
     /** Throws when a newer page count replaces this one. */
     private val checkCancelled: () -> Unit = {},
 ) {
-    init { require(textSizePt in 9..11) }
+    init { require(textSizePt in 7..11) }
 
     fun measure(facts: List<FactEntity>, hardIds: Set<String>): FactsFinal70PdfSummary {
         val (doc, summary) = build(facts, hardIds)
@@ -69,20 +71,20 @@ internal class FactsPrintPdfRenderer(
         if (selection != FactsPrintSelection.TABLES) {
             lines.groupBy { it.book }.forEach { (book, bookFacts) ->
                 cursor.clearChapter()
-                cursor.columnText(embeddedBidiText(book), book, 15f, true, 7f)
+                cursor.columnText(embeddedBidiText(book), book, textSizePt + 3f, true, 3f)
                 val chapters = bookFacts.groupBy { it.chapter }.entries.sortedWith(
                     compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
                 )
                 chapters.forEach { (chapter, chapterFacts) ->
                     cursor.chapter(book, chapter)
                     val title = chapterFacts.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
-                    cursor.columnText(embeddedBidiText(if (chapter == 0) "Facts" else if (title.isBlank()) "Chapter $chapter" else "Chapter $chapter: $title"), book, 12f, true, 5f)
+                    cursor.columnText(embeddedBidiText(if (chapter == 0) "Facts" else if (title.isBlank()) "Chapter $chapter" else "Chapter $chapter: $title"), book, textSizePt + 1f, true, 2f, band = true)
                     var topic: String? = null
                     var number = 1
                     chapterFacts.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).forEach { fact ->
                         checkCancelled()
                         if (topic != fact.topic) {
-                            cursor.topicHeading(fact.topic, fact.page, book, 9f, 2f)
+                            cursor.topicHeading(fact.topic, fact.page, book, textSizePt - .5f, 1f)
                             topic = fact.topic
                         }
                         val prefix = (if (fact.id in hardIds) "▲ " else "") + "★".repeat(fact.displayStars().coerceIn(1, 3)) + "  "
@@ -97,7 +99,7 @@ internal class FactsPrintPdfRenderer(
         val finalBookPages = cursor.bookPages()
         val finalChapterPages = cursor.chapterPages()
         if (selection != FactsPrintSelection.FINAL_70 && cells.isNotEmpty()) {
-            cursor.startNewPage()
+            cursor.belowColumns()
             val chosen = cells.filter { !it.deleted && it.displayFinal70() }
             if (joinBooks) {
                 cursor.clearChapter()
@@ -144,24 +146,29 @@ internal class FactsPrintPdfRenderer(
         companion object {
             const val W = 595
             const val H = 842
-            const val M = 30f
-            const val TOP = 30f
-            const val BOTTOM = 802f
+            const val M = 12f
+            const val TOP = 12f
+            const val BOTTOM = 828f
             const val FULL = W - 2 * M
-            const val GAP = 16f
+            const val GAP = 10f
             const val COL = (FULL - GAP) / 2f
+            /** Room at the side of a column for the line number. */
+            const val GUTTER = 13f
         }
         private var page: PdfDocument.Page? = null
         private var canvas: Canvas? = null
         private var y = TOP
         private var column = 0 // 0 = right column, 1 = left column
+        private var pageTop = TOP
+        private var columnsBottom = 0f
+        private var lastBook = ""
         var pageCount = 0
             private set
         private val books = linkedMapOf<String, MutableSet<Int>>()
         private val chapters = linkedMapOf<String, MutableSet<Int>>()
         private var activeChapter: String? = null
         private val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.LTGRAY; strokeWidth = .55f }
-        private val footer = pdfTextPaint(face, false).apply { color = Color.DKGRAY; textSize = 9f; textAlign = Paint.Align.CENTER }
+        private val footer = pdfTextPaint(face, false).apply { color = Color.DKGRAY; textSize = 7f; textAlign = Paint.Align.CENTER }
 
         private fun start() {
             pageCount++
@@ -169,10 +176,38 @@ internal class FactsPrintPdfRenderer(
             canvas = page!!.canvas
             y = TOP
             column = 0
+            columnsBottom = 0f
+            if (pageCount == 1) drawKey()
+            pageTop = y
+        }
+        /** The meaning of every mark, once, at the top of the first page. */
+        private fun drawKey() {
+            val key = layout(
+                "★ ★★ ★★★ importance (three is highest)  ·  ▲ marked Hard  ·  #2 two exam questions need the line  ·  Bold: key word\n" +
+                    "#alg algorithm  ·  #gl guideline  ·  #tbl table  ·  #up update  ·  p. page in the book  ·  small side number: line in the chapter",
+                FULL - 8f, 6.5f, false, false,
+            )
+            val box = Paint().apply { color = Color.rgb(238, 238, 238) }
+            canvas!!.drawRect(M, y, W - M, y + key.height + 5f, box)
+            canvas!!.save()
+            canvas!!.translate(M + 4f, y + 2.5f)
+            key.draw(canvas!!)
+            canvas!!.restore()
+            y += key.height + 9f
+        }
+        private fun used() { columnsBottom = max(columnsBottom, y) }
+        /** Full-width content starts under both columns of the current page. */
+        fun belowColumns() {
+            if (page == null) { start(); return }
+            column = 0
+            if (columnsBottom > 0f) y = columnsBottom + 6f
+            if (y > BOTTOM - 80f) startNewPage()
         }
         private fun end() {
             val p = page ?: return
-            canvas?.drawText(pageCount.toString(), W / 2f, 828f, footer)
+            if (columnsBottom > pageTop) canvas?.drawLine(W / 2f, pageTop, W / 2f, columnsBottom, divider)
+            val label = if (lastBook.isBlank() || lastBook == "All books") "$pageCount" else "$lastBook · $pageCount"
+            canvas?.drawText(label, W / 2f, 837f, footer)
             doc.finishPage(p)
             page = null
             canvas = null
@@ -182,9 +217,10 @@ internal class FactsPrintPdfRenderer(
         private fun ensure() { if (page == null) start() }
         private fun x(): Float = if (column == 0) M + COL + GAP else M
         private fun switchColumn() {
-            if (column == 0) { column = 1; y = TOP } else { end(); start() }
+            if (column == 0) { column = 1; y = pageTop } else { end(); start() }
         }
         private fun mark(book: String) {
+            lastBook = book
             books.getOrPut(book) { linkedSetOf() }.add(pageCount)
             activeChapter?.let { chapters.getOrPut(it) { linkedSetOf() }.add(pageCount) }
         }
@@ -222,7 +258,7 @@ internal class FactsPrintPdfRenderer(
             bold: Boolean,
             rtl: Boolean,
             alignRight: Boolean = false,
-        ): StaticLayout = buildPdfParagraphLayout(value, width, size, bold, rtl, alignRight, face)
+        ): StaticLayout = buildPdfParagraphLayout(value, width, size, bold, rtl, alignRight, face, tight = true)
 
         private fun draw(
             value: CharSequence,
@@ -243,14 +279,16 @@ internal class FactsPrintPdfRenderer(
             return l.height
         }
 
-        fun columnText(value: String, book: String, size: Float, bold: Boolean = false, gap: Float = 3f) {
+        fun columnText(value: String, book: String, size: Float, bold: Boolean = false, gap: Float = 3f, band: Boolean = false) {
             ensure()
-            val width = COL - 22f
+            val width = COL - GUTTER
             val h = layout(styled(value), width, size, bold, containsPersianArabic(value), alignRight = true).height.toFloat()
             if (y + h + gap > BOTTOM) switchColumn()
-            draw(styled(value), x(), y, COL - 22f, size, bold, alignRight = true)
+            if (band) canvas!!.drawRect(x(), y, x() + COL, y + h, Paint().apply { color = Color.rgb(228, 228, 228) })
+            draw(styled(value), x(), y, width, size, bold, alignRight = true)
             mark(book)
             y += h + gap
+            used()
         }
 
         /** Draw topic title on the right and its page label separately on the left. */
@@ -262,14 +300,14 @@ internal class FactsPrintPdfRenderer(
                 textSize = size
             }
             val pageWidth = pagePaint.measureText(pageLabel) + 8f
-            val titleWidth = COL - 22f - pageWidth
+            val titleWidth = COL - GUTTER - pageWidth
             val titleLayout = layout(styled(title), titleWidth, size, true, containsPersianArabic(title), alignRight = true)
-            val pageLayout = layout(pageLabel, pageWidth, size, true, false)
+            val pageLayout = layout(pageLabel, pageWidth, size, false, false).also { it.paint.color = Color.GRAY }
             val height = max(titleLayout.height, pageLayout.height).toFloat()
             if (y + height + gap > BOTTOM) switchColumn()
             val left = x()
             canvas!!.save()
-            canvas!!.clipRect(left + pageWidth, y, left + COL - 22f, BOTTOM)
+            canvas!!.clipRect(left + pageWidth, y, left + COL - GUTTER, BOTTOM)
             canvas!!.translate(left + pageWidth, y)
             titleLayout.draw(canvas!!)
             canvas!!.restore()
@@ -280,24 +318,34 @@ internal class FactsPrintPdfRenderer(
             canvas!!.restore()
             mark(book)
             y += height + gap
+            used()
         }
 
         fun fact(number: Int, raw: String, book: String) {
             ensure()
-            val textWidth = COL - 25f
-            val content = styled(raw)
+            val textWidth = COL - GUTTER
+            // Stars are smaller and grey so the text stands out.
+            val content = SpannableStringBuilder(styled(raw))
+            val from = content.indexOf('★')
+            if (from >= 0) {
+                var to = from
+                while (to < content.length && content[to] == '★') to++
+                content.setSpan(ForegroundColorSpan(Color.GRAY), from, to, 0)
+                content.setSpan(RelativeSizeSpan(.8f), from, to, 0)
+            }
             val rtl = containsPersianArabic(raw)
             val l = layout(content, textWidth, bodySize.toFloat(), false, rtl)
-            if (y + l.height + 5f > BOTTOM) switchColumn()
+            if (y + l.height + 2f > BOTTOM) switchColumn()
             val colX = x()
             draw(content, colX, y, textWidth, bodySize.toFloat())
             val numberPaint = pdfTextPaint(face, false).apply {
-                color = Color.DKGRAY; textSize = 8.5f; textAlign = Paint.Align.RIGHT
+                color = Color.DKGRAY; textSize = 6.5f; textAlign = Paint.Align.RIGHT
             }
-            canvas!!.drawText(number.toString(), colX + COL - 2f, y + 9f, numberPaint)
-            y += l.height + 5f
-            canvas!!.drawLine(colX, y - 2f, colX + COL - 1f, y - 2f, divider)
+            canvas!!.drawText(number.toString(), colX + COL - 1f, y + bodySize, numberPaint)
+            y += l.height + 2f
+            canvas!!.drawLine(colX, y - 1f, colX + COL - 1f, y - 1f, divider)
             mark(book)
+            used()
         }
 
         fun image(bitmap: android.graphics.Bitmap, book: String, table: Boolean) {
@@ -309,8 +357,9 @@ internal class FactsPrintPdfRenderer(
             if (y + h > BOTTOM) { if (table) startNewPage() else switchColumn() }
             val left = if (table) M else x()
             canvas!!.drawBitmap(bitmap, null, RectF(left, y, left + w, y + h), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            y += h + 5f
+            y += h + 2f
             mark(book)
+            if (!table) used()
             bitmap.recycle()
         }
 
@@ -329,17 +378,17 @@ internal class FactsPrintPdfRenderer(
             val columns = source.sortedBy { it.sortOrder }.distinctBy { norm(it.colName) }.map { it.colName.trim() }
             val rows = source.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).distinctBy { norm(it.rowName) }.map { it.rowName.trim() }
             val rowWidth = min(112f, FULL * .22f)
-            val widths = listOf(rowWidth - 30f, 30f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
+            val widths = listOf(rowWidth - 20f, 20f) + List(columns.size) { (FULL - rowWidth) / max(1, columns.size) }
             val titleH = layout(styled(title), FULL, bodySize + 1f, true, containsPersianArabic(title), alignRight = true).height
             val firstRowH = rows.firstOrNull()?.let { row ->
                 val rowCells = source.filter { norm(it.rowName) == norm(row) }.associateBy { norm(it.colName) }
                 (listOf(row, "1") + columns.map { rowCells[norm(it)]?.displayText().orEmpty() }).mapIndexed { i, v ->
-                    layout(styled(v), widths[i] - 8f, bodySize.toFloat(), i == 0, containsPersianArabic(v)).height
+                    layout(styled(v), widths[i] - 6f, bodySize.toFloat(), i == 0, containsPersianArabic(v)).height
                 }.maxOrNull() ?: 16
             } ?: 16
             if (y + titleH + bodySize + 14 + firstRowH + 10 > BOTTOM) startNewPage()
             val actualTitleH = draw(styled(title), M, y, FULL, bodySize + 1f, true, alignRight = true)
-            y += actualTitleH + 4f
+            y += actualTitleH + 2f
             val header = listOf("Row", "№") + columns
             drawTableRow(header, widths, book, true)
             rows.forEachIndexed { index, row ->
@@ -350,16 +399,16 @@ internal class FactsPrintPdfRenderer(
                         (if (cell.id in hardIds) "▲ " else "") + cell.displayText()
                     }.orEmpty()
                 }
-                drawTableRow(values, widths, book, false, header)
+                drawTableRow(values, widths, book, false, header, shaded = index % 2 == 1)
             }
             y += 6f
         }
 
-        private fun drawTableRow(values: List<String>, widths: List<Float>, book: String, header: Boolean, repeatHeader: List<String>? = null) {
+        private fun drawTableRow(values: List<String>, widths: List<Float>, book: String, header: Boolean, repeatHeader: List<String>? = null, shaded: Boolean = false) {
             val layouts = values.mapIndexed { i, v ->
-                layout(styled(v), widths[i] - 8f, if (header) bodySize - 1f else bodySize.toFloat(), header || i == 1, containsPersianArabic(v))
+                layout(styled(v), widths[i] - 6f, if (header) bodySize - 1f else bodySize.toFloat(), header || i == 1, containsPersianArabic(v))
             }
-            val height = max(18f, (layouts.maxOfOrNull { it.height } ?: 14).toFloat()) + 8f
+            val height = (layouts.maxOfOrNull { it.height } ?: 10).toFloat() + 3f
             if (y + height > BOTTOM) {
                 startNewPage()
                 if (repeatHeader != null) drawTableRow(repeatHeader, widths, book, true)
@@ -368,12 +417,15 @@ internal class FactsPrintPdfRenderer(
             values.indices.forEach { i ->
                 val width = widths[i]
                 val left = right - width
+                if (header || shaded) canvas!!.drawRect(left, y, right, y + height, Paint().apply {
+                    color = if (header) Color.rgb(222, 222, 222) else Color.rgb(244, 244, 244)
+                })
                 canvas!!.drawRect(left, y, right, y + height, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.GRAY; style = Paint.Style.STROKE; strokeWidth = .55f
                 })
                 canvas!!.save()
-                canvas!!.clipRect(left + 4f, y + 4f, right - 4f, y + height - 4f)
-                canvas!!.translate(left + 4f, y + 4f)
+                canvas!!.clipRect(left + 3f, y + 1f, right - 3f, y + height - 1f)
+                canvas!!.translate(left + 3f, y + 1.5f)
                 layouts[i].draw(canvas!!)
                 canvas!!.restore()
                 right = left
@@ -397,15 +449,19 @@ internal fun buildPdfParagraphLayout(
     rtl: Boolean,
     alignRight: Boolean = false,
     face: Typeface? = null,
+    tight: Boolean = false,
 ): StaticLayout {
     val paint = pdfTextPaint(face, bold).apply {
         color = Color.BLACK
         textSize = size
     }
+    // Persian fonts ask for very tall lines. Bring them down to 1.33 of the text size, never looser.
+    val natural = paint.fontMetrics.let { (it.descent - it.ascent) / size }
+    val spacing = if (tight && natural > 1.33f) 1.33f / natural else 1f
     return StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt().coerceAtLeast(30))
         .setAlignment(if (alignRight && !rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
         .setTextDirection(if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR)
-        .setIncludePad(false).setLineSpacing(0f, 1f)
+        .setIncludePad(false).setLineSpacing(0f, spacing)
         .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
 }
 

@@ -11,7 +11,7 @@
         <item formatted="false">4. At the end of the chapter tap Done. When a book is finished, open Tables and add the tables or cells you need.</item>
         <item formatted="false">5. Watch the “≈ …/70” number in the bottom bar. Tap it to see each book against its share. Cut books that are over.</item>
         <item formatted="false">6. Later rounds: use Focus and Hide. To cut, open Search, choose “In 70”, filter (for example “No # mark”), and remove lines you now know.</item>
-        <item formatted="false">7. Finish: Menu &gt; Print / Save PDF. Choose Final 70 and read the real page count. Change the text size (9, 10 or 11) or remove lines until it fits, then Save PDF.</item>
+        <item formatted="false">7. Finish: Menu &gt; Print / Save PDF. Choose Final 70 and read the real page count. Change the text size (7 to 11) or remove lines until it fits, then Save PDF.</item>
         <item formatted="false">About the numbers: the “≈ …/70” counter is only an estimate (about 3500 letters is one page) and it also counts marked table cells. In the PDF, tables are printed after the lines and counted separately. The page count in Print is the one to trust.</item>
     </string-array>
     <string name="help_bars_title">Facts: buttons</string>

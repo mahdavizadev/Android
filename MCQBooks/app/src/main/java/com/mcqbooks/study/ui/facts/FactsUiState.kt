@@ -101,7 +101,7 @@ internal class FactsUiState(private val vm: FactsReaderViewModel, initialHide: B
     var deletedView by mutableStateOf(false)
     var hide by mutableStateOf(initialHide)
     var textSize by mutableIntStateOf(initialTextSize)
-    var pdfTextSize by mutableIntStateOf(10)
+    var pdfTextSize by mutableIntStateOf(8)
     var printSelection by mutableStateOf(FactsPrintSelection.BOTH)
     var joinBooks by mutableStateOf(false)
     var printCounted by mutableStateOf(false)

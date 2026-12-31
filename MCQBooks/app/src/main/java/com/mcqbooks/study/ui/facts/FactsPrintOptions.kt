@@ -88,8 +88,8 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.t_choose_what_to_print_tables))
                     Text(stringResource(R.string.t_pdf_text_size))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(9, 10, 11).forEach { size ->
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(7, 8, 9, 10, 11).forEach { size ->
                             FilterChip(selected = pdfTextSize == size, onClick = {
                                 pdfTextSize = size
                                 countPdf()
