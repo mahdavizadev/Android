@@ -384,7 +384,17 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
             scope.launch(Dispatchers.IO) {
                 val result = runCatching {
                     val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
-                    output.use { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = ui.pdfFace).write(sourceFacts, currentHard, it) }
+                    val counted = ui.printJob.file?.takeIf { it.exists() && it.length() > 0 }
+                    output.use { out ->
+                        if (counted != null) {
+                            counted.inputStream().use { it.copyTo(out) }
+                            counted.delete()
+                            ui.printSummary
+                        } else {
+                            // The screen was rebuilt while choosing the file: make the PDF again.
+                            FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = ui.pdfFace).write(sourceFacts, currentHard, out)
+                        }
+                    }
                 }
                 withContext(Dispatchers.Main) {
                     pdfFacts = null

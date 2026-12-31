@@ -33,6 +33,8 @@ internal class FactsPrintPdfRenderer(
     private val imageLoader: (String) -> String? = { null },
     private val joinBooks: Boolean = false,
     private val face: Typeface? = null,
+    /** Throws when a newer page count replaces this one. */
+    private val checkCancelled: () -> Unit = {},
 ) {
     init { require(textSizePt in 9..11) }
 
@@ -44,13 +46,23 @@ internal class FactsPrintPdfRenderer(
 
     fun write(facts: List<FactEntity>, hardIds: Set<String>, output: OutputStream): FactsFinal70PdfSummary {
         val (doc, summary) = build(facts, hardIds)
-        try { doc.writeTo(output); output.flush() } finally { doc.close() }
+        try { if (summary.totalPages > 0) doc.writeTo(output); output.flush() } finally { doc.close() }
         return summary
     }
 
     private fun build(facts: List<FactEntity>, hardIds: Set<String>): Pair<PdfDocument, FactsFinal70PdfSummary> {
         val doc = PdfDocument()
-        val cursor = Cursor(doc, textSizePt, face)
+        val cursor = Cursor(doc, textSizePt, face, checkCancelled)
+        try {
+            return doc to draw(cursor, facts, hardIds)
+        } catch (error: Throwable) {
+            cursor.finish()
+            doc.close()
+            throw error
+        }
+    }
+
+    private fun draw(cursor: Cursor, facts: List<FactEntity>, hardIds: Set<String>): FactsFinal70PdfSummary {
         val lines = final70PdfFacts(facts)
         val cells = final70PdfTableCells(facts)
 
@@ -68,6 +80,7 @@ internal class FactsPrintPdfRenderer(
                     var topic: String? = null
                     var number = 1
                     chapterFacts.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).forEach { fact ->
+                        checkCancelled()
                         if (topic != fact.topic) {
                             cursor.topicHeading(fact.topic, fact.page, book, 9f, 2f)
                             topic = fact.topic
@@ -112,7 +125,7 @@ internal class FactsPrintPdfRenderer(
         cursor.finish()
         val tablePages = (cursor.pageCount - finalPages).coerceAtLeast(0)
         val linePages = if (selection == FactsPrintSelection.TABLES) 0 else finalPages
-        return doc to FactsFinal70PdfSummary(cursor.pageCount, finalBookPages, finalChapterPages, linePages, tablePages, cursor.bookPages())
+        return FactsFinal70PdfSummary(cursor.pageCount, finalBookPages, finalChapterPages, linePages, tablePages, cursor.bookPages())
     }
 
     private fun drawImage(cursor: Cursor, fact: FactEntity, book: String, table: Boolean) {
@@ -122,7 +135,12 @@ internal class FactsPrintPdfRenderer(
         cursor.image(bitmap, book, table)
     }
 
-    private class Cursor(private val doc: PdfDocument, private val bodySize: Int, private val face: Typeface?) {
+    private class Cursor(
+        private val doc: PdfDocument,
+        private val bodySize: Int,
+        private val face: Typeface?,
+        private val checkCancelled: () -> Unit,
+    ) {
         companion object {
             const val W = 595
             const val H = 842
@@ -143,7 +161,7 @@ internal class FactsPrintPdfRenderer(
         private val chapters = linkedMapOf<String, MutableSet<Int>>()
         private var activeChapter: String? = null
         private val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.LTGRAY; strokeWidth = .55f }
-        private val footer = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 9f; textAlign = Paint.Align.CENTER; useFace(face, false) }
+        private val footer = pdfTextPaint(face, false).apply { color = Color.DKGRAY; textSize = 9f; textAlign = Paint.Align.CENTER }
 
         private fun start() {
             pageCount++
@@ -239,10 +257,9 @@ internal class FactsPrintPdfRenderer(
         fun topicHeading(title: String, pageNumber: Int, book: String, size: Float, gap: Float) {
             ensure()
             val pageLabel = "p.$pageNumber"
-            val pagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            val pagePaint = pdfTextPaint(face, true).apply {
                 color = Color.BLACK
                 textSize = size
-                useFace(face, true)
             }
             val pageWidth = pagePaint.measureText(pageLabel) + 8f
             val titleWidth = COL - 22f - pageWidth
@@ -274,8 +291,8 @@ internal class FactsPrintPdfRenderer(
             if (y + l.height + 5f > BOTTOM) switchColumn()
             val colX = x()
             draw(content, colX, y, textWidth, bodySize.toFloat())
-            val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.DKGRAY; textSize = 8.5f; textAlign = Paint.Align.RIGHT; useFace(face, false)
+            val numberPaint = pdfTextPaint(face, false).apply {
+                color = Color.DKGRAY; textSize = 8.5f; textAlign = Paint.Align.RIGHT
             }
             canvas!!.drawText(number.toString(), colX + COL - 2f, y + 9f, numberPaint)
             y += l.height + 5f
@@ -326,6 +343,7 @@ internal class FactsPrintPdfRenderer(
             val header = listOf("Row", "№") + columns
             drawTableRow(header, widths, book, true)
             rows.forEachIndexed { index, row ->
+                checkCancelled()
                 val rowCells = source.filter { norm(it.rowName) == norm(row) }.associateBy { norm(it.colName) }
                 val values = listOf(row, isolateLtr((index + 1).toString())) + columns.map { col ->
                     rowCells[norm(col)]?.let { cell ->
@@ -380,10 +398,9 @@ internal fun buildPdfParagraphLayout(
     alignRight: Boolean = false,
     face: Typeface? = null,
 ): StaticLayout {
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    val paint = pdfTextPaint(face, bold).apply {
         color = Color.BLACK
         textSize = size
-        useFace(face, bold)
     }
     return StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt().coerceAtLeast(30))
         .setAlignment(if (alignRight && !rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL)
@@ -395,6 +412,16 @@ internal fun buildPdfParagraphLayout(
 /** Display-only arrow direction correction for Persian RTL print paragraphs. */
 internal fun pdfDisplayText(value: String): String =
     if (containsPersianArabic(value)) value.replace("→", "←").replace("⇒", "⇐") else value
+
+private val basePaints = HashMap<Pair<Typeface?, Boolean>, TextPaint>()
+
+/**
+ * A new paint that shares one font instance per weight. Setting variation settings on every new
+ * paint makes a new font each time, which made page counting take minutes.
+ */
+internal fun pdfTextPaint(face: Typeface?, bold: Boolean): TextPaint = synchronized(basePaints) {
+    TextPaint(basePaints.getOrPut(face to bold) { TextPaint(Paint.ANTI_ALIAS_FLAG).apply { useFace(face, bold) } })
+}
 
 /** The chosen app font in the PDF; null keeps the phone's font. The app fonts are variable fonts. */
 internal fun Paint.useFace(face: Typeface?, bold: Boolean) {

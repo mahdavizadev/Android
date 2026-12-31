@@ -82,7 +82,7 @@ import kotlinx.coroutines.flow.collect
 internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
     with(ui) {
         if (printOptions) McqDialog(
-            onDismissRequest = { printOptions = false; pdfFacts = null },
+            onDismissRequest = { printOptions = false; ui.printJob.job?.cancel(); pdfFacts = null },
             title = { Text(stringResource(R.string.t_print_save_pdf)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -92,28 +92,14 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                         listOf(9, 10, 11).forEach { size ->
                             FilterChip(selected = pdfTextSize == size, onClick = {
                                 pdfTextSize = size
-                                printCounted = false
-                                scope.launch {
-                                    val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
-                                    pdfFacts = source
-                                    val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(size, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
-                                    result.onSuccess { printSummary = it; printCounted = true }
-                                        .onFailure { message = it.message ?: "Pages could not be counted. Close this window and open Print again." }
-                                }
+                                countPdf()
                             }, label = { Text(stringResource(R.string.v_pt, (size).toString())) })
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = joinBooks, onCheckedChange = { checked ->
                             joinBooks = checked
-                            printCounted = false
-                            scope.launch {
-                                val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
-                                pdfFacts = source
-                                val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
-                                result.onSuccess { printSummary = it; printCounted = true }
-                                    .onFailure { message = it.message ?: "Pages could not be counted. Close this window and open Print again." }
-                            }
+                            countPdf()
                         })
                         Text(stringResource(R.string.t_join_books_tables))
                     }
@@ -121,14 +107,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                         listOf(FactsPrintSelection.FINAL_70 to "Final 70", FactsPrintSelection.TABLES to "Tables", FactsPrintSelection.BOTH to "Both").forEach { (value, label) ->
                             FilterChip(selected = printSelection == value, onClick = {
                                 printSelection = value
-                                printCounted = false
-                                scope.launch {
-                                    val source = pdfFacts ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
-                                    pdfFacts = source
-                                    val result = runCatching { withContext(Dispatchers.IO) { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(source, currentHard) } }
-                                    result.onSuccess { printSummary = it; printCounted = true }
-                                        .onFailure { message = it.message ?: "Pages could not be counted. Close this window and open Print again." }
-                                }
+                                countPdf()
                             }, label = { Text(label) })
                         }
                     }
@@ -156,7 +135,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                     } else printPicker.launch(when (printSelection) { FactsPrintSelection.FINAL_70 -> "MCQ-Books-Final-70.pdf"; FactsPrintSelection.TABLES -> "MCQ-Books-Tables.pdf"; FactsPrintSelection.BOTH -> "MCQ-Books-Final-70-and-Tables.pdf" })
                 }) { Text(stringResource(R.string.t_save_pdf)) }
             },
-            dismissButton = { McqTextButton(onClick = { printOptions = false; pdfFacts = null }) { Text(stringResource(R.string.t_cancel)) } },
+            dismissButton = { McqTextButton(onClick = { printOptions = false; ui.printJob.job?.cancel(); pdfFacts = null }) { Text(stringResource(R.string.t_cancel)) } },
         )
     }
 }

@@ -1,0 +1,58 @@
+package com.mcqbooks.study.ui.facts
+
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The running page count, and the finished PDF that Save copies. */
+internal class FactsPrintJob {
+    var job: Job? = null
+    var file: File? = null
+}
+
+/**
+ * Counts pages by making the PDF once in the cache. Only one count runs: a new one stops the old one.
+ */
+internal fun FactsFrame.countPdf() {
+    val previous = ui.printJob.job
+    previous?.cancel()
+    ui.printJob.file = null
+    ui.printCounted = false
+    val size = ui.pdfTextSize
+    val selection = ui.printSelection
+    val join = ui.joinBooks
+    val face = ui.pdfFace
+    val hard = currentHard
+    ui.printJob.job = scope.launch {
+        previous?.join()
+        try {
+            val source = ui.pdfFacts
+                ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
+            ui.pdfFacts = source
+            val target = File(context.cacheDir, "facts-print.pdf")
+            val summary = withContext(Dispatchers.IO) {
+                // Only facts that have a picture are read again from the database.
+                val pictures = repo.imageIds()
+                val renderer = FactsPrintPdfRenderer(
+                    size, selection,
+                    imageLoader = { id -> if (id in pictures) repo.imageForPdf(id) else null },
+                    joinBooks = join, face = face,
+                    checkCancelled = { ensureActive() },
+                )
+                target.outputStream().use { renderer.write(source, hard, it) }
+            }
+            ui.printSummary = summary
+            ui.printJob.file = target
+            ui.printCounted = true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            ui.pdfFacts = null
+            message = error.message ?: "Pages could not be counted. Close this window and open Print again."
+        }
+    }
+}

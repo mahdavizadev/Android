@@ -102,20 +102,8 @@ internal fun FactsMenuDialogs(frame: FactsFrame) = with(frame) {
                 }
                 "Print / Save PDF" -> {
                     printOptions = true
-                    printCounted = false
-                    scope.launch {
-                        val result = runCatching {
-                            val fullFacts = withContext(Dispatchers.IO) {
-                                repo.allFactsForPdf().filterNot { it.deleted }
-                            }
-                            pdfFacts = fullFacts
-                            withContext(Dispatchers.IO) {
-                                FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = pdfFace).measure(fullFacts, currentHard)
-                            }
-                        }
-                        result.onSuccess { printSummary = it; printCounted = true }
-                            .onFailure { pdfFacts = null; message = it.message ?: "Could not calculate the PDF page count." }
-                    }
+                    pdfFacts = null
+                    countPdf()
                 }
                 "Round" -> {
                     // Advance one step when allowed; otherwise explain what is left.

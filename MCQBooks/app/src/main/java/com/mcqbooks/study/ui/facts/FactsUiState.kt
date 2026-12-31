@@ -139,6 +139,7 @@ internal class FactsUiState(private val vm: FactsReaderViewModel, initialHide: B
     var lastView by mutableStateOf("")
     /** Set from Settings; only read when a PDF is made. */
     var pdfFace: android.graphics.Typeface? = null
+    val printJob = FactsPrintJob()
 }
 
 /** Keeps the same values across a screen rebuild as before. */

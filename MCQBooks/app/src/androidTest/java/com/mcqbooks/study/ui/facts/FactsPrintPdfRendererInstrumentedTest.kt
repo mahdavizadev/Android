@@ -164,4 +164,19 @@ class FactsPrintPdfRendererInstrumentedTest {
         android.util.Log.i("FACTS_INK", report)
         assertTrue(report, results.all { it.second > 1500 })
     }
+
+    @Test
+    fun pdfPaintsShareOneFontPerWeight() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val face = factsPdfTypeface(context, com.mcqbooks.study.data.settings.AppFont.VAZIRMATN)
+        for (bold in listOf(false, true)) {
+            org.junit.Assert.assertSame(pdfTextPaint(face, bold).typeface, pdfTextPaint(face, bold).typeface)
+        }
+    }
+
+    @Test(expected = kotlinx.coroutines.CancellationException::class)
+    fun aStoppedCountEndsCleanly() {
+        FactsPrintPdfRenderer(checkCancelled = { throw kotlinx.coroutines.CancellationException() })
+            .measure(listOf(fact("a", "text", 1)), emptySet())
+    }
 }

@@ -161,3 +161,9 @@ Written from the code (version 1.14.0), not checked on a phone.
 - Done: 1-4 (cut again keeps user pictures; chosen answers kept and exported; progress file never replaces
   local text edits, plan or calendar; renamed books are found again on import).
 - Left: 5-18.
+
+## 1.29.1: slow PDF page count
+- Done: one font instance per weight; the PDF is made once (Save copies it); a new option stops the old count;
+  pictures are read only for facts that have one.
+- Left: report items 5-18.
+- Next: owner times Print on the phone; then items 9 and 5.
