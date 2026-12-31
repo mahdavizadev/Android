@@ -171,3 +171,8 @@ Written from the code (version 1.14.0), not checked on a phone.
 ## 1.29.2: empty (0 MB) PDF
 - Done: Save never writes from the empty on-screen list after a rebuild; a failed save removes the empty file.
 - Next: owner saves a PDF on the phone and opens it; then report items 9 and 5.
+
+## 1.29.3: exam pictures (report item 9)
+- Done: 9 (same picture name in two banks, or in a restored backup, no longer mixes pictures).
+  Pictures already replaced come back when that bank ZIP is imported again.
+- Left: 5-8, 10-18. Next: 5.

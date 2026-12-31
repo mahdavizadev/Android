@@ -3,6 +3,7 @@ package com.mcqbooks.study.data.exam
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.zip.ZipEntry
@@ -42,6 +43,8 @@ private fun parseQ(o: JsonObject): Q {
         strings(o.arr("stem_images")), options, correct, o.str("explanation"),
         strings(o.arr("explanation_images")), o.str("review_note"))
 }
+
+private val ADDED_MARK = Regex("~[0-9a-f]{12}(?=\\.|$)")
 
 /** All exam data, kept in its own folder so the books database is never touched. */
 class ExamStore(private val dir: File) {
@@ -88,25 +91,26 @@ class ExamStore(private val dir: File) {
         val source = root.str("source_file").ifBlank { "bank" }
         val errors = mutableListOf<String>()
         val good = LinkedHashMap<String, Q>()
+        val names = keepImages(staged)
         root.arr("questions").forEachIndexed { i, el ->
             runCatching {
-                val q = parseQ(el.jsonObject)
+                // A ZIP without the pictures keeps the ones this question already had.
+                val earlier = cache[el.jsonObject.str("id")]?.let { old ->
+                    (old.stemImages + old.explanationImages).map { it.substringAfterLast('/') }.associateBy { it.replace(ADDED_MARK, "") }
+                }.orEmpty()
+                val o = renameImages(el.jsonObject, earlier + names)
+                val q = parseQ(o)
                 require(q.id !in good) { "duplicate id ${q.id}" }
-                val missing = (q.stemImages + q.explanationImages).filter {
-                    !File(staged, it.substringAfterLast('/')).exists() && !image(it).exists()
-                }
+                val missing = (q.stemImages + q.explanationImages).filter { !image(it).exists() }
                 require(missing.isEmpty()) { "missing image $missing" }
                 good[q.id] = q
-                raw[q.id] = el.jsonObject
+                raw[q.id] = o
                 cache[q.id] = q
             }.onFailure { errors += "Question ${i + 1}: ${it.message}" }
         }
         root.str("expected_count").toIntOrNull()?.let {
             if (it != good.size) errors += "Expected $it questions, ${good.size} are valid"
         }
-        File(dir, "images").mkdirs()
-        staged.listFiles()?.forEach { it.copyTo(image(it.name), overwrite = true) }
-        staged.deleteRecursively()
         if (!asExam) pool += good.keys
         else if (list.none { it.readyMade && it.name == source }) {
             val ids = good.values.filter { it.correct != null }.sortedBy { it.number }.map { it.id }
@@ -117,6 +121,38 @@ class ExamStore(private val dir: File) {
         flush()
         return Report(source, good.values.groupingBy { it.subject }.eachCount(), errors)
     }
+
+    /**
+     * Moves staged pictures into images/. A picture never replaces a different one that has the same
+     * name: it gets its own name. Returns the name in the ZIP to the name it was stored under.
+     */
+    private fun keepImages(staged: File): Map<String, String> {
+        File(dir, "images").mkdirs()
+        val names = HashMap<String, String>()
+        staged.listFiles()?.forEach { file ->
+            var target = image(file.name)
+            if (target.exists() && !target.readBytes().contentEquals(file.readBytes())) {
+                val mark = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+                    .take(6).joinToString("") { "%02x".format(it) }
+                val type = if (file.extension.isEmpty()) "" else "." + file.extension
+                target = image(file.nameWithoutExtension + "~" + mark + type)
+            }
+            if (!target.exists()) file.copyTo(target)
+            names[file.name] = target.name
+        }
+        staged.deleteRecursively()
+        return names
+    }
+
+    /** The question with its picture paths pointing at the stored names. */
+    private fun renameImages(o: JsonObject, names: Map<String, String>) = JsonObject(
+        o + listOf("stem_images", "explanation_images").filter { it in o }.associateWith { key ->
+            array(strings(o.arr(key)).map { path ->
+                val name = path.substringAfterLast('/')
+                path.removeSuffix(name) + (names[name] ?: name)
+            })
+        },
+    )
 
     private fun nextId() = maxOf(System.currentTimeMillis(), (list.maxOfOrNull { it.id } ?: 0) + 1)
 
@@ -271,10 +307,10 @@ class ExamStore(private val dir: File) {
         val questions = bank?.let { text -> Json.parseToJsonElement(text).jsonArray.map { it.jsonObject to parseQ(it.jsonObject) } }.orEmpty()
         val exams = root.arr("exams").map { readExam(it.jsonObject) }
 
-        File(dir, "images").mkdirs()
-        staged.listFiles()?.forEach { if (!image(it.name).exists()) it.copyTo(image(it.name)) }
-        staged.deleteRecursively()
-        questions.forEach { (o, q) -> if (q.id !in cache) { raw[q.id] = o; cache[q.id] = q } }
+        val names = keepImages(staged)
+        questions.forEach { (o, q) ->
+            if (q.id !in cache) renameImages(o, names).let { raw[q.id] = it; cache[q.id] = parseQ(it) }
+        }
         pool += strings(root.arr("pool"))
         used += strings(root.arr("used"))
         var changed = 0
