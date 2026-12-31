@@ -49,6 +49,7 @@ import com.mcqbooks.study.data.session.StarHistorySort
 import com.mcqbooks.study.data.session.StudyPick
 import com.mcqbooks.study.data.session.allQuestions
 import com.mcqbooks.study.data.session.isAll
+import com.mcqbooks.study.data.session.keptChoice
 import com.mcqbooks.study.data.session.chaptersToText
 import com.mcqbooks.study.data.session.coverageOf
 import com.mcqbooks.study.data.session.sessionIds
@@ -70,10 +71,12 @@ fun SessionSheet(
     val roundNumber = current?.roundNumber ?: 1
     val doneIds = current?.doneIds.orEmpty()
 
-    var optionsKey by rememberSaveable(chaptersToText(chapters)) { mutableStateOf<String?>(null) }
+    var savedKey by rememberSaveable(chaptersToText(chapters)) { mutableStateOf<String?>(null) }
+    // Android can give back the choice saved by another chapter's sheet: never use that one.
+    val optionsKey = keptChoice(savedKey, chapters)
     var showMore by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(chapters) {
-        if (optionsKey != null) return@LaunchedEffect
+        if (keptChoice(savedKey, chapters) != null) return@LaunchedEffect
         val events = viewModel.starEvents(bookId)
         fun usable(choice: SessionOptions) =
             sessionIds(questions, events, doneIds, choice.copy(roundNumber = roundNumber), seed = 0L).isNotEmpty()
@@ -85,7 +88,7 @@ fun SessionSheet(
                 .firstOrNull(::usable)
             ?: base.allQuestions()
         showMore = chosen.pick == StudyPick.RANDOM || (chosen.pick == StudyPick.FILTERS && !chosen.isAll)
-        optionsKey = chosen.key()
+        savedKey = chosen.key()
     }
     val key = optionsKey ?: return
     val options = SessionOptions.fromKey(key).copy(roundNumber = roundNumber)
@@ -116,10 +119,16 @@ fun SessionSheet(
     val coverage = remember(questions, doneIds) { coverageOf(questions, chapters, doneIds) }
 
     fun change(new: SessionOptions) {
-        optionsKey = new.key()
+        savedKey = new.key()
     }
     /** Touching any filter means the next session comes from the filters. */
     fun filter(new: SessionOptions) = change(new.copy(pick = StudyPick.FILTERS))
+
+    /** Opens the questions and forgets this choice, so the next sheet chooses again. */
+    fun study(sessionKey: String) {
+        savedKey = null
+        onStudy(sessionKey)
+    }
 
     McqBottomSheet(
         onDismissRequest = onDismiss,
@@ -151,7 +160,7 @@ fun SessionSheet(
                 resume?.let { saved ->
                     // Resuming keeps the saved list and order, even if the choices now match differently.
                     McqOutlinedButton(
-                        onClick = { onStudy(saved.key) },
+                        onClick = { study(saved.key) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.v_resume, (pickName(saved.options)).toString(), (saved.position).toString(), (saved.size).toString())) }
                 }
@@ -344,7 +353,7 @@ fun SessionSheet(
                 ) {
                     val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     McqButton(
-                        onClick = { viewModel.start(bookId, options, onStudy) },
+                        onClick = { viewModel.start(bookId, options, ::study) },
                         enabled = count > 0,
                         modifier = buttonModifier,
                     ) { Text(stringResource(R.string.v_start, (count).toString()), style = MaterialTheme.typography.titleMedium) }

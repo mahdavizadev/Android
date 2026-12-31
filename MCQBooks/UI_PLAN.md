@@ -197,3 +197,8 @@ Written from the code (version 1.14.0), not checked on a phone.
   books), and Accept keeps the warning away after import or "Cut again". Accept marks are not in the progress file.
   Edits made on that screen before 1.29.7 are only kept after they are saved again.
 - Left: 8, 10-17. Next: 8.
+
+## 1.29.8: a new chapter opened the last chapter's questions (owner's report, 31 Dec)
+- Fixed: after studying, the study options of the next chapter tapped could still hold the choice of the chapter before.
+  Found by reading the code; not checked on a phone.
+- Left: 8, 10-17.

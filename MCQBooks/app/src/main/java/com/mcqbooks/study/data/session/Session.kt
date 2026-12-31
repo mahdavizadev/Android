@@ -87,6 +87,10 @@ fun SessionOptions.allQuestions(): SessionOptions = SessionOptions(
 
 val SessionOptions.isAll: Boolean get() = this == allQuestions()
 
+/** [saved] when it is a choice for exactly these chapters, else null. */
+fun keptChoice(saved: String?, chapters: Set<Int>): String? =
+    saved?.takeIf { SessionOptions.fromKey(it).chapters == chapters }
+
 fun chaptersToText(chapters: Set<Int>): String = chapters.sorted().joinToString(",")
 
 fun chaptersFromText(text: String): Set<Int> =
