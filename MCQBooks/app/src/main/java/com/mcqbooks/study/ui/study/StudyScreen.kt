@@ -1,5 +1,8 @@
 package com.mcqbooks.study.ui.study
 
+import com.mcqbooks.study.McqApp
+import com.mcqbooks.study.data.exam.ExamStars
+import com.mcqbooks.study.data.importer.libraryDir
 import com.mcqbooks.study.ui.common.McqButton
 import com.mcqbooks.study.ui.common.McqFilledTonalButton
 import com.mcqbooks.study.ui.common.McqTextButton
@@ -827,9 +830,12 @@ private fun QuestionPage(
                 .fillMaxWidth()
                 .background(Color.White),
         ) {
-            val textQuestion = question.imagePath?.takeIf { it.startsWith("images/text_") && it.endsWith(".png") }
+            val examQuestion = question.imagePath?.startsWith("exam_stars/") == true
+            val textQuestion = question.imagePath
+                ?.takeIf { (it.startsWith("images/text_") || examQuestion) && it.endsWith(".png") }
                 ?.let { File(bookDir, it.removeSuffix(".png") + ".json") }
-            if (textQuestion != null && (textQuestion.isFile || File(bookDir, "questions_answers.json").isFile)) {
+            val app = LocalContext.current.applicationContext as McqApp
+            if (textQuestion != null && (examQuestion || textQuestion.isFile || File(bookDir, "questions_answers.json").isFile)) {
                 TextQuestionContent(
                     sidecar = textQuestion,
                     questionId = question.questionId,
@@ -840,6 +846,14 @@ private fun QuestionPage(
                     answerRevealed = revealed,
                     onOptionSelected = onOptionSelected,
                     onHasOptions = onHasOptions,
+                    // Exam questions starred by older versions have no text file, or one without options.
+                    prepare = {
+                        if (examQuestion) runCatching {
+                            app.exams.question(question.questionId.removePrefix("exam_"))?.let { q ->
+                                ExamStars(app.database, libraryDir(app), app.exams::image).repair(question, bookDir, q)
+                            }
+                        }
+                    },
                     fallback = {
                         BookImage(
                             file = question.imagePath?.let { File(bookDir, it) },
@@ -857,7 +871,7 @@ private fun QuestionPage(
                 )
             }
         }
-        val structuredTextQuestion = question.imagePath?.startsWith("images/text_") == true
+        val structuredTextQuestion = question.imagePath?.let { it.startsWith("images/text_") || it.startsWith("exam_stars/") } == true
         AnimatedVisibility(
             visible = revealed && !(structuredTextQuestion && hasOptions == true && !question.answerLabel.isNullOrBlank() && question.answerImagePath == null),
             enter = slideInVertically(spring<IntOffset>(stiffness = Spring.StiffnessMediumLow)) { it / 3 } +

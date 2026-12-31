@@ -30,9 +30,9 @@ fun deleteTextQuestionNumber(
     }.sortedWith(compareBy<TextQuestionNumber>({ it.number }, { it.qid }))
 }
 
-/** The image-based crop warning has no meaning for generated text-question cards. */
+/** The image-based crop warning has no meaning for generated text-question or exam cards. */
 fun shouldShowCropWarning(imagePath: String?): Boolean =
-    imagePath?.startsWith("images/text_") != true
+    imagePath == null || !(imagePath.startsWith("images/text_") || imagePath.startsWith("exam_stars/"))
 
 data class TextRow(val qid: String, val chapter: Int, val number: Int, val position: Int, val removed: Boolean)
 

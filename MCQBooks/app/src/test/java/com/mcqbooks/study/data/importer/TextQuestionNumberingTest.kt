@@ -40,6 +40,7 @@ class TextQuestionNumberingTest {
 
     @Test fun textQuestionImagesNeverShowCropWarning() {
         assertFalse(shouldShowCropWarning("images/text_manual.png"))
+        assertFalse(shouldShowCropWarning("exam_stars/q1.png"))
         assertTrue(shouldShowCropWarning("images/page_001.png"))
     }
 

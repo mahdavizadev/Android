@@ -1,5 +1,10 @@
 package com.mcqbooks.study.ui.study
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
+import com.mcqbooks.study.data.exam.answerKey
+import com.mcqbooks.study.data.exam.isExamStar
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.style.TextAlign
@@ -46,6 +51,7 @@ private data class DisplayQuestion(
     val stem: String,
     val options: List<DisplayOption>,
     val source: String,
+    val pictures: List<File> = emptyList(),
 )
 
 internal fun QuestionTextSize.questionSp(): Float = when (this) {
@@ -72,12 +78,17 @@ internal fun TextQuestionContent(
     answerRevealed: Boolean = false,
     onOptionSelected: (String, Boolean) -> Unit = { _, _ -> },
     onHasOptions: (Boolean) -> Unit = {},
+    /** Runs before the text is read, to create a missing text file. */
+    prepare: suspend () -> Unit = {},
     fallback: @Composable () -> Unit,
 ) {
     var question by remember(sidecar, questionId) { mutableStateOf<DisplayQuestion?>(null) }
     var loaded by remember(sidecar, questionId) { mutableStateOf(false) }
     LaunchedEffect(sidecar, questionId, bookDir) {
-        question = withContext(Dispatchers.IO) { readQuestion(sidecar, bookDir, questionId) }
+        question = withContext(Dispatchers.IO) {
+            prepare()
+            readQuestion(sidecar, bookDir, questionId)
+        }
         loaded = true
         onHasOptions(question?.options?.isNotEmpty() == true)
     }
@@ -137,9 +148,18 @@ internal fun TextQuestionContent(
                 }
             }
 
+            value.pictures.forEach { picture ->
+                Box(Modifier.fillMaxWidth().background(Color.White)) {
+                    BookImage(file = picture, decodeWidth = LocalWindowInfo.current.containerSize.width.coerceAtLeast(1) * 2)
+                }
+            }
+
             value.options.forEach { option ->
                 val status = MaterialTheme.status
-                val isCorrect = correctAnswerLabel.matchesOption(option.label)
+                // Exam questions number their options 1-4; their saved answer may also carry the text.
+                val isCorrect = if (option.label.all(Char::isDigit)) {
+                    answerKey(correctAnswerLabel, value.options.map { it.label }) == option.label
+                } else correctAnswerLabel.matchesOption(option.label)
                 val isSelected = selectedOptionLabel == option.label
                 val showCorrect = (answerRevealed || selectedOptionLabel != null) && isCorrect
                 val showWrong = isSelected && !isCorrect && hasKey
@@ -284,13 +304,21 @@ private fun readQuestion(sidecar: File, bookDir: File, questionId: String): Disp
                 if (label.isNotBlank() && text.isNotBlank()) add(DisplayOption(label, text))
             }
         }
+        val list = root.optJSONArray("pictures")
+        val pictures = (0 until (list?.length() ?: 0)).map { File(bookDir, list!!.getString(it)) }
+        val source = root.optString("source")
         DisplayQuestion(
             number = root.optInt("number", 1),
             chapterTitle = root.optString("chapter_title"),
             stem = root.optString("question"),
             options = options,
-            source = root.optString("source"),
-        ).takeIf { it.stem.isNotBlank() }
+            // An exam question's source is only its id in the bank.
+            source = if (isExamStar(questionId) && source == questionId.removePrefix("exam_")) "" else source,
+            pictures = pictures,
+        ).takeIf {
+            // With a picture missing, or no options, the saved picture of an exam question shows more.
+            it.stem.isNotBlank() && pictures.all(File::isFile) && (!isExamStar(questionId) || options.isNotEmpty())
+        }
     }.getOrNull()
     return fromSidecar ?: MarkdownQuestionCache.find(bookDir, questionId)
 }

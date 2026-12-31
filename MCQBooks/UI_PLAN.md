@@ -226,3 +226,9 @@ Written from the code (version 1.14.0), not checked on a phone.
   same number as Jump and Odd/Even. A one-time fix at the first start gives existing books those numbers back and
   moves older recovered questions from the chapter start to their place. No database schema change.
 - Left: 10, 15-17. Next: 16.
+
+## 1.29.14: questions starred from exams (report item 16)
+- Done: 16. They show as text with options you can tap, with their pictures. A star from an older version that is only
+  a picture is turned into text from the exam bank when it is opened; without the bank it stays a picture.
+- Left: 10, 15, 17 (not asked for).
+- Noticed, not fixed: questions added by search recovery or AI from Settings still show as pictures.
