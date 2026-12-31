@@ -2,6 +2,7 @@ package com.mcqbooks.study.data.progress
 
 import com.mcqbooks.study.data.db.ORIGIN_MANUAL
 import com.mcqbooks.study.data.db.QuestionEntity
+import com.mcqbooks.study.data.exam.isExamStar
 import java.io.File
 import java.util.Base64
 import kotlinx.serialization.json.Json
@@ -71,10 +72,14 @@ internal fun restoredRow(bookId: Long, bookDir: File, saved: AddedQuestion, exis
     val answerImage = saved.answerImage?.let { path -> bytes(path)?.let { keepFile(bookDir, path, it) } }
     saved.files.keys.filter { it != saved.image && it != sidecarOf(saved.image) && it != saved.answerImage }
         .forEach { path -> if (!File(bookDir, path).exists()) bytes(path)?.let { keepFile(bookDir, path, it) } }
+    // Text books keep the number on the card. An exam question has none there.
+    val card = if (isExamStar(saved.id)) null else bytes(sidecarOf(saved.image))?.let { text ->
+        runCatching { ((Json.parseToJsonElement(text.decodeToString()) as JsonObject)["number"] as JsonPrimitive).content.toInt() }.getOrNull()
+    }?.takeIf { it > 0 }
     val base = existing ?: QuestionEntity(
         bookId = bookId, questionId = saved.id, chapter = saved.chapter,
-        // A large number puts it at the end of its chapter in text books until they are renumbered.
-        number = 1_000_000, position = 1_000_000,
+        // Without a number, renumbering puts it after the last one of its chapter.
+        number = card ?: 1_000_000, position = 1_000_000,
         imagePath = image, answerLabel = saved.answer, answerImagePath = answerImage, flagsJson = saved.flags,
     )
     return base.copy(

@@ -66,6 +66,8 @@ internal fun TextQuestionContent(
     questionId: String,
     bookDir: File,
     textSize: QuestionTextSize,
+    /** The number Jump and Odd / Even use, so the card shows the same one. */
+    number: Int = 0,
     correctAnswerLabel: String? = null,
     answerRevealed: Boolean = false,
     onOptionSelected: (String, Boolean) -> Unit = { _, _ -> },
@@ -117,7 +119,7 @@ internal fun TextQuestionContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = listOf("Question ${value.number}", value.chapterTitle)
+                        text = listOf("Question ${if (number > 0) number else value.number}", value.chapterTitle)
                             .filter { it.isNotBlank() }
                             .joinToString(" · "),
                         color = colors.onSurfaceVariant,

@@ -835,6 +835,7 @@ private fun QuestionPage(
                     questionId = question.questionId,
                     bookDir = bookDir,
                     textSize = questionTextSize,
+                    number = question.number,
                     correctAnswerLabel = question.answerLabel,
                     answerRevealed = revealed,
                     onOptionSelected = onOptionSelected,

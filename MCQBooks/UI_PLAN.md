@@ -220,3 +220,9 @@ Written from the code (version 1.14.0), not checked on a phone.
 - Done: 11. A question added by search recovery or AI (Settings) gets its real number. A missing number takes it;
   if the number is taken, only the cards up to the next missing number move up and are redrawn.
 - Left: 10, 12, 15-17. Next: 12.
+
+## 1.29.13: text book card numbers (report item 12)
+- Done: 12. Text books keep the numbers printed on their cards (missing numbers stay missing); the card shows the
+  same number as Jump and Odd/Even. A one-time fix at the first start gives existing books those numbers back and
+  moves older recovered questions from the chapter start to their place. No database schema change.
+- Left: 10, 15-17. Next: 16.

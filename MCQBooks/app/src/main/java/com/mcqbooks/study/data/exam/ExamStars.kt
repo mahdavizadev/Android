@@ -50,7 +50,7 @@ class ExamStars(private val db: AppDatabase, private val libraryDir: File, priva
             val all = dao.allForBook(bookId)
             row = QuestionEntity(
                 bookId = bookId, questionId = id, chapter = EXAM_CHAPTER,
-                number = all.count { it.chapter == EXAM_CHAPTER } + 1,
+                number = (all.filter { it.chapter == EXAM_CHAPTER }.maxOfOrNull { it.number } ?: 0) + 1,
                 position = (all.maxOfOrNull { it.position } ?: 0) + 1,
                 imagePath = "exam_stars/$name.png", answerLabel = q.correct?.toString(),
                 answerImagePath = if (explained) "exam_stars/${name}_answer.png" else null,

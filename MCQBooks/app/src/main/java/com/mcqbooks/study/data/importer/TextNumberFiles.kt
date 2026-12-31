@@ -1,6 +1,9 @@
 package com.mcqbooks.study.data.importer
 
+import android.content.Context
+import androidx.room.withTransaction
 import com.mcqbooks.study.data.db.AppDatabase
+import com.mcqbooks.study.data.db.ORIGIN_MANUAL
 import com.mcqbooks.study.data.repo.flagsFromJson
 import java.io.File
 import org.json.JSONArray
@@ -77,5 +80,28 @@ private fun sidecarOptionsFor(dir: File, image: String): List<Pair<String, Strin
     val array = json.optJSONArray("options") ?: return emptyList()
     return (0 until array.length()).mapNotNull { index ->
         array.optJSONObject(index)?.let { it.optString("label") to it.optString("text") }
+    }
+}
+
+private fun cardNumber(dir: File, image: String, questionId: String): Int? = runCatching {
+    val json = JSONObject(File(dir, image.removeSuffix(".png") + ".json").readText(Charsets.UTF_8))
+    json.optInt("number").takeIf { json.optString("qid") == questionId }
+}.getOrNull()
+
+/** Run once after the update: gives every text book back the numbers its cards show. */
+internal suspend fun repairTextNumbers(context: Context, database: AppDatabase) {
+    database.bookDao().all().filter { it.style == "text" }.forEach { book ->
+        val dir = File(libraryDir(context), book.dirName)
+        val dao = database.questionDao()
+        val rows = dao.allForBook(book.id)
+        val changes = numbersFromCards(rows.map { row ->
+            CardRow(
+                row.questionId, row.chapter, row.number, row.sortKey, row.removed, row.origin == ORIGIN_MANUAL,
+                row.imagePath?.let { cardNumber(dir, it, row.questionId) },
+            )
+        })
+        database.withTransaction {
+            rows.forEach { row -> changes[row.questionId]?.let { dao.setNumbering(book.id, row.questionId, it, row.position) } }
+        }
     }
 }
