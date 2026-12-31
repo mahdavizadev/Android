@@ -27,4 +27,13 @@ class FactsReviewRulesTest {
     @Test fun pageCountsReadKitFile() {
         assertEquals(mapOf(1 to 223, 23 to 410), parsePageCounts("\uFEFF# book-number pages\r\n1 223\r\n23 410\r\n99 5\r\n"))
     }
+
+    @Test fun algorithmLinesAreSplitOffInOrder() {
+        fun line(id: String, text: String) = com.mcqbooks.study.data.db.FactEntity(
+            id, "b", "t", 1, text, 1, "other", "", "", "", "", true, false, null, null, "{}", false, 0L, 0L,
+        )
+        val (algorithms, others) = splitAlgorithms(listOf(line("a", "x #alg"), line("b", "#algae"), line("c", "y #alg #2")))
+        org.junit.Assert.assertEquals(listOf("a", "c"), algorithms.map { it.id })
+        org.junit.Assert.assertEquals(listOf("b"), others.map { it.id })
+    }
 }

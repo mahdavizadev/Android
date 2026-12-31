@@ -101,3 +101,6 @@
 
 ## 1.22.0: question screen (30 Dec 2026)
 - Step 9 of the design plan. Practice runs never change saved results. Test added: StudyRulesTest. Green build run 385. Not checked on a phone.
+
+## 1.29.17: algorithms at the end of the PDF (31 Dec 2026)
+- Print / Save PDF has "Algorithms together at the end" (off by default). #alg lines move (not copy) to a last section in book order. Not tested on a phone.

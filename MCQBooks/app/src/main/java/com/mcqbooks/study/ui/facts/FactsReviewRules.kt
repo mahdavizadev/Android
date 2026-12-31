@@ -1,5 +1,6 @@
 package com.mcqbooks.study.ui.facts
 
+import com.mcqbooks.study.data.facts.displayText
 import com.mcqbooks.study.data.db.FactEntity
 
 /**
@@ -70,3 +71,9 @@ internal fun screenOrderKey(facts: List<FactEntity>): Long {
     }
     return key
 }
+
+private val algorithmLabel = Regex("#alg(?![A-Za-z0-9_])")
+
+/** The #alg lines first, then all other lines. Both keep their order. */
+internal fun splitAlgorithms(facts: List<FactEntity>): Pair<List<FactEntity>, List<FactEntity>> =
+    facts.partition { algorithmLabel.containsMatchIn(it.displayText()) }

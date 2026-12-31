@@ -24,6 +24,7 @@ internal fun FactsFrame.countPdf() {
     val selection = ui.printSelection
     val join = ui.joinBooks
     val face = ui.pdfFace
+    val algorithms = ui.algorithmsAtEnd
     val hard = currentHard
     ui.printJob.job = scope.launch {
         previous?.join()
@@ -54,6 +55,7 @@ internal fun FactsFrame.countPdf() {
                     joinBooks = join, face = face,
                     checkCancelled = { ensureActive() },
                     starred = starred,
+                    algorithmsAtEnd = algorithms,
                 )
                 val result = part.outputStream().use { renderer.write(source, hard, it) }
                 // Only a complete file gets the name that Save reads.

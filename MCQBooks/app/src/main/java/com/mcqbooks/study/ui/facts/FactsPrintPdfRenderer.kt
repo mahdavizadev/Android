@@ -26,6 +26,7 @@ import java.io.OutputStream
 import kotlin.math.max
 import kotlin.math.min
 import java.util.Locale
+import com.mcqbooks.study.data.plan.bookNameOrder
 
 internal enum class FactsPrintSelection { FINAL_70, TABLES, BOTH }
 
@@ -41,6 +42,8 @@ internal class FactsPrintPdfRenderer(
     /** Throws when a newer page count replaces this one. */
     private val checkCancelled: () -> Unit = {},
     private val starred: List<StarredPrint> = emptyList(),
+    /** Move the #alg lines to their own section at the very end, in book order. */
+    private val algorithmsAtEnd: Boolean = false,
 ) {
     init { require(textSizePt in 7..11) }
 
@@ -72,32 +75,9 @@ internal class FactsPrintPdfRenderer(
         val lines = final70PdfFacts(facts)
         val cells = final70PdfTableCells(facts)
 
-        if (selection != FactsPrintSelection.TABLES) {
-            lines.groupBy { it.book }.forEach { (book, bookFacts) ->
-                cursor.clearChapter()
-                cursor.columnText(embeddedBidiText(book), book, textSizePt + 3f, true, 3f)
-                val chapters = bookFacts.groupBy { it.chapter }.entries.sortedWith(
-                    compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
-                )
-                chapters.forEach { (chapter, chapterFacts) ->
-                    cursor.chapter(book, chapter)
-                    val title = chapterFacts.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
-                    cursor.columnText(embeddedBidiText(if (chapter == 0) "Facts" else if (title.isBlank()) "Chapter $chapter" else "Chapter $chapter: $title"), book, textSizePt + 1f, true, 2f, band = true)
-                    var topic: String? = null
-                    var number = 1
-                    chapterFacts.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).forEach { fact ->
-                        checkCancelled()
-                        if (topic != fact.topic) {
-                            cursor.topicHeading(fact.topic, fact.page, book, textSizePt - .5f, 1f)
-                            topic = fact.topic
-                        }
-                        val prefix = (if (fact.id in hardIds) "▲ " else "") + "★".repeat(fact.displayStars().coerceIn(1, 3)) + "  "
-                        cursor.fact(number++, prefix + fact.displayText(), book)
-                        drawImage(cursor, fact, book, false)
-                    }
-                }
-            }
-        }
+        val (algorithms, others) =
+            if (algorithmsAtEnd) splitAlgorithms(lines) else emptyList<FactEntity>() to lines
+        if (selection != FactsPrintSelection.TABLES) drawLines(cursor, others.groupBy { it.book }, hardIds)
 
         val finalPages = cursor.pageCount
         val finalBookPages = cursor.bookPages()
@@ -130,10 +110,49 @@ internal class FactsPrintPdfRenderer(
         }
         val tableEnd = cursor.pageCount
         if (starred.isNotEmpty()) drawStarred(cursor)
+        val starredEnd = cursor.pageCount
+        var bookPages = finalBookPages
+        var chapterPages = finalChapterPages
+        if (selection != FactsPrintSelection.TABLES && algorithms.isNotEmpty()) {
+            cursor.clearChapter()
+            cursor.columnsHere()
+            cursor.columnText("Algorithms", algorithms.first().book, textSizePt + 3f, true, 3f)
+            cursor.startExtraCount()
+            drawLines(cursor, algorithms.groupBy { it.book }.toSortedMap(bookNameOrder), hardIds)
+            bookPages = cursor.addExtraBookPages(finalBookPages)
+            chapterPages = cursor.addExtraChapterPages(finalChapterPages)
+        }
         cursor.finish()
         val tablePages = (tableEnd - finalPages).coerceAtLeast(0)
-        val linePages = if (selection == FactsPrintSelection.TABLES) 0 else finalPages
-        return FactsFinal70PdfSummary(cursor.pageCount, finalBookPages, finalChapterPages, linePages, tablePages, cursor.bookPages(), cursor.pageCount - tableEnd)
+        val linePages = if (selection == FactsPrintSelection.TABLES) 0 else finalPages + (cursor.pageCount - starredEnd)
+        return FactsFinal70PdfSummary(cursor.pageCount, bookPages, chapterPages, linePages, tablePages, cursor.bookPages(), starredEnd - tableEnd)
+    }
+
+    private fun drawLines(cursor: Cursor, books: Map<String, List<FactEntity>>, hardIds: Set<String>) {
+        books.forEach { (book, bookFacts) ->
+            cursor.clearChapter()
+            cursor.columnText(embeddedBidiText(book), book, textSizePt + 3f, true, 3f)
+            val chapters = bookFacts.groupBy { it.chapter }.entries.sortedWith(
+                compareBy({ e -> e.value.minOfOrNull { it.page } ?: Int.MAX_VALUE }, { it.key })
+            )
+            chapters.forEach { (chapter, chapterFacts) ->
+                cursor.chapter(book, chapter)
+                val title = chapterFacts.firstOrNull { it.chapterTitle.isNotBlank() }?.chapterTitle.orEmpty()
+                cursor.columnText(embeddedBidiText(if (chapter == 0) "Facts" else if (title.isBlank()) "Chapter $chapter" else "Chapter $chapter: $title"), book, textSizePt + 1f, true, 2f, band = true)
+                var topic: String? = null
+                var number = 1
+                chapterFacts.sortedWith(compareBy<FactEntity>({ it.page }, { it.sortOrder }, { it.id })).forEach { fact ->
+                    checkCancelled()
+                    if (topic != fact.topic) {
+                        cursor.topicHeading(fact.topic, fact.page, book, textSizePt - .5f, 1f)
+                        topic = fact.topic
+                    }
+                    val prefix = (if (fact.id in hardIds) "▲ " else "") + "★".repeat(fact.displayStars().coerceIn(1, 3)) + "  "
+                    cursor.fact(number++, prefix + fact.displayText(), book)
+                    drawImage(cursor, fact, book, false)
+                }
+            }
+        }
     }
 
     /** Questions in two columns, then all the answers from a new page, so they do not give it away. */
@@ -271,7 +290,19 @@ internal class FactsPrintPdfRenderer(
             lastBook = book
             books.getOrPut(book) { linkedSetOf() }.add(pageCount)
             activeChapter?.let { chapters.getOrPut(it) { linkedSetOf() }.add(pageCount) }
+            if (countExtra) {
+                extraBooks.getOrPut(book) { linkedSetOf() }.add(pageCount)
+                activeChapter?.let { extraChapters.getOrPut(it) { linkedSetOf() }.add(pageCount) }
+            }
         }
+        private var countExtra = false
+        private val extraBooks = linkedMapOf<String, MutableSet<Int>>()
+        private val extraChapters = linkedMapOf<String, MutableSet<Int>>()
+        fun startExtraCount() { countExtra = true }
+        fun addExtraBookPages(base: Map<String, Int>) = added(base, extraBooks)
+        fun addExtraChapterPages(base: Map<String, Int>) = added(base, extraChapters)
+        private fun added(base: Map<String, Int>, extra: Map<String, Set<Int>>) =
+            (base.keys + extra.keys).associateWith { (base[it] ?: 0) + (extra[it]?.size ?: 0) }
         fun bookPages() = books.mapValues { it.value.size }
         fun chapterPages() = chapters.mapValues { it.value.size }
         fun clearChapter() { activeChapter = null }

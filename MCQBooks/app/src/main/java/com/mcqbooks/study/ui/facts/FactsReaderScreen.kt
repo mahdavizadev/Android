@@ -112,6 +112,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
     var pdfTextSize by ui::pdfTextSize
     var printSelection by ui::printSelection
     var joinBooks by ui::joinBooks
+    var algorithmsAtEnd by ui::algorithmsAtEnd
     var printCounted by ui::printCounted
     var printSummary by ui::printSummary
     var pdfFacts by ui::pdfFacts
@@ -387,7 +388,7 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
                         savePdf(countedPdf(context.cacheDir), out) { spare ->
                             // Read from the database: after a screen rebuild the list on screen is still empty.
                             val facts = repo.allFactsForPdf().filterNot { it.deleted }
-                            spare.outputStream().use { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = factsPdfTypeface(context, appFont)).write(facts, currentHard, it) }
+                            spare.outputStream().use { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = factsPdfTypeface(context, appFont), algorithmsAtEnd = algorithmsAtEnd).write(facts, currentHard, it) }
                         }
                     }
                 }

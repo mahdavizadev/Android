@@ -103,6 +103,13 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                         })
                         Text(stringResource(R.string.t_join_books_tables))
                     }
+                    if (printSelection != FactsPrintSelection.TABLES) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = ui.algorithmsAtEnd, onCheckedChange = { checked ->
+                            ui.algorithmsAtEnd = checked
+                            countPdf()
+                        })
+                        Text(stringResource(R.string.t_algorithms_at_end))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(FactsPrintSelection.FINAL_70 to "Final 70", FactsPrintSelection.TABLES to "Tables", FactsPrintSelection.BOTH to "Both").forEach { (value, label) ->
                             FilterChip(selected = printSelection == value, onClick = {

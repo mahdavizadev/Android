@@ -104,6 +104,7 @@ internal class FactsUiState(private val vm: FactsReaderViewModel, initialHide: B
     var pdfTextSize by mutableIntStateOf(8)
     var printSelection by mutableStateOf(FactsPrintSelection.BOTH)
     var joinBooks by mutableStateOf(false)
+    var algorithmsAtEnd by mutableStateOf(false)
     var printCounted by mutableStateOf(false)
     var printOptions by mutableStateOf(false)
     var printSummary by mutableStateOf(FactsFinal70PdfSummary(0, emptyMap(), emptyMap()))
@@ -170,6 +171,7 @@ internal fun factsUiSaver(create: () -> FactsUiState) = listSaver<FactsUiState, 
         it.fromTablesView,
         it.revealId,
         it.lastView,
+        it.algorithmsAtEnd,
     ) },
     restore = { v -> create().also {
         it.includeRows = v[0] as Boolean
@@ -197,5 +199,6 @@ internal fun factsUiSaver(create: () -> FactsUiState) = listSaver<FactsUiState, 
         it.fromTablesView = v[22] as Boolean
         it.revealId = v[23] as String?
         it.lastView = v[24] as String
+        it.algorithmsAtEnd = v[25] as Boolean
     } },
 )
