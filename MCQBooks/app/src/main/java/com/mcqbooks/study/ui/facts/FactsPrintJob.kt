@@ -8,10 +8,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The running page count, and the finished PDF that Save copies. */
+/** The running page count. */
 internal class FactsPrintJob {
     var job: Job? = null
-    var file: File? = null
 }
 
 /**
@@ -20,7 +19,6 @@ internal class FactsPrintJob {
 internal fun FactsFrame.countPdf() {
     val previous = ui.printJob.job
     previous?.cancel()
-    ui.printJob.file = null
     ui.printCounted = false
     val size = ui.pdfTextSize
     val selection = ui.printSelection
@@ -33,8 +31,11 @@ internal fun FactsFrame.countPdf() {
             val source = ui.pdfFacts
                 ?: withContext(Dispatchers.IO) { repo.allFactsForPdf().filterNot { it.deleted } }
             ui.pdfFacts = source
-            val target = File(context.cacheDir, "facts-print.pdf")
+            val ready = countedPdf(context.cacheDir)
+            val part = File(ready.path + ".part")
             val summary = withContext(Dispatchers.IO) {
+                // An older count must never be saved for the new options.
+                ready.delete()
                 // Only facts that have a picture are read again from the database.
                 val pictures = repo.imageIds()
                 val renderer = FactsPrintPdfRenderer(
@@ -43,10 +44,12 @@ internal fun FactsFrame.countPdf() {
                     joinBooks = join, face = face,
                     checkCancelled = { ensureActive() },
                 )
-                target.outputStream().use { renderer.write(source, hard, it) }
+                val result = part.outputStream().use { renderer.write(source, hard, it) }
+                // Only a complete file gets the name that Save reads.
+                if (result.totalPages > 0) check(part.renameTo(ready)) { "Could not keep the PDF. Free some space." }
+                result
             }
             ui.printSummary = summary
-            ui.printJob.file = target
             ui.printCounted = true
         } catch (cancelled: CancellationException) {
             throw cancelled

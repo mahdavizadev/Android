@@ -380,25 +380,22 @@ fun FactsReaderScreen(onBack: () -> Unit, onRoot: (Boolean) -> Unit = {}) {
     // The exact page count is calculated only when the user opens Print / Save PDF.
     val printPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) {
-            val sourceFacts = pdfFacts ?: active
             scope.launch(Dispatchers.IO) {
                 val result = runCatching {
                     val output = context.contentResolver.openOutputStream(uri) ?: error("Could not create the PDF file.")
-                    val counted = ui.printJob.file?.takeIf { it.exists() && it.length() > 0 }
                     output.use { out ->
-                        if (counted != null) {
-                            counted.inputStream().use { it.copyTo(out) }
-                            counted.delete()
-                            ui.printSummary
-                        } else {
-                            // The screen was rebuilt while choosing the file: make the PDF again.
-                            FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = ui.pdfFace).write(sourceFacts, currentHard, out)
+                        savePdf(countedPdf(context.cacheDir), out) { spare ->
+                            // Read from the database: after a screen rebuild the list on screen is still empty.
+                            val facts = repo.allFactsForPdf().filterNot { it.deleted }
+                            spare.outputStream().use { FactsPrintPdfRenderer(pdfTextSize, printSelection, imageLoader = repo::imageForPdf, joinBooks = joinBooks, face = factsPdfTypeface(context, appFont)).write(facts, currentHard, it) }
                         }
                     }
                 }
+                // Do not leave an empty file behind.
+                if (result.isFailure) runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
                 withContext(Dispatchers.Main) {
                     pdfFacts = null
-                    result.onSuccess { saved -> message = context.getString(R.string.v_pdf_saved_final_70_pages, (saved.final70Pages).toString(), (saved.tablePages).toString()) }
+                    result.onSuccess { message = "PDF saved." }
                     result.onFailure { error -> message = error.message ?: "The PDF was not saved. Free some space and try again." }
                 }
             }
