@@ -206,3 +206,8 @@ Written from the code (version 1.14.0), not checked on a phone.
 ## 1.29.9: round number on the question screen (report item 13)
 - Done: 13. The line above a question shows the real round. The daily plan line has no round number.
 - Left: 8, 10-12, 14-17.
+
+## 1.29.10: daily plan after the finish date (report item 14)
+- Done: 14. When the finish date has passed, a day has the "questions a day" number again (100 if never changed),
+  not all new questions. A list already made today changes after "Rebuild today".
+- Left: 8, 10-12, 15-17. The owner asked for 8, 11, 12 and 16 next (10, 15 and 17 not asked for).

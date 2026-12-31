@@ -103,6 +103,12 @@ class PlannerTest {
         assertTrue(planDay(questions, settings, today, skipped = setOf(1L)).all { it.bookId == 2L })
     }
 
+    @Test fun passedFinishDateUsesTheNumberPerDay() {
+        val s = settings.copy(finishDay = today - 1)
+        assertEquals(100, planDay(fresh(700), s, today).size)
+        assertEquals(today + 6, forecastFinishDay(700, s, today))
+    }
+
     @Test fun finishDateSetsTheNumber() {
         val s = settings.copy(finishDay = today + 9)
         assertEquals(70, planDay(fresh(700), s, today).size * 70 / 100)

@@ -108,7 +108,8 @@ fun newQueues(questions: List<PlanQuestion>, s: PlanSettings): List<Pair<PlanBoo
 
 /** How many questions a full study day holds. */
 fun fullDaySize(remainingNew: Int, s: PlanSettings, today: Long): Int {
-    val finish = s.finishDay ?: return s.perDay.coerceAtLeast(0)
+    // After the finish date there are no days left to share over, so use the number per day.
+    val finish = s.finishDay?.takeIf { it >= today } ?: return s.perDay.coerceAtLeast(0)
     var days = 0.0
     var day = today
     while (day <= finish && day - today < 3_650) {
