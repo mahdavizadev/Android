@@ -211,3 +211,12 @@ Written from the code (version 1.14.0), not checked on a phone.
 - Done: 14. When the finish date has passed, a day has the "questions a day" number again (100 if never changed),
   not all new questions. A list already made today changes after "Rebuild today".
 - Left: 8, 10-12, 15-17. The owner asked for 8, 11, 12 and 16 next (10, 15 and 17 not asked for).
+
+## 1.29.11: "Clear question banks" keeps done questions (report item 8)
+- Done: 8. Done questions stay marked as done; "Reset used" still frees them. Questions forgotten by an earlier
+  clear are not brought back.
+
+## 1.29.12: added questions in text books (report item 11)
+- Done: 11. A question added by search recovery or AI (Settings) gets its real number. A missing number takes it;
+  if the number is taken, only the cards up to the next missing number move up and are redrawn.
+- Left: 10, 12, 15-17. Next: 12.

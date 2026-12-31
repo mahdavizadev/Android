@@ -71,7 +71,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 chapterTitle = draft.chapterTitle, stem = draft.stem, options = draft.options,
                 answerLabel = draft.answerLabel, source = draft.source,
             )
-            "Question ${afterQuestion + 1} added. Following questions in the chapter were renumbered."
+            "Question ${afterQuestion + 1} added. If that number was taken, the next ones moved up."
         }
 
     fun backupExams(uri: Uri) = runTask(R.string.exam_backup_failed) {

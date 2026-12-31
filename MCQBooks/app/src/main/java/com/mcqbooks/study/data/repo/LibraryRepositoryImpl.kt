@@ -1,5 +1,10 @@
 package com.mcqbooks.study.data.repo
 
+import com.mcqbooks.study.data.importer.TextQuestionNumber
+import com.mcqbooks.study.data.importer.insertTextQuestionNumber
+import com.mcqbooks.study.data.importer.writeTextNumbers
+import org.json.JSONArray
+import org.json.JSONObject
 import android.content.Context
 import androidx.room.withTransaction
 import com.mcqbooks.study.data.db.AppDatabase
@@ -173,23 +178,54 @@ class LibraryRepositoryImpl(
         val book = database.bookDao().findById(bookId) ?: error("unknown book")
         val id = "r_${UUID.randomUUID()}"
         val relativePath = "recovered/$id.png"
-        val imageFile = File(File(libraryDir(context), book.dirName), relativePath)
+        val bookDir = File(libraryDir(context), book.dirName)
+        val imageFile = File(bookDir, relativePath)
+        // A text book keeps the text too, so the card can be drawn again when its number moves.
+        val textBook = book.style == "text"
+        val sidecar = File(bookDir, "recovered/$id.json")
+        var moved = emptyList<TextQuestionNumber>()
         val question = TextPackageQuestion(
             id = id, chapter = chapter, number = afterQuestion + 1, chapterTitle = chapterTitle,
             stem = stem.trim(), source = source, options = options, answerLabel = answerLabel, flags = emptyList(),
         )
         TextPackageImageRenderer.render(question, imageFile)
         try {
+            if (textBook) {
+                val list = JSONArray()
+                options.forEach { (label, text) -> list.put(JSONObject().put("label", label).put("text", text)) }
+                sidecar.writeText(
+                    JSONObject().put("qid", id).put("number", question.number).put("chapter_title", chapterTitle)
+                        .put("question", question.stem).put("source", source).put("options", list).toString(),
+                )
+            }
             database.withTransaction {
                 val dao = database.questionDao()
                 val ordered = dao.allForBook(bookId).sortedWith(compareBy<QuestionEntity>({ it.sortKey }, { it.questionId }))
                 val chapterRows = ordered.filter { it.chapter == chapter && !it.removed }
-                val insertAt = if (afterQuestion == 0) {
+                val insertAt = if (textBook) {
+                    // A missing number in between is fine; a number past the end is a typing mistake.
+                    require(afterQuestion <= (chapterRows.maxOfOrNull { it.number } ?: 0)) {
+                        "Question $afterQuestion was not found in chapter $chapter"
+                    }
+                    val previous = chapterRows.filter { it.number <= afterQuestion }.maxByOrNull { it.number }
+                    if (previous != null) ordered.indexOfFirst { it.questionId == previous.questionId } + 1
+                    else ordered.indexOfFirst { it.chapter == chapter }.let { if (it < 0) ordered.size else it }
+                } else if (afterQuestion == 0) {
                     ordered.indexOfFirst { it.questionId == chapterRows.firstOrNull()?.questionId }.let { if (it < 0) ordered.size else it }
                 } else {
                     val previous = chapterRows.firstOrNull { it.number == afterQuestion }
                         ?: error("Question $afterQuestion was not found in chapter $chapter")
                     ordered.indexOfFirst { it.questionId == previous.questionId } + 1
+                }
+                if (textBook) {
+                    val numbers = insertTextQuestionNumber(
+                        chapterRows.map { TextQuestionNumber(it.questionId, it.number) }, question.number, id,
+                    ).associate { it.qid to it.number }
+                    moved = chapterRows.filter { numbers.getValue(it.questionId) != it.number }
+                        .map { TextQuestionNumber(it.questionId, numbers.getValue(it.questionId)) }
+                    moved.forEach { new ->
+                        dao.setNumbering(bookId, new.qid, new.number, chapterRows.first { it.questionId == new.qid }.position)
+                    }
                 }
                 ordered.forEachIndexed { index, row ->
                     val shifted = if (index >= insertAt) index + 1 else index
@@ -198,7 +234,9 @@ class LibraryRepositoryImpl(
                 dao.upsert(
                     listOf(
                         QuestionEntity(
-                            bookId = bookId, questionId = id, chapter = chapter, number = 0, position = 0,
+                            bookId = bookId, questionId = id, chapter = chapter,
+                            number = if (textBook) question.number else 0,
+                            position = if (textBook) (ordered.maxOfOrNull { it.position } ?: -1) + 1 else 0,
                             imagePath = relativePath, answerLabel = answerLabel, answerImagePath = null,
                             flagsJson = "[]", starred = false, seen = false, lastSeenAt = null,
                             sortKey = (insertAt + 1L) * 100000L, removed = false, origin = ORIGIN_MANUAL,
@@ -208,11 +246,14 @@ class LibraryRepositoryImpl(
                 )
                 renumberBook(database, bookId)
             }
-            id
         } catch (error: Throwable) {
             imageFile.delete()
+            sidecar.delete()
             throw error
         }
+        // The question is saved by now, so a card that cannot be redrawn is not an error.
+        if (moved.isNotEmpty()) runCatching { writeTextNumbers(database, bookId, bookDir, chapter, moved) }
+        id
     }
 
     override suspend fun deleteManualQuestion(bookId: Long, questionId: String) {

@@ -135,7 +135,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             mutableQuestionSearch.value = mutableQuestionSearch.value.copy(
-                recoveryMessage = outcome.fold({ "Recovered question #${result.questionNumber}. Subsequent questions were renumbered." }, { "Automatic recovery could not safely parse this question: ${it.message ?: "unknown error"}" }),
+                recoveryMessage = outcome.fold({ "Recovered question #${result.questionNumber}." }, { "Automatic recovery could not safely parse this question: ${it.message ?: "unknown error"}" }),
             )
             if (outcome.isSuccess) searchQuestions(mutableQuestionSearch.value.query)
         }

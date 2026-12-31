@@ -23,6 +23,7 @@ import com.mcqbooks.study.data.importer.TextPackageImageRenderer
 import com.mcqbooks.study.data.importer.TextPackageQuestion
 import com.mcqbooks.study.data.importer.TextQuestionNumber
 import com.mcqbooks.study.data.importer.insertTextQuestionNumber
+import com.mcqbooks.study.data.importer.writeTextNumbers
 import com.mcqbooks.study.data.importer.deleteTextQuestionNumber
 import com.mcqbooks.study.data.repo.ChapterSummary
 import com.mcqbooks.study.data.repo.LibraryBook
@@ -315,7 +316,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         }
         ensureTextSourceJson(bookId, dir)
         updateQuestionSource(dir, id, chapter, insertionNumber, chapterTitle, stem.trim(), sourceText.trim(), cleanOptions, answer, answerLabel)
-        persistTextChapterNumbering(bookId, dir, chapter, numbering)
+        writeTextNumbers(database, bookId, dir, chapter, numbering)
         id
     }
 
@@ -343,7 +344,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             source.writeText(root.toString(), Charsets.UTF_8)
         }
         com.mcqbooks.study.data.importer.recordDeletedTextQuestion(dir, questionId)
-        persistTextChapterNumbering(bookId, dir, row.chapter, numbering)
+        writeTextNumbers(database, bookId, dir, row.chapter, numbering)
     }
 
     private suspend fun ensureTextSourceJson(bookId: Long, dir: File) {
@@ -376,79 +377,6 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         source.writeText(JSONObject().put("questions", questions).put("answers", answers).toString(), Charsets.UTF_8)
-    }
-
-    private suspend fun persistTextChapterNumbering(
-        bookId: Long, dir: File, chapter: Int, numbering: List<TextQuestionNumber>,
-    ) {
-        val source = File(dir, "questions_answers.json")
-        val sourceRoot = if (source.isFile) JSONObject(source.readText(Charsets.UTF_8)) else JSONObject()
-        val sourceRows = sourceRoot.optJSONArray("questions") ?: JSONArray()
-        val bookFile = File(dir, "book.json")
-        val bookRoot = if (bookFile.isFile) JSONObject(bookFile.readText(Charsets.UTF_8)) else JSONObject()
-        val bookRows = bookRoot.optJSONArray("questions") ?: JSONArray()
-        val localEditsFile = File(dir, "local_question_edits.json")
-        val localEditsRoot = if (localEditsFile.isFile) JSONObject(localEditsFile.readText(Charsets.UTF_8)) else JSONObject()
-        val localEdits = localEditsRoot.optJSONArray("edits") ?: JSONArray()
-        for (numbered in numbering) {
-            val row = database.questionDao().find(bookId, numbered.qid) ?: continue
-            val image = row.imagePath ?: continue
-            val sidecar = File(dir, image.removeSuffix(".png") + ".json")
-            if (sidecar.isFile) {
-                val json = JSONObject(sidecar.readText(Charsets.UTF_8)).put("number", numbered.number)
-                sidecar.writeText(json.toString(), Charsets.UTF_8)
-                val options = json.optJSONArray("options")?.let { array -> (0 until array.length()).mapNotNull { i ->
-                    array.optJSONObject(i)?.let { it.optString("label") to it.optString("text") }
-                } }.orEmpty()
-                renderQuestionPicture(
-                    TextPackageQuestion(numbered.qid, chapter, numbered.number, json.optString("chapter_title"),
-                        json.optString("question"), json.optString("source"), options, row.answerLabel, flagsFromJson(row.flagsJson)),
-                    dir, image, json,
-                )
-            }
-
-            for (index in 0 until sourceRows.length()) {
-                val item = sourceRows.optJSONObject(index) ?: continue
-                if (item.optString("qid") == numbered.qid) {
-                    if (item.optInt("number", numbered.number) != numbered.number) {
-                        item.put("number", numbered.number)
-                        val labels = listOf("الف", "ب", "ج", "د")
-                        val answerLetter = labels.firstOrNull { row.answerLabel?.startsWith(it) == true }
-                        val sidecarOptions = sidecarOptionsFor(dir, image)
-                        val answerText = sidecarOptions.firstOrNull { it.first == answerLetter }?.second
-                        val editRecord = JSONObject(item.toString()).put("answer", answerLetter.orEmpty()).put("answer_text", answerText.orEmpty())
-                        val editIndex = (0 until localEdits.length()).firstOrNull { localEdits.optJSONObject(it)?.optString("qid") == numbered.qid }
-                        if (editIndex == null) localEdits.put(editRecord) else localEdits.put(editIndex, editRecord)
-                    }
-                    break
-                }
-            }
-            for (index in 0 until bookRows.length()) {
-                val item = bookRows.optJSONObject(index) ?: continue
-                if (item.optString("id") == numbered.qid) { item.put("number", numbered.number); break }
-            }
-            for (index in 0 until localEdits.length()) {
-                val item = localEdits.optJSONObject(index) ?: continue
-                if (item.optString("qid") == numbered.qid) { item.put("number", numbered.number); break }
-            }
-        }
-        sourceRoot.put("questions", sourceRows)
-        if (source.isFile) source.writeText(sourceRoot.toString(), Charsets.UTF_8)
-        if (bookFile.isFile) { bookRoot.put("questions", bookRows); bookFile.writeText(bookRoot.toString(), Charsets.UTF_8) }
-        if (localEditsFile.isFile || localEdits.length() > 0) {
-            localEditsRoot.put("format", 1).put("edits", localEdits)
-            if (!localEditsRoot.has("deleted")) localEditsRoot.put("deleted", JSONArray())
-            localEditsFile.writeText(localEditsRoot.toString(), Charsets.UTF_8)
-        }
-    }
-
-    private fun sidecarOptionsFor(dir: File, image: String): List<Pair<String, String>> {
-        val file = File(dir, image.removeSuffix(".png") + ".json")
-        val json = runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrNull() ?: return emptyList()
-        val array = json.optJSONArray("options") ?: return emptyList()
-        return (0 until array.length()).mapNotNull { index ->
-            array.optJSONObject(index)?.let { it.optString("label") to it.optString("text") }
-        }
     }
 
     private fun optionsJson(options: List<Pair<String, String>>) = JSONArray().apply {

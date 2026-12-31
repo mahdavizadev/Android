@@ -42,4 +42,14 @@ class TextQuestionNumberingTest {
         assertFalse(shouldShowCropWarning("images/text_manual.png"))
         assertTrue(shouldShowCropWarning("images/page_001.png"))
     }
+
+    @Test fun insertIntoAMissingNumberMovesNothing() {
+        val rows = listOf(TextQuestionNumber("a", 4), TextQuestionNumber("b", 6))
+        assertEquals(listOf("a" to 4, "new" to 5, "b" to 6), insertTextQuestionNumber(rows, 5, "new").map { it.qid to it.number })
+    }
+
+    @Test fun insertMovesOnlyUpToTheNextMissingNumber() {
+        val rows = listOf(TextQuestionNumber("a", 5), TextQuestionNumber("b", 6), TextQuestionNumber("c", 8))
+        assertEquals(listOf("new" to 5, "a" to 6, "b" to 7, "c" to 8), insertTextQuestionNumber(rows, 5, "new").map { it.qid to it.number })
+    }
 }

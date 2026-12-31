@@ -2,13 +2,19 @@ package com.mcqbooks.study.data.importer
 
 data class TextQuestionNumber(val qid: String, val number: Int)
 
-/** Inserts a new stable qid at [number], shifting existing display numbers only. */
+/**
+ * Inserts a new stable qid at [number]. Only the unbroken run of numbers from there moves up, so a
+ * missing number takes the new question and no other question changes.
+ */
 fun insertTextQuestionNumber(
     existing: List<TextQuestionNumber>, number: Int, newQid: String,
 ): List<TextQuestionNumber> {
     require(newQid.isNotBlank() && existing.none { it.qid == newQid }) { "Question id must be unique" }
     require(number >= 1) { "Question number must be positive" }
-    return (existing.map { row -> row.copy(number = if (row.number >= number) row.number + 1 else row.number) } +
+    val taken = existing.mapTo(HashSet()) { it.number }
+    var free = number
+    while (free in taken) free++
+    return (existing.map { row -> if (row.number in number until free) row.copy(number = row.number + 1) else row } +
         TextQuestionNumber(newQid, number)).sortedWith(compareBy<TextQuestionNumber>({ it.number }, { it.qid }))
 }
 
