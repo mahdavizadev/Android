@@ -136,6 +136,8 @@ internal object MarkdownSearchIndex {
         return found.values.toList()
     }
 
+    private val SPACES = Regex("\\s+")
+
     internal fun normalize(value: String): String = buildString(value.length) {
         value.forEach { original ->
             val ch = when (original) {
@@ -151,7 +153,7 @@ internal object MarkdownSearchIndex {
             if (Character.getType(ch) == Character.NON_SPACING_MARK.toInt()) return@forEach
             append(ch)
         }
-    }.lowercase().replace(Regex("\\s+"), " ").trim()
+    }.lowercase().replace(SPACES, " ").trim()
 
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }

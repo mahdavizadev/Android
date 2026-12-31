@@ -186,3 +186,8 @@ Written from the code (version 1.14.0), not checked on a phone.
   their options, answer and pictures back from the exam bank when the editor opens (if the bank still has them).
   Importing the book again no longer replaces them; the progress file keeps their pictures.
 - Left: 6, 8, 10-18. Next: 18.
+
+## 1.29.6: Facts search letters (report item 18)
+- Done: 18. Facts search treats Arabic ي ك like Persian ی ک (also ignores half-spaces and vowel marks, and matches
+  Persian and English digits).
+- Left: 6, 8, 10-17. Next: 6.

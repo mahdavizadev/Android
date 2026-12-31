@@ -5,6 +5,7 @@ import com.mcqbooks.study.data.facts.displayDrugs
 import com.mcqbooks.study.data.facts.displayFinal70
 import com.mcqbooks.study.data.facts.displayStars
 import com.mcqbooks.study.data.facts.displayText
+import com.mcqbooks.study.data.importer.MarkdownSearchIndex
 import com.mcqbooks.study.engine.DirNames
 import java.util.Locale
 
@@ -12,6 +13,15 @@ import java.util.Locale
 internal data class SearchEntry(val cells: List<FactEntity>, val isRow: Boolean) {
     val first: FactEntity get() = cells.first()
     val key: String get() = "search-${first.id}"
+    /** What search reads, one string per cell. Built once, not again for every typed letter. */
+    val searchText: List<String> by lazy {
+        cells.map { f ->
+            MarkdownSearchIndex.normalize(
+                listOf(f.displayText(), f.topic, f.book, f.chapterTitle, f.tableName, f.rowName, f.colName, f.displayDrugs())
+                    .joinToString(" "),
+            )
+        }
+    }
 }
 
 /** Filter on the #n marks. A table row counts the marks of all its cells. */
@@ -44,7 +54,10 @@ internal data class SearchCriteria(
     val filter: String = "All",
     val stars: Int = 0,
     val mark: MarkFilter = MarkFilter.ANY,
-)
+) {
+    /** [query] written the same way as the text it is compared with (ي as ی, ك as ک). */
+    val needle: String by lazy { MarkdownSearchIndex.normalize(query) }
+}
 
 internal fun SearchEntry.matches(c: SearchCriteria, hard: Set<String>): Boolean {
     if (c.book != null && first.book != c.book) return false
@@ -59,11 +72,7 @@ internal fun SearchEntry.matches(c: SearchCriteria, hard: Set<String>): Boolean 
         }
         if (!fits) return false
     }
-    if (c.query.isNotBlank() && cells.none { f ->
-            listOf(f.displayText(), f.topic, f.book, f.chapterTitle, f.tableName, f.rowName, f.colName, f.displayDrugs())
-                .joinToString(" ").contains(c.query, true)
-        }
-    ) return false
+    if (c.needle.isNotEmpty() && searchText.none { c.needle in it }) return false
     val isHard = cells.any { it.id in hard }
     val in70 = cells.any { it.displayFinal70() }
     return when (c.filter) {
