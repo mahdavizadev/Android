@@ -69,6 +69,8 @@ data class ProgressBook(
     val manualExpectedCounts: Map<Int, Int?> = emptyMap(),
     /** The name the book was imported with, when it was renamed. */
     val originalName: String? = null,
+    /** Questions added on the phone, with their pictures. */
+    val added: List<AddedQuestion> = emptyList(),
 )
 
 sealed interface ProgressParse {
@@ -92,6 +94,7 @@ fun progressBooksOf(
     manualCounts: Map<Long, Map<Int, Int?>> = emptyMap(),
     stats: List<QuestionStatEntity> = emptyList(),
     originalNames: Map<Long, String> = emptyMap(),
+    added: Map<Long, List<AddedQuestion>> = emptyMap(),
 ): List<ProgressBook> {
     val statById = stats.associateBy { it.bookId to it.questionId }
     val byBook = rows.groupBy { it.bookId }
@@ -125,7 +128,7 @@ fun progressBooksOf(
             val textData = textBooks[book.id]
             if (used.isEmpty() && removed.isEmpty() && actual.isEmpty() && forced.isEmpty() &&
                 roundHistory.isEmpty() && visitHistory.isEmpty() && starHistory.isEmpty() && textData == null &&
-                manualCounts[book.id].isNullOrEmpty()) {
+                manualCounts[book.id].isNullOrEmpty() && added[book.id].isNullOrEmpty()) {
                 null
             } else {
                 ProgressBook(
@@ -146,6 +149,7 @@ fun progressBooksOf(
                     textExpectedCounts = textData?.expectedCounts.orEmpty(),
                     manualExpectedCounts = manualCounts[book.id].orEmpty(),
                     originalName = originalNames[book.id]?.takeIf { it != book.name },
+                    added = added[book.id].orEmpty(),
                 )
             }
         }
@@ -163,6 +167,7 @@ fun progressToJson(books: List<ProgressBook>, exportedAt: Long, plan: String? = 
                 addJsonObject {
                     put("book", book.name)
                     book.originalName?.let { put("originalName", it) }
+                    if (book.added.isNotEmpty()) put("added", addedToJson(book.added))
                     putJsonArray("questions") {
                         book.entries.forEach { entry ->
                             addJsonObject {
@@ -307,7 +312,7 @@ fun parseProgress(text: String): ProgressParse {
         }?.toMap().orEmpty()
         books.add(ProgressBook(
             name, entries, removed, actual, forced, rounds, visits, starEvents,
-            book["textSourceJson"].asText(), book["localTextEditsJson"].asText(), textExpected, manualExpected, originalName = book["originalName"].asText()))
+            book["textSourceJson"].asText(), book["localTextEditsJson"].asText(), textExpected, manualExpected, originalName = book["originalName"].asText(), added = parseAdded(book["added"])))
     }
     return ProgressParse.Success(books, root["plan"].asText(), root["calendar"].asText())
 }

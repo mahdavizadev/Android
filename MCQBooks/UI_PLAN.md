@@ -176,3 +176,7 @@ Written from the code (version 1.14.0), not checked on a phone.
 - Done: 9 (same picture name in two banks, or in a restored backup, no longer mixes pictures).
   Pictures already replaced come back when that bank ZIP is imported again.
 - Left: 5-8, 10-18. Next: 5.
+
+## 1.29.4: added questions in the progress file (report item 5)
+- Done: 5 (hand-added, recovered and exam-starred questions are exported with their pictures and recreated on load).
+- Left: 6-8, 10-18. Next: 7.

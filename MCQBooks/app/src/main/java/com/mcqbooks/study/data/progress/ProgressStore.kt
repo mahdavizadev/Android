@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.mcqbooks.study.data.db.AppDatabase
+import com.mcqbooks.study.data.db.ORIGIN_MANUAL
 import com.mcqbooks.study.data.db.PlanMetaEntity
 import com.mcqbooks.study.data.db.QuestionEntity
 import com.mcqbooks.study.data.importer.TextPackageImageRenderer
@@ -65,12 +66,18 @@ class ProgressStore(private val context: Context, private val database: AppDatab
             book.id to TextBookBackupData(source.readText(Charsets.UTF_8), localEdits, expected)
         }.toMap()
         val manualCounts = allBooks.filter { it.style == "text" }.associate { it.id to manualExpectedCountsFromMetadata(it.pagesJson) }
+        val added = allBooks.associate { book ->
+            val dir = File(libraryDir(context), book.dirName)
+            book.id to questionDao.allForBook(book.id).filter { it.origin == ORIGIN_MANUAL }
+                .mapNotNull { addedQuestionOf(it, dir) }
+        }
         val books = progressBooksOf(
             allBooks, rows, database.chapterMetaDao().all(),
             database.studyRoundDao().allRounds(), database.studyRoundDao().allVisits(),
             database.studyRoundDao().allStarEvents(), textBooks, manualCounts,
             database.questionStatDao().all(),
             allBooks.mapNotNull { b -> originalNameIn(File(libraryDir(context), b.dirName))?.let { b.id to it } }.toMap(),
+            added,
         )
         val text = progressToJson(books, System.currentTimeMillis(), PlanRepository(database).settingsForBackup(),
             database.planDao().get("calendar"))
@@ -124,6 +131,16 @@ class ProgressStore(private val context: Context, private val database: AppDatab
                 } else {
                     matched++
                     val questionDao = database.questionDao()
+                    // Added questions come back first, so their stars and history can be applied.
+                    val bookDir = File(libraryDir(context), row.dirName)
+                    val restored = book.added.mapNotNull { restoredRow(row.id, bookDir, it, questionDao.find(row.id, it.id)) }
+                    if (restored.isNotEmpty()) {
+                        // Text books keep their positions, so new rows go after the last one.
+                        val last = questionDao.allForBook(row.id).maxOfOrNull { it.position } ?: 0
+                        questionDao.upsert(restored.mapIndexed { i, q -> if (q.position == 1_000_000) q.copy(position = last + 1 + i) else q })
+                        renumberBook(database, row.id)
+                        updated += restored.size
+                    }
                     val rows = questionDao.allForBook(row.id)
                     val progressChanged = mergeProgress(rows, book.entries)
                     val progressById = progressChanged.associateBy { it.questionId }
