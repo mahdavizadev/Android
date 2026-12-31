@@ -236,13 +236,13 @@ class ExamStore(private val dir: File) {
     /**
      * Removes every imported question bank, so changed ones can be imported. Built exams that were
      * not started go too. Started and finished exams and ready-made exams stay, with their questions.
+     * Done questions stay marked as done, so importing a bank again does not offer them again.
      */
     @Synchronized fun clearBanks() {
         list.removeAll { !it.readyMade && it.submittedAt == null && it.answers.isEmpty() }
         val kept = list.flatMapTo(HashSet()) { it.ids }
         val gone = pool.filter { it !in kept }
         gone.forEach { raw.remove(it); cache.remove(it) }
-        used.removeAll(pool)
         pool.clear()
         write(bankFile, JsonArray(raw.values.toList()).toString())
         save()

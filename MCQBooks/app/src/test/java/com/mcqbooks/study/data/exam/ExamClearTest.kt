@@ -6,6 +6,7 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 
@@ -39,6 +40,10 @@ class ExamClearTest {
         assertNotNull(again.question(done.ids.first()))
         assertEquals(0, again.available().size)
         again.importZip(bank("new"), asExam = false)
+        // The done question stays done; only "Reset used" offers it again.
+        assertEquals(3, again.available().size)
+        assertFalse(done.ids.first() in again.available().map { it.id })
+        again.reset("Heart")
         assertEquals(4, again.available().size)
         dir.deleteRecursively()
     }

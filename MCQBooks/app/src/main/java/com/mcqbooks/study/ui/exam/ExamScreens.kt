@@ -225,7 +225,8 @@ private fun Home(store: ExamStore, comprehensive: Boolean, onTab: (Boolean) -> U
     if (quick) Quick(store, { quick = false; exams = store.exams() }, onOpen)
     if (clearing) Confirm(
         "Remove all imported question banks? Exams you built but did not start are deleted too. " +
-            "Started and finished exams and ready-made exams stay. This cannot be undone.",
+            "Started and finished exams and ready-made exams stay. " +
+            "Questions you already did stay marked as done. This cannot be undone.",
         { clearing = false },
     ) { store.clearBanks(); exams = store.exams() }
     deleting?.let { e ->
