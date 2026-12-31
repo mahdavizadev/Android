@@ -202,3 +202,7 @@ Written from the code (version 1.14.0), not checked on a phone.
 - Fixed: after studying, the study options of the next chapter tapped could still hold the choice of the chapter before.
   Found by reading the code; not checked on a phone.
 - Left: 8, 10-17.
+
+## 1.29.9: round number on the question screen (report item 13)
+- Done: 13. The line above a question shows the real round. The daily plan line has no round number.
+- Left: 8, 10-12, 14-17.

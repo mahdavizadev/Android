@@ -119,6 +119,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     bookDir = bookDir,
                     items = items,
                     startIndex = if (first >= 0) first else maxOf(0, items.lastIndex),
+                    roundNumber = roundNumber,
                     session = sessionKey,
                 )
             }
