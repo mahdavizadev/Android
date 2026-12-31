@@ -29,6 +29,7 @@ internal data class FactsFinal70PdfSummary(
     val final70Pages: Int = totalPages,
     val tablePages: Int = 0,
     val totalByBook: Map<String, Int> = emptyMap(),
+    val starredPages: Int = 0,
 ) {
     val pagesRemaining: Int get() = 70 - final70Pages
 }

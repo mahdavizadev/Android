@@ -38,11 +38,22 @@ internal fun FactsFrame.countPdf() {
                 ready.delete()
                 // Only facts that have a picture are read again from the database.
                 val pictures = repo.imageIds()
+                val store = com.mcqbooks.study.data.repo.StarredStore(context)
+                val picked = store.picked()
+                val starred = store.load().filter { it.key in picked }
+                    .sortedWith(compareBy({ it.book }, { it.q.chapter }, { it.q.number }))
+                    .map { s ->
+                        StarredPrint(
+                            s.book, "${s.book} · ch ${s.q.chapter} · Q ${s.q.number}",
+                            s.q.imagePath?.let { File(s.dir, it) }, s.q.answerLabel, s.q.answerImagePath?.let { File(s.dir, it) },
+                        )
+                    }
                 val renderer = FactsPrintPdfRenderer(
                     size, selection,
                     imageLoader = { id -> if (id in pictures) repo.imageForPdf(id) else null },
                     joinBooks = join, face = face,
                     checkCancelled = { ensureActive() },
+                    starred = starred,
                 )
                 val result = part.outputStream().use { renderer.write(source, hard, it) }
                 // Only a complete file gets the name that Save reads.

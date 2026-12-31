@@ -660,6 +660,8 @@ private fun BookSearchField(query: String, onChange: (String) -> Unit) {
 @Composable
 private fun FilterSortRow(state: LibraryListState, onChange: (LibraryListState) -> Unit) {
     var sortMenu by remember { mutableStateOf(false) }
+    var deck by remember { mutableStateOf(false) }
+    if (deck) StarredDeck { deck = false }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -669,7 +671,7 @@ private fun FilterSortRow(state: LibraryListState, onChange: (LibraryListState) 
             items(BookFilter.entries.toList()) { filter ->
                 FilterChip(
                     selected = state.filter == filter,
-                    onClick = { onChange(state.copy(filter = filter)) },
+                    onClick = { if (filter == BookFilter.STARRED) deck = true else onChange(state.copy(filter = filter)) },
                     label = { Text(filter.label, style = MaterialTheme.typography.labelMedium) },
                 )
             }

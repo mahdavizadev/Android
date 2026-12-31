@@ -29,6 +29,9 @@ import java.util.Locale
 
 internal enum class FactsPrintSelection { FINAL_70, TABLES, BOTH }
 
+/** A starred question chosen for the end of the PDF. */
+internal class StarredPrint(val book: String, val title: String, val image: java.io.File?, val answer: String?, val answerImage: java.io.File?)
+
 internal class FactsPrintPdfRenderer(
     private val textSizePt: Int = 8,
     private val selection: FactsPrintSelection = FactsPrintSelection.FINAL_70,
@@ -37,6 +40,7 @@ internal class FactsPrintPdfRenderer(
     private val face: Typeface? = null,
     /** Throws when a newer page count replaces this one. */
     private val checkCancelled: () -> Unit = {},
+    private val starred: List<StarredPrint> = emptyList(),
 ) {
     init { require(textSizePt in 7..11) }
 
@@ -124,10 +128,37 @@ internal class FactsPrintPdfRenderer(
                 }
             }
         }
+        val tableEnd = cursor.pageCount
+        if (starred.isNotEmpty()) drawStarred(cursor)
         cursor.finish()
-        val tablePages = (cursor.pageCount - finalPages).coerceAtLeast(0)
+        val tablePages = (tableEnd - finalPages).coerceAtLeast(0)
         val linePages = if (selection == FactsPrintSelection.TABLES) 0 else finalPages
-        return FactsFinal70PdfSummary(cursor.pageCount, finalBookPages, finalChapterPages, linePages, tablePages, cursor.bookPages())
+        return FactsFinal70PdfSummary(cursor.pageCount, finalBookPages, finalChapterPages, linePages, tablePages, cursor.bookPages(), cursor.pageCount - tableEnd)
+    }
+
+    /** Questions in two columns, then all the answers from a new page, so they do not give it away. */
+    private fun drawStarred(cursor: Cursor) {
+        cursor.clearChapter()
+        cursor.columnsHere()
+        cursor.columnText("Starred questions", starred.first().book, textSizePt + 3f, true, 3f)
+        starred.forEachIndexed { i, q ->
+            checkCancelled()
+            q.image?.let { picture(it) }?.let { cursor.question("${i + 1}. ${q.title}", it, q.book) }
+        }
+        cursor.startNewPage()
+        cursor.columnText("Answers", starred.first().book, textSizePt + 3f, true, 3f)
+        starred.forEachIndexed { i, q ->
+            val pictured = if (q.answer == null) q.answerImage?.let { picture(it) } else null
+            if (pictured != null) cursor.question("${i + 1}.", pictured, q.book)
+            else cursor.columnText("${i + 1}. ${q.answer ?: "no answer saved"}", q.book, textSizePt.toFloat(), false, 1f)
+        }
+    }
+
+    /** Read at about the size it prints, to keep the file small. */
+    private fun picture(file: java.io.File): android.graphics.Bitmap? {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, size)
+        return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = max(1, size.outWidth / 700) })
     }
 
     private fun drawImage(cursor: Cursor, fact: FactEntity, book: String, table: Boolean) {
@@ -196,16 +227,33 @@ internal class FactsPrintPdfRenderer(
             y += key.height + 9f
         }
         private fun used() { columnsBottom = max(columnsBottom, y) }
+        /** Starts a two-column block below whatever is on the page. */
+        fun columnsHere() { belowColumns(); pageTop = y }
+        /** A title and its picture, kept in one column. */
+        fun question(title: String, bitmap: android.graphics.Bitmap, book: String) {
+            ensure()
+            val size = bodySize - .5f
+            val titleHeight = layout(styled(title), COL - GUTTER, size, true, containsPersianArabic(title), alignRight = true).height
+            val height = bitmap.height * min(1f, COL / bitmap.width.toFloat())
+            if (y + titleHeight + 2f + height > BOTTOM) switchColumn()
+            columnText(title, book, size, true, 1f)
+            image(bitmap, book, false)
+        }
+        private fun rule() {
+            if (columnsBottom > pageTop) canvas?.drawLine(W / 2f, pageTop, W / 2f, columnsBottom, divider)
+            columnsBottom = 0f
+        }
         /** Full-width content starts under both columns of the current page. */
         fun belowColumns() {
             if (page == null) { start(); return }
             column = 0
             if (columnsBottom > 0f) y = columnsBottom + 6f
+            rule()
             if (y > BOTTOM - 80f) startNewPage()
         }
         private fun end() {
             val p = page ?: return
-            if (columnsBottom > pageTop) canvas?.drawLine(W / 2f, pageTop, W / 2f, columnsBottom, divider)
+            rule()
             val label = if (lastBook.isBlank() || lastBook == "All books") "$pageCount" else "$lastBook · $pageCount"
             canvas?.drawText(label, W / 2f, 837f, footer)
             doc.finishPage(p)

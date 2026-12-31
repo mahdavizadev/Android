@@ -118,6 +118,7 @@ internal fun FactsPrintOptions(frame: FactsFrame) = with(frame) {
                         ) Text(stringResource(R.string.print_only_cells), color = MaterialTheme.colorScheme.error)
                     Text(stringResource(R.string.v_final_70_pages, (printSummary.final70Pages).toString()))
                     Text(stringResource(R.string.v_tables_pages, (printSummary.tablePages).toString()))
+                    if (printSummary.starredPages > 0) Text("Starred questions: ${printSummary.starredPages} pages")
                     Text(stringResource(R.string.v_total_pdf_pages_suggested_about, (printSummary.totalPages).toString()))
                     printSummary.pagesByBook.toSortedMap().forEach { (name, pages) ->
                         Text(stringResource(R.string.v_pages, (name).toString(), (pages).toString()), style = MaterialTheme.typography.bodySmall)
