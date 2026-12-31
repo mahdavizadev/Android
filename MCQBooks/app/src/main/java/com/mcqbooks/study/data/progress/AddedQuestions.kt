@@ -4,6 +4,7 @@ import com.mcqbooks.study.data.db.ORIGIN_MANUAL
 import com.mcqbooks.study.data.db.QuestionEntity
 import java.io.File
 import java.util.Base64
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -29,11 +30,17 @@ data class AddedQuestion(
 
 private fun sidecarOf(image: String) = image.substringBeforeLast('.') + ".json"
 
+/** The pictures an exam question's text file lists. They are needed to draw it again. */
+private fun picturesIn(sidecar: File): List<String> = runCatching {
+    val root = Json.parseToJsonElement(sidecar.readText()) as JsonObject
+    (root["pictures"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+}.getOrDefault(emptyList())
+
 /** Null when the picture is missing: there is nothing to save then. */
 internal fun addedQuestionOf(row: QuestionEntity, bookDir: File): AddedQuestion? {
     val image = row.imagePath ?: return null
     if (!File(bookDir, image).isFile) return null
-    val files = listOfNotNull(image, sidecarOf(image), row.answerImagePath)
+    val files = (listOfNotNull(image, sidecarOf(image), row.answerImagePath) + picturesIn(File(bookDir, sidecarOf(image))))
         .map { it to File(bookDir, it) }.filter { it.second.isFile }
         .associate { it.first to Base64.getEncoder().encodeToString(it.second.readBytes()) }
     return AddedQuestion(row.questionId, row.chapter, row.sortKey, row.answerLabel, image,
@@ -62,6 +69,8 @@ internal fun restoredRow(bookId: Long, bookDir: File, saved: AddedQuestion, exis
     val image = keepFile(bookDir, saved.image, bytes(saved.image) ?: return null)
     bytes(sidecarOf(saved.image))?.let { File(bookDir, sidecarOf(image)).writeBytes(it) }
     val answerImage = saved.answerImage?.let { path -> bytes(path)?.let { keepFile(bookDir, path, it) } }
+    saved.files.keys.filter { it != saved.image && it != sidecarOf(saved.image) && it != saved.answerImage }
+        .forEach { path -> if (!File(bookDir, path).exists()) bytes(path)?.let { keepFile(bookDir, path, it) } }
     val base = existing ?: QuestionEntity(
         bookId = bookId, questionId = saved.id, chapter = saved.chapter,
         // A large number puts it at the end of its chapter in text books until they are renumbered.

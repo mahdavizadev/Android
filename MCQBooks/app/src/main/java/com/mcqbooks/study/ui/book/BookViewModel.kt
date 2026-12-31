@@ -1,6 +1,11 @@
 package com.mcqbooks.study.ui.book
 
 import com.mcqbooks.study.data.repo.USER_ANSWER_FLAG
+import com.mcqbooks.study.data.repo.setUserAnswer
+import com.mcqbooks.study.data.exam.ExamStars
+import com.mcqbooks.study.data.exam.PERSIAN_LABELS
+import com.mcqbooks.study.data.exam.isExamStar
+import com.mcqbooks.study.data.importer.renderQuestionPicture
 import com.mcqbooks.study.data.repo.reviewFlags
 import android.app.Application
 import android.net.Uri
@@ -73,6 +78,8 @@ data class AuditQuestion(
     val questionId: String, val chapter: Int, val number: Int, val flags: List<String>,
     val stem: String, val options: List<Pair<String, String>>, val source: String,
     val answerLabel: String? = null, val chapterTitle: String = "",
+    /** An exam question that exists only as a picture: only its answer can be changed. */
+    val pictureOnly: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -89,7 +96,8 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         val book = database.bookDao().findById(bookId) ?: return@withContext emptyList()
         val dir = File(libraryDir(app), book.dirName)
         database.questionDao().forBook(bookId).mapNotNull { row ->
-            val flags = reviewFlags(row.flagsJson).filter { it != "answer_missing" }
+            // Exam questions may have fewer than four options; this screen only has الف to د.
+            val flags = reviewFlags(row.flagsJson).filter { it != "answer_missing" && !(it == "options<4" && isExamStar(row.questionId)) }
             if (flags.isEmpty()) return@mapNotNull null
             val image = row.imagePath ?: return@mapNotNull null
             val sidecar = File(dir, image.removeSuffix(".png") + ".json")
@@ -175,6 +183,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         val book = database.bookDao().findById(bookId) ?: return@withContext emptyList()
         if (book.style != "text") return@withContext emptyList()
         val dir = File(libraryDir(app), book.dirName)
+        repairExamQuestions(bookId, dir)
         database.questionDao().forBook(bookId).map { row ->
             val sidecar = row.imagePath?.let { File(dir, it.removeSuffix(".png") + ".json") }
             val json = sidecar?.takeIf { it.isFile }?.let { runCatching { JSONObject(it.readText(Charsets.UTF_8)) }.getOrNull() }
@@ -186,39 +195,61 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             }.orEmpty()
             AuditQuestion(row.questionId, row.chapter, row.number, flagsFromJson(row.flagsJson),
                 json?.optString("question").orEmpty(), options, json?.optString("source").orEmpty(),
-                row.answerLabel, json?.optString("chapter_title").orEmpty())
+                row.answerLabel, json?.optString("chapter_title").orEmpty(),
+                pictureOnly = json == null && isExamStar(row.questionId))
         }.sortedWith(compareBy<AuditQuestion>({ it.chapter }, { it.number }, { it.questionId }))
+    }
+
+    private suspend fun repairExamQuestions(bookId: Long, dir: File) {
+        val stars = database.questionDao().forBook(bookId).filter { isExamStar(it.questionId) }
+        if (stars.isEmpty()) return
+        stars.forEach { row ->
+            // The editor still opens when a question cannot be repaired.
+            runCatching {
+                val q = app.exams.question(row.questionId.removePrefix("exam_")) ?: return@runCatching
+                ExamStars(database, libraryDir(app), app.exams::image).repair(row, dir, q)
+            }
+        }
     }
 
     suspend fun updateTextQuestion(
         bookId: Long, questionId: String, stem: String, options: List<Pair<String, String>>,
         sourceText: String, answerLetter: String?,
     ) = withContext(Dispatchers.IO) {
-        require(stem.isNotBlank()) { "Question text is required" }
         val book = database.bookDao().findById(bookId) ?: error("Book not found")
         require(book.style == "text") { "Question editing is only available for text books" }
         val row = database.questionDao().find(bookId, questionId) ?: error("Question not found")
         val image = row.imagePath ?: error("Text question image is missing")
         val dir = File(libraryDir(app), book.dirName)
         val cleanOptions = options.filter { it.second.isNotBlank() }.map { it.first to it.second.trim() }
-        val answer = answerLetter?.takeIf { it in setOf("الف", "ب", "ج", "د") }
+        val answer = answerLetter?.takeIf { it in PERSIAN_LABELS || options.any { option -> option.first == it } }
         val answerLabel = answer?.let { letter -> cleanOptions.firstOrNull { it.first == letter }?.second?.let { "$letter) $it" } ?: letter }
         val sidecar = File(dir, image.removeSuffix(".png") + ".json")
+        val examStar = isExamStar(questionId)
+        if (examStar && !sidecar.isFile) {
+            // Only a picture: keep it and change nothing but the answer.
+            database.questionDao().setUserAnswer(bookId, questionId, answer)
+            return@withContext
+        }
+        require(stem.isNotBlank()) { "Question text is required" }
         val json = if (sidecar.isFile) JSONObject(sidecar.readText(Charsets.UTF_8)) else JSONObject()
         json.put("qid", questionId).put("number", row.number).put("chapter_title", json.optString("chapter_title"))
             .put("question", stem.trim()).put("source", sourceText.trim())
             .put("options", optionsJson(cleanOptions))
         sidecar.parentFile?.mkdirs()
         sidecar.writeText(json.toString(), Charsets.UTF_8)
-        TextPackageImageRenderer.render(
+        renderQuestionPicture(
             TextPackageQuestion(questionId, row.chapter, row.number, json.optString("chapter_title"), stem.trim(), sourceText.trim(), cleanOptions, answerLabel, flagsFromJson(row.flagsJson)),
-            File(dir, image),
+            dir, image, json,
         )
-        ensureTextSourceJson(bookId, dir)
-        updateQuestionSource(dir, questionId, row.chapter, row.number, json.optString("chapter_title"), stem.trim(), sourceText.trim(), cleanOptions, answer, answerLabel)
+        // Exam questions are kept by the app itself, not by the book's source file.
+        if (!examStar) {
+            ensureTextSourceJson(bookId, dir)
+            updateQuestionSource(dir, questionId, row.chapter, row.number, json.optString("chapter_title"), stem.trim(), sourceText.trim(), cleanOptions, answer, answerLabel)
+        }
         val retainedFlags = flagsFromJson(row.flagsJson).filterNot { it == "answer_missing" || it == "options<4" }
         val updatedFlags = retainedFlags + buildList {
-            if (cleanOptions.size < 4) add("options<4")
+            if (cleanOptions.size < 4 && !examStar) add("options<4")
             if (answerLabel == null) add("answer_missing")
         }
         database.questionDao().upsert(listOf(row.copy(answerLabel = answerLabel, flagsJson = JSONArray(updatedFlags).toString())))
@@ -298,6 +329,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         val questions = JSONArray()
         val answers = JSONArray()
         database.questionDao().forBook(bookId).forEach { row ->
+            if (isExamStar(row.questionId)) return@forEach
             val image = row.imagePath ?: return@forEach
             val sidecar = File(dir, image.removeSuffix(".png") + ".json")
             val json = sidecar.takeIf { it.isFile }?.let { runCatching { JSONObject(it.readText(Charsets.UTF_8)) }.getOrNull() } ?: return@forEach
@@ -345,10 +377,10 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
                 val options = json.optJSONArray("options")?.let { array -> (0 until array.length()).mapNotNull { i ->
                     array.optJSONObject(i)?.let { it.optString("label") to it.optString("text") }
                 } }.orEmpty()
-                TextPackageImageRenderer.render(
+                renderQuestionPicture(
                     TextPackageQuestion(numbered.qid, chapter, numbered.number, json.optString("chapter_title"),
                         json.optString("question"), json.optString("source"), options, row.answerLabel, flagsFromJson(row.flagsJson)),
-                    File(dir, image),
+                    dir, image, json,
                 )
             }
 

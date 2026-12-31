@@ -94,6 +94,8 @@ import com.mcqbooks.study.ui.common.BackButton
 import com.mcqbooks.study.ui.common.KeepScreenOn
 import com.mcqbooks.study.ui.book.BookViewModel
 import com.mcqbooks.study.ui.book.TextQuestionEditorSheet
+import com.mcqbooks.study.data.exam.PERSIAN_LABELS
+import com.mcqbooks.study.data.exam.isExamStar
 import com.mcqbooks.study.ui.theme.Dimens
 import java.io.File
 import kotlinx.coroutines.launch
@@ -661,7 +663,8 @@ private fun StudyPager(
             title = { Text(stringResource(R.string.t_choose_the_correct_answer)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
-                    listOf("الف", "ب", "ج", "د").forEach { label ->
+                    // Exam questions number their options, so the choices are numbers too.
+                    (if (isExamStar(question.questionId)) listOf("1", "2", "3", "4") else PERSIAN_LABELS).forEach { label ->
                         McqFilledTonalButton(
                             onClick = {
                                 viewModel.setAnswerLabel(question, label)

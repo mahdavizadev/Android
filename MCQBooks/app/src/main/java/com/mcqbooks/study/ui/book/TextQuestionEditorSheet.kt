@@ -50,9 +50,10 @@ import androidx.compose.ui.text.AnnotatedString
 import org.json.JSONObject
 import com.mcqbooks.study.data.repo.ChapterSummary
 import com.mcqbooks.study.ui.theme.Dimens
+import com.mcqbooks.study.data.exam.PERSIAN_LABELS
+import com.mcqbooks.study.data.exam.answerKey
+import com.mcqbooks.study.data.exam.editorLabels
 import kotlinx.coroutines.launch
-
-private val answerChoices = listOf("الف", "ب", "ج", "د")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,10 +71,8 @@ fun TextQuestionEditorSheet(
     var deleting by remember { mutableStateOf<AuditQuestion?>(null) }
     var renumberFollowing by rememberSaveable { mutableStateOf(true) }
     var stem by rememberSaveable { mutableStateOf("") }
-    var optionA by rememberSaveable { mutableStateOf("") }
-    var optionB by rememberSaveable { mutableStateOf("") }
-    var optionC by rememberSaveable { mutableStateOf("") }
-    var optionD by rememberSaveable { mutableStateOf("") }
+    var labels by rememberSaveable { mutableStateOf(PERSIAN_LABELS) }
+    var texts by rememberSaveable { mutableStateOf(List(4) { "" }) }
     var source by rememberSaveable { mutableStateOf("") }
     var chapterTitle by rememberSaveable { mutableStateOf("") }
     var answer by rememberSaveable { mutableStateOf<String?>(null) }
@@ -87,20 +86,22 @@ fun TextQuestionEditorSheet(
     val context = LocalContext.current
 
     suspend fun reload() { rows = viewModel.allTextQuestions(bookId) }
+    /** Puts a question (or an empty new one) into the form. */
+    fun fill(question: AuditQuestion?) {
+        stem = question?.stem.orEmpty()
+        source = question?.source.orEmpty()
+        labels = question?.let { editorLabels(it.options, it.answerLabel) } ?: PERSIAN_LABELS
+        texts = labels.map { label -> question?.options?.firstOrNull { it.first == label }?.second.orEmpty() }
+        answer = answerKey(question?.answerLabel, labels)
+    }
     LaunchedEffect(bookId, initialQuestionId) {
         reload()
         val target = initialQuestionId?.let { id -> rows.firstOrNull { it.questionId == id } }
         if (target != null) {
             selectedChapter = target.chapter
             editing = target
-            stem = target.stem
-            optionA = target.options.firstOrNull { it.first == "الف" }?.second.orEmpty()
-            optionB = target.options.firstOrNull { it.first == "ب" }?.second.orEmpty()
-            optionC = target.options.firstOrNull { it.first == "ج" }?.second.orEmpty()
-            optionD = target.options.firstOrNull { it.first == "د" }?.second.orEmpty()
-            source = target.source
+            fill(target)
             chapterTitle = target.chapterTitle
-            answer = answerChoices.firstOrNull { target.answerLabel?.startsWith(it) == true }
         }
     }
 
@@ -128,7 +129,7 @@ fun TextQuestionEditorSheet(
                 val chapterRows = rows.filter { it.chapter == selectedChapter }.sortedBy { it.number }
                 Text(stringResource(R.string.v_chapter_questions, (selectedChapter).toString(), (chapterRows.size).toString()), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 fun prepareNewQuestion(number: Int) {
-                    stem = ""; optionA = ""; optionB = ""; optionC = ""; optionD = ""; source = ""; answer = null
+                    fill(null)
                     chapterTitle = chapterRows.firstOrNull()?.chapterTitle.orEmpty()
                     numberText = number.coerceAtLeast(1).toString()
                     error = null; adding = true
@@ -145,15 +146,9 @@ fun TextQuestionEditorSheet(
                         Column(Modifier.fillMaxWidth().padding(vertical = Dimens.xs)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${question.number}.", style = MaterialTheme.typography.titleSmall)
-                                Text(question.stem, Modifier.weight(1f).padding(horizontal = Dimens.sm), maxLines = 2)
+                                Text(if (question.pictureOnly) stringResource(R.string.t_picture_question) else question.stem, Modifier.weight(1f).padding(horizontal = Dimens.sm), maxLines = 2)
                                 McqTextButton(onClick = {
-                                    editing = question; stem = question.stem
-                                    optionA = question.options.firstOrNull { it.first == "الف" }?.second.orEmpty()
-                                    optionB = question.options.firstOrNull { it.first == "ب" }?.second.orEmpty()
-                                    optionC = question.options.firstOrNull { it.first == "ج" }?.second.orEmpty()
-                                    optionD = question.options.firstOrNull { it.first == "د" }?.second.orEmpty()
-                                    source = question.source; chapterTitle = question.chapterTitle
-                                    answer = answerChoices.firstOrNull { question.answerLabel?.startsWith(it) == true }
+                                    editing = question; fill(question); chapterTitle = question.chapterTitle
                                     error = null
                                 }) { Text(stringResource(R.string.t_edit)) }
                                 McqTextButton(onClick = { deleting = question; renumberFollowing = true }) { Text(stringResource(R.string.t_delete), color = MaterialTheme.colorScheme.error) }
@@ -174,16 +169,16 @@ fun TextQuestionEditorSheet(
             title = if (adding) stringResource(R.string.settings_add_question_title) else stringResource(R.string.editor_edit_title, editing?.number ?: 0),
             onClose = { editing = null; adding = false },
             bottom = {
-                McqButton(modifier = Modifier.fillMaxWidth(), enabled = stem.isNotBlank(), onClick = {
+                McqButton(modifier = Modifier.fillMaxWidth(), enabled = stem.isNotBlank() || editing?.pictureOnly == true, onClick = {
                     val chapter = selectedChapter ?: return@McqButton
                     scope.launch {
                         runCatching {
                             if (adding) viewModel.addTextQuestion(
                                 bookId, chapter, numberText.toIntOrNull() ?: throw IllegalArgumentException("Enter a valid question number"),
-                                chapterTitle, stem, listOf("الف" to optionA, "ب" to optionB, "ج" to optionC, "د" to optionD), source, answer,
+                                chapterTitle, stem, labels.zip(texts), source, answer,
                             ) else viewModel.updateTextQuestion(
                                 bookId, editing!!.questionId, stem,
-                                listOf("الف" to optionA, "ب" to optionB, "ج" to optionC, "د" to optionD), source, answer,
+                                labels.zip(texts), source, answer,
                             )
                         }.onSuccess { editing = null; adding = false; error = null; reload() }
                             .onFailure { error = it.message ?: context.getString(R.string.editor_save_error) }
@@ -192,17 +187,19 @@ fun TextQuestionEditorSheet(
             },
         ) {
             if (adding) OutlinedTextField(value = numberText, onValueChange = { numberText = it.filter(Char::isDigit).take(5) }, label = { Text(stringResource(R.string.t_question_number)) }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = stem, onValueChange = { stem = it }, label = { Text(stringResource(R.string.t_question)) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-            OutlinedTextField(value = optionA, onValueChange = { optionA = it }, label = { Text("الف") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = optionB, onValueChange = { optionB = it }, label = { Text("ب") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = optionC, onValueChange = { optionC = it }, label = { Text("ج") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = optionD, onValueChange = { optionD = it }, label = { Text("د") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text(stringResource(R.string.t_source)) }, modifier = Modifier.fillMaxWidth())
+            if (editing?.pictureOnly == true) Text(stringResource(R.string.t_picture_only_answer))
+            else {
+                OutlinedTextField(value = stem, onValueChange = { stem = it }, label = { Text(stringResource(R.string.t_question)) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                labels.forEachIndexed { index, label ->
+                    OutlinedTextField(value = texts.getOrElse(index) { "" }, onValueChange = { value -> texts = texts.toMutableList().also { it[index] = value } }, label = { Text(label) }, modifier = Modifier.fillMaxWidth())
+                }
+                OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text(stringResource(R.string.t_source)) }, modifier = Modifier.fillMaxWidth())
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 McqTextButton(onClick = { answerMenu = true }) { IconLabel(R.drawable.ic_arrow_drop_down, stringResource(R.string.x_correct_answer, answer ?: stringResource(R.string.x_none)), end = true) }
                 DropdownMenu(expanded = answerMenu, onDismissRequest = { answerMenu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.t_none)) }, onClick = { answer = null; answerMenu = false })
-                    answerChoices.forEach { letter -> DropdownMenuItem(text = { Text(letter) }, onClick = { answer = letter; answerMenu = false }) }
+                    labels.forEach { letter -> DropdownMenuItem(text = { Text(letter) }, onClick = { answer = letter; answerMenu = false }) }
                 }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

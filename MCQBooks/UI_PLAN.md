@@ -180,3 +180,9 @@ Written from the code (version 1.14.0), not checked on a phone.
 ## 1.29.4: added questions in the progress file (report item 5)
 - Done: 5 (hand-added, recovered and exam-starred questions are exported with their pictures and recreated on load).
 - Left: 6-8, 10-18. Next: 7.
+
+## 1.29.5: editing exam-starred questions in text books (report item 7)
+- Done: 7. The editor shows the exam's own option numbers (1-4) and keeps the answer. Questions already saved empty get
+  their options, answer and pictures back from the exam bank when the editor opens (if the bank still has them).
+  Importing the book again no longer replaces them; the progress file keeps their pictures.
+- Left: 6, 8, 10-18. Next: 18.

@@ -1,6 +1,7 @@
 package com.mcqbooks.study.data.merge
 
 import com.mcqbooks.study.data.repo.flagsFromJson
+import com.mcqbooks.study.data.exam.isExamStar
 import com.mcqbooks.study.data.repo.USER_ANSWER_FLAG
 import com.mcqbooks.study.data.db.ORIGIN_AUTO
 import com.mcqbooks.study.data.db.ORIGIN_MANUAL
@@ -46,7 +47,11 @@ fun mergeBook(
     val deletes = ArrayList<String>()
     val renames = LinkedHashMap<String, String>()
 
+    // Older versions wrote edited exam questions into the book's source file.
+    val examStars = existing.filter { it.origin == ORIGIN_MANUAL && isExamStar(it.questionId) }.mapTo(HashSet()) { it.questionId }
+
     incoming.forEachIndexed { index, q ->
+        if (q.id in examStars) return@forEachIndexed
         var previous = byId[q.id]?.takeIf { it.questionId !in used }
         if (previous == null && q.legacyId != null) {
             previous = byLegacy[q.legacyId]?.takeIf { it.questionId !in used }

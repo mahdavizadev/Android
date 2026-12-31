@@ -11,6 +11,9 @@ import com.mcqbooks.study.data.db.AppDatabase
 import com.mcqbooks.study.data.db.ORIGIN_MANUAL
 import com.mcqbooks.study.data.db.QuestionEntity
 import com.mcqbooks.study.data.db.StarEventEntity
+import com.mcqbooks.study.data.importer.TextPackageQuestion
+import com.mcqbooks.study.data.importer.renderQuestionPicture
+import com.mcqbooks.study.data.repo.flagsFromJson
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -43,15 +46,7 @@ class ExamStars(private val db: AppDatabase, private val libraryDir: File, priva
             render(q.stem + "\n\n" + options, q.stemImages, File(folder, "$name.png"))
             val explained = q.explanation.isNotBlank() || q.explanationImages.isNotEmpty()
             if (explained) render(q.explanation, q.explanationImages, File(folder, "${name}_answer.png"))
-            // Without a sidecar the picture is shown, which keeps the question's own images visible.
-            val sidecar = File(folder, "$name.json")
-            if (q.stemImages.isEmpty()) sidecar.writeText(
-                JSONObject().put("qid", id).put("number", 1).put("chapter_title", "From exams")
-                    .put("question", q.stem).put("source", q.id)
-                    .put("options", JSONArray().apply {
-                        q.options.forEach { put(JSONObject().put("label", it.first.toString()).put("text", it.second)) }
-                    }).toString(),
-            ) else sidecar.delete()
+            writeSidecar(File(folder, "$name.json"), id, q.stem, q)
             val all = dao.allForBook(bookId)
             row = QuestionEntity(
                 bookId = bookId, questionId = id, chapter = EXAM_CHAPTER,
@@ -70,6 +65,50 @@ class ExamStars(private val db: AppDatabase, private val libraryDir: File, priva
         db.studyRoundDao().insertStarEvent(
             StarEventEntity(bookId = bookId, questionId = id, roundNumber = round, starred = star, changedAt = System.currentTimeMillis()),
         )
+    }
+
+    /** The question as text, so it can be edited. Its pictures are copied into the book. */
+    private fun writeSidecar(sidecar: File, id: String, stem: String, q: Q) {
+        val pictures = JSONArray()
+        q.stemImages.forEachIndexed { i, path ->
+            val from = image(path)
+            if (!from.isFile) return@forEachIndexed
+            val copy = File(sidecar.parentFile, "${sidecar.nameWithoutExtension}_p${i + 1}.${from.extension.ifEmpty { "png" }}")
+            from.copyTo(copy, overwrite = true)
+            pictures.put("exam_stars/${copy.name}")
+        }
+        sidecar.writeText(
+            JSONObject().put("qid", id).put("number", 1).put("chapter_title", "From exams")
+                .put("question", stem).put("source", q.id).put("pictures", pictures)
+                .put("options", JSONArray().apply {
+                    q.options.forEach { put(JSONObject().put("label", it.first.toString()).put("text", it.second)) }
+                }).toString(),
+        )
+    }
+
+    /**
+     * Gives an exam question in a book its text again, from the exam bank: when it has no text file
+     * (older versions, questions with pictures) or an earlier edit saved it without options.
+     * In the second case the lost correct answer and the picture come back too.
+     */
+    internal suspend fun repair(row: QuestionEntity, bookDir: File, q: Q) {
+        val path = row.imagePath?.takeIf { it.startsWith("exam_stars/") } ?: return
+        val sidecar = File(bookDir, path.substringBeforeLast('.') + ".json")
+        val old = sidecar.takeIf { it.isFile }?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
+        if (old != null && (old.optJSONArray("options")?.length() ?: 0) > 0) return
+        sidecar.parentFile?.mkdirs()
+        val stem = old?.optString("question")?.takeIf { it.isNotBlank() } ?: q.stem
+        writeSidecar(sidecar, row.questionId, stem, q)
+        if (old == null) return
+        val answer = row.answerLabel ?: q.correct?.toString()
+        val flags = flagsFromJson(row.flagsJson).filterNot { it == "options<4" || (answer != null && it == "answer_missing") }
+        val fixed = row.copy(answerLabel = answer, flagsJson = JSONArray(flags).toString())
+        renderQuestionPicture(
+            TextPackageQuestion(row.questionId, row.chapter, row.number, "From exams", stem, q.id,
+                q.options.map { it.first.toString() to it.second }, answer, flags),
+            bookDir, path, JSONObject(sidecar.readText()),
+        )
+        db.questionDao().upsert(listOf(fixed))
     }
 
     private fun render(text: String, pictures: List<String>, to: File) {

@@ -125,4 +125,6 @@
     <string name="continue_facts_chapter">Continue reading · chapter %1$d</string>
     <string name="print_counting">Counting pages…</string>
     <string name="print_only_cells">No marked lines. Only table cells are marked: choose Tables or Both.</string>
+    <string name="t_picture_question">Picture question</string>
+    <string name="t_picture_only_answer">This question is only a picture. You can change the correct answer.</string>
 </resources>
