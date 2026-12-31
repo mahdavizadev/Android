@@ -765,7 +765,8 @@ private fun QuestionPage(
     val decodeWidth = LocalWindowInfo.current.containerSize.width.coerceAtLeast(1) * 2
     val isZoomed = scale.floatValue > 1f
     val hasMissingAnswer = question.answerLabel.isNullOrBlank() && question.answerImagePath == null
-    val hasOptionProblem = question.flagsJson.contains("options<4") || question.flagsJson.contains("option_problem")
+    val hasOptionProblem = com.mcqbooks.study.data.repo.reviewFlags(question.flagsJson)
+        .any { it == "options<4" || it == "option_problem" }
     var integrityTonePlayed by rememberSaveable(question.bookId) { mutableStateOf(false) }
 
     LaunchedEffect(isCurrent, hasMissingAnswer, hasOptionProblem) {

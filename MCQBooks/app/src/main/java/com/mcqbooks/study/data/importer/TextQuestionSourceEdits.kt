@@ -53,6 +53,35 @@ private fun removeQid(rows: JSONArray, qid: String): JSONArray = JSONArray().app
     }
 }
 
+/** Puts the phone's edits over a book that was read from a TXT file, which has no source JSON. */
+internal fun withLocalEdits(book: TextPackageBook, editsText: String): TextPackageBook {
+    val removed = JSONObject(editsText).optJSONArray("deleted") ?: JSONArray()
+    // Fails when there is nothing but deletions: then there are no edited questions.
+    val edited = runCatching {
+        TextPackageParser.parseJson(applyLocalTextQuestionEdits("""{"questions":[]}""", editsText), book.name).questions
+    }.getOrDefault(emptyList())
+    val deleted = (0 until removed.length()).mapTo(HashSet()) { removed.optString(it) }
+    return book.copy(questions = mergeEdited(book.questions, edited, deleted))
+}
+
+internal fun mergeEdited(
+    questions: List<TextPackageQuestion>, edited: List<TextPackageQuestion>, deleted: Set<String>,
+): List<TextPackageQuestion> {
+    val changes = edited.associateBy { it.id }
+    val ids = questions.mapTo(HashSet()) { it.id }
+    return questions.filter { it.id !in deleted }.map { old ->
+        val new = changes[old.id] ?: return@map old
+        val answer = new.answerLabel ?: old.answerLabel
+        new.copy(
+            answerLabel = answer,
+            // A TXT question never had options, so that is not a new problem.
+            flags = new.flags.filterNot {
+                (it == "answer_missing" && answer != null) || (it == "options<4" && old.options.isEmpty() && new.options.isEmpty())
+            },
+        )
+    } + edited.filter { it.id !in ids }
+}
+
 /** Stores a durable local override so importing the original extractor JSON cannot undo edits. */
 fun recordLocalTextQuestionEdit(directory: File, record: JSONObject, answer: String?, answerText: String?) {
     val file = File(directory, "local_question_edits.json")

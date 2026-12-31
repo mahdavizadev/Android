@@ -1,9 +1,10 @@
 package com.mcqbooks.study.ui.book
 
-import com.mcqbooks.study.data.repo.USER_ANSWER_FLAG
+import com.mcqbooks.study.data.repo.acceptFlags
 import com.mcqbooks.study.data.repo.setUserAnswer
 import com.mcqbooks.study.data.exam.ExamStars
 import com.mcqbooks.study.data.exam.PERSIAN_LABELS
+import com.mcqbooks.study.data.exam.answerKey
 import com.mcqbooks.study.data.exam.isExamStar
 import com.mcqbooks.study.data.importer.renderQuestionPicture
 import com.mcqbooks.study.data.repo.reviewFlags
@@ -120,8 +121,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             database.withTransaction {
                 val dao = database.questionDao()
                 val changed = questionIds.mapNotNull { id -> dao.find(bookId, id) }.map { row ->
-                    val remaining = flagsFromJson(row.flagsJson).filter { it == "answer_missing" || it == USER_ANSWER_FLAG }
-                    row.copy(flagsJson = org.json.JSONArray(remaining).toString())
+                    row.copy(flagsJson = org.json.JSONArray(acceptFlags(flagsFromJson(row.flagsJson))).toString())
                 }
                 if (changed.isNotEmpty()) dao.upsert(changed)
             }
@@ -177,6 +177,29 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 source.writeText(root.toString(), Charsets.UTF_8)
             }
+            if (book.style == "text" && !isExamStar(questionId)) keepAuditEdit(dir, row, json, q.options)
+    }
+
+    /** Without this record, importing the book again brought the old text back. */
+    private fun keepAuditEdit(dir: File, row: QuestionEntity, sidecar: JSONObject, options: List<Pair<String, String>>) {
+        val source = File(dir, "questions_answers.json")
+        val root = source.takeIf { it.isFile }?.let { runCatching { JSONObject(it.readText(Charsets.UTF_8)) }.getOrNull() }
+        fun entry(name: String): JSONObject? {
+            val list = root?.optJSONArray(name) ?: return null
+            return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.firstOrNull { it.optString("qid") == row.questionId }
+        }
+        val record = entry("questions")?.let { JSONObject(it.toString()) } ?: JSONObject()
+        record.put("qid", row.questionId).put("chapter_no", row.chapter).put("number", row.number)
+            .put("chapter_title", sidecar.optString("chapter_title")).put("question", sidecar.optString("question"))
+            .put("source", sidecar.optString("source"))
+        listOf("option_a", "option_b", "option_c", "option_d").zip(PERSIAN_LABELS).forEach { (key, label) ->
+            record.put(key, options.firstOrNull { it.first == label }?.second.orEmpty())
+        }
+        // The answer is not changed on the check screen, so it is kept as the book has it.
+        val saved = entry("answers")
+        val letter = saved?.optString("answer")?.takeIf { it.isNotBlank() } ?: answerKey(row.answerLabel, PERSIAN_LABELS)
+        val text = saved?.optString("answer_text")?.takeIf { it.isNotBlank() } ?: options.firstOrNull { it.first == letter }?.second
+        com.mcqbooks.study.data.importer.recordLocalTextQuestionEdit(dir, record, letter, text)
     }
 
     suspend fun allTextQuestions(bookId: Long): List<AuditQuestion> = withContext(Dispatchers.IO) {

@@ -1,6 +1,7 @@
 package com.mcqbooks.study.data.merge
 
 import com.mcqbooks.study.data.repo.flagsFromJson
+import com.mcqbooks.study.data.repo.ACCEPTED_PREFIX
 import com.mcqbooks.study.data.exam.isExamStar
 import com.mcqbooks.study.data.repo.USER_ANSWER_FLAG
 import com.mcqbooks.study.data.db.ORIGIN_AUTO
@@ -65,8 +66,11 @@ fun mergeBook(
         // A chosen answer wins over the file; so does any answer when the file has none.
         val chosen = previous != null && USER_ANSWER_FLAG in flagsFromJson(previous.flagsJson)
         val answer = if (chosen) previous?.answerLabel else q.answer ?: previous?.answerLabel
-        val flags = q.flags.filter { answer == null || it != "answer_missing" } +
-            if (chosen) listOf(USER_ANSWER_FLAG) else emptyList()
+        // Warnings the user accepted stay accepted. A re-keyed question is a new cut, so it is checked again.
+        val accepted = previous?.takeIf { it.questionId == q.id }
+            ?.let { row -> flagsFromJson(row.flagsJson).filter { it.startsWith(ACCEPTED_PREFIX) } }.orEmpty()
+        val flags = q.flags.filter { (answer == null || it != "answer_missing") && ACCEPTED_PREFIX + it !in accepted } +
+            accepted + if (chosen) listOf(USER_ANSWER_FLAG) else emptyList()
 
         upserts.add(
             QuestionEntity(

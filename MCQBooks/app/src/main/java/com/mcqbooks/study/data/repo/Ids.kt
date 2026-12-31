@@ -138,7 +138,19 @@ fun boxFromJson(text: String?): NormBox? {
 const val USER_ANSWER_FLAG = "answer_user"
 
 /** The flags that ask the user to check a question. */
-fun reviewFlags(text: String): List<String> = flagsFromJson(text).filter { it != USER_ANSWER_FLAG }
+fun reviewFlags(text: String): List<String> =
+    flagsFromJson(text).filter { it != USER_ANSWER_FLAG && !it.startsWith(ACCEPTED_PREFIX) }
+
+/** "ok:very short" means the user accepted that warning, so importing again does not bring it back. */
+const val ACCEPTED_PREFIX = "ok:"
+
+/** The flags of a question after the user accepts it on the check screen. */
+fun acceptFlags(flags: List<String>): List<String> {
+    val (kept, warnings) = flags.partition {
+        it == "answer_missing" || it == USER_ANSWER_FLAG || it.startsWith(ACCEPTED_PREFIX)
+    }
+    return (kept + warnings.map { ACCEPTED_PREFIX + it }).distinct()
+}
 
 fun flagsFromJson(text: String): List<String> =
     runCatching {

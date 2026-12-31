@@ -69,7 +69,8 @@ internal class TextPackageImporter(private val context: Context, private val dat
                 } else sourceJsonText
                 val parsed = if (effectiveJsonText != null) {
                     TextPackageParser.parseJson(effectiveJsonText, name, markdown?.report ?: raw.report, markdown?.review ?: raw.review)
-                } else initial
+                } else if (editsFile.isFile) withLocalEdits(initial, editsFile.readText(Charsets.UTF_8))
+                else initial
                 val book = parsed.copy(name = name)
                 val stage = File(workspace, "stage")
                 if (!stage.mkdirs()) throw IOException("Could not create staged book folder")

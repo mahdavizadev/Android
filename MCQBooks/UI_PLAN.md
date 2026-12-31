@@ -191,3 +191,9 @@ Written from the code (version 1.14.0), not checked on a phone.
 - Done: 18. Facts search treats Arabic ي ك like Persian ی ک (also ignores half-spaces and vowel marks, and matches
   Persian and English digits).
 - Left: 6, 8, 10-17. Next: 6.
+
+## 1.29.7: check-screen edits (report item 6)
+- Done: 6. On "Verify extracted questions", Edit is kept when the book is imported again (also editor edits of TXT
+  books), and Accept keeps the warning away after import or "Cut again". Accept marks are not in the progress file.
+  Edits made on that screen before 1.29.7 are only kept after they are saved again.
+- Left: 8, 10-17. Next: 8.
