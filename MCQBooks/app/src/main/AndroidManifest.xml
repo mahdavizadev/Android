@@ -13,6 +13,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <queries>
+        <package android:name="app.meridian.study" />
+    </queries>
+
     <application
         android:name=".McqApp"
         android:allowBackup="false"
@@ -30,6 +34,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Question counts for Meridian only: the provider checks the caller's signature. -->
+        <provider
+            android:name=".data.share.MeridianProvider"
+            android:authorities="com.mcqbooks.study.meridian"
+            android:exported="true" />
 
         <service
             android:name=".engine.EngineService"
