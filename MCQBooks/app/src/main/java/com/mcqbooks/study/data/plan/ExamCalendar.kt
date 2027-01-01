@@ -43,12 +43,28 @@ private fun at(y: Int, m: Int, d: Int) = jalaliDay(y, m, d)!!
 private fun round(name: String, from: Long, to: Long) = Entry(EntryKind.ROUND, name, from, to)
 private fun exam(name: String, day: Long) = Entry(EntryKind.EXAM, name, day)
 
-fun defaultCalendar(): List<Entry> = sortEntries(listOf(
+private fun oldRounds() = listOf(
     round("دور ۱", at(1405, 9, 9), at(1405, 11, 1)),
     round("دور ۲", at(1405, 11, 2), at(1405, 12, 9)),
     round("دور ۳", at(1405, 12, 10), at(1406, 1, 8)),
     round("دور ۴", at(1406, 1, 9), at(1406, 2, 1)),
+)
+
+private fun newRounds() = listOf(
+    round("دور ۱", at(1405, 10, 12), at(1405, 12, 3)),
+    round("دور ۲", at(1405, 12, 4), at(1406, 1, 5)),
+    round("دور ۳", at(1406, 1, 6), at(1406, 2, 1)),
     round("مرور سریع", at(1406, 2, 2), at(1406, 2, 8)),
+)
+
+/** A saved calendar that still has an old default round gets the three new rounds. Exams are kept. */
+fun upgradeRounds(list: List<Entry>): List<Entry> {
+    val old = oldRounds()
+    if (list.none { entry -> old.any { it == entry.copy(done = false) } }) return list
+    return sortEntries(list.filter { it.kind != EntryKind.ROUND } + newRounds())
+}
+
+fun defaultCalendar(): List<Entry> = sortEntries(newRounds() + listOf(
     exam("میان‌دورهٔ ماژور (۲۰۰) · کامران احمدی", at(1405, 11, 1)),
     exam("ماژور (۲۰۰) · کامران احمدی", at(1405, 12, 7)),
     exam("ماینور (۲۰۰) · کامران احمدی", at(1405, 12, 26)),
@@ -77,5 +93,5 @@ fun decodeCalendar(text: String?): List<Entry> = text?.let {
             Entry(EntryKind.valueOf(value("kind").content), value("name").content, value("start").long,
                 value("end").long, value("done").boolean)
         }
-    }.getOrNull()
+    }.getOrNull()?.let(::upgradeRounds)
 } ?: defaultCalendar()
